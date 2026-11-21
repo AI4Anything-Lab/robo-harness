@@ -43,8 +43,8 @@ class SimulatorSettings(BaseModel):
 
     headless: bool = False
     task: Literal["Lift", "Stack", "PickPlace"] = "Lift"
-    observation_mode: Literal["privileged", "rgbd"] = "privileged"
-    geometry_library: Literal["off", "h1-v8-v9"] = "off"
+    observation_mode: Literal["privileged", "rgbd"] = "rgbd"
+    geometry_library: Literal["off", "h1-v8-v9"] = "h1-v8-v9"
     seed: int | None = None
     max_control_cycles: int | None = Field(default=None, ge=1, le=16000)
     evidence_dir: Path | None = None
@@ -54,10 +54,8 @@ class SimulatorSettings(BaseModel):
     def from_environment(cls) -> SimulatorSettings:
         return cls.model_validate({
             "task": os.environ.get("ROBO_SIM_TASK", "Lift"),
-            "observation_mode": os.environ.get(
-                "ROBO_SIM_OBSERVATION_MODE", "privileged"
-            ),
-            "geometry_library": os.environ.get("ROBO_SIM_GEOMETRY_LIBRARY", "off"),
+            "observation_mode": os.environ.get("ROBO_SIM_OBSERVATION_MODE", "rgbd"),
+            "geometry_library": os.environ.get("ROBO_SIM_GEOMETRY_LIBRARY", "h1-v8-v9"),
             "seed": os.environ.get("ROBO_SIM_SEED") or None,
             "max_control_cycles": os.environ.get("ROBO_SIM_MAX_CONTROL_CYCLES") or None,
             "headless": os.environ.get("ROBO_SIM_HEADLESS", False),

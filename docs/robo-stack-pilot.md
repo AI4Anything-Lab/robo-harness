@@ -1,9 +1,11 @@
 # Experimental native Robosuite Stack
 
-`ROBO_SIM_TASK=Stack` selects Panda Stack; the default remains Lift. Start from
-`examples/robo/stack-rgbd-off.toml`. Model/controller and existing actions are
-unchanged. H1 is currently required off for Stack. This is not an official
-multi-task RoboWorld/CaP-X benchmark result.
+`ROBO_SIM_TASK=Stack` selects Panda Stack; the default task remains Lift.
+The simulator MCP server defaults to RGB-D and H1; start from
+`examples/robo/stack-rgbd-h1.toml`. Model/controller and existing actions are
+unchanged. Set `ROBO_SIM_GEOMETRY_LIBRARY=off` for the preserved no-helper
+baseline (`stack-rgbd-off.toml`). See [H1 validation and limits](robo-h1-cross-task-validation.md).
+This is not an official multi-task RoboWorld/CaP-X benchmark result.
 
 The task is to release the red cube on top of the larger green cube. In RGB-D
 mode, `state.perception` retains the red-rgbd-v1 contract;

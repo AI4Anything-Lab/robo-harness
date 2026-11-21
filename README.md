@@ -24,8 +24,8 @@ MuJoCo / Robosuite Panda 仿真**；这不代表已完成真实机械臂验收�
 | Lift：抓起红方块 | 自然语言 → 自主策略 → 独立验证 → 停止 ACK → 释放租约已跑通 |
 | Stack：将红方块放到绿方块上 | 可选场景，已有一次自主全链路成功；默认仍为 Lift |
 | PickPlaceCan：将饮料罐放入指定格子 | 自主抓取、跨箱搬运、松爪、撤离与独立验证已跑通；目标来自公开固定工位规格 |
-| 视觉输入 | RGB-D、公开相机标定、颜色分割点云；需显式启用 `rgbd` |
-| RSI H1 几何 helper | 固定哈希原件，可选、默认关闭；迁移后的增益尚未证明，Stack / PickPlace 要求关闭 |
+| 视觉输入 | RGB-D、公开相机标定、颜色分割点云；仿真 MCP 默认使用 `rgbd` |
+| RSI H1 几何 helper | 固定哈希原件；仿真 MCP 默认开启，支持 Lift / Stack / PickPlace；可显式关闭 |
 | 截断与动作控制 | 派发前完整性检查；固定目标逐周期反馈 `move_to`；自动重新生成默认关闭 |
 
 截至 2026-11-19，已提交基线 `5dcb86e` 对应的本地记录为 Lift 固定场景
@@ -413,7 +413,7 @@ Most modern terminals should work, but older or minimal terminal emulators may h
 
 ## Quick Start
 
-以下步骤使用 Mac 可视化 Lift，H1 关闭。模型通过自然语言自行生成策略。
+以下步骤使用 Mac 可视化 Lift，RGB-D + H1 默认开启。模型通过自然语言自行生成策略。
 
 1. **在仓库根目录确认环境。** 首次安装执行上一节的 `uv sync --extra simulator`。
    已有安装可直接使用原工作目录，例如 `mistral-vibe`；不必改目录名。
@@ -429,11 +429,11 @@ Most modern terminals should work, but older or minimal terminal emulators may h
    mkdir -p .vibe
    # 只在文件不存在时创建，保留已有项目配置。
    if [ ! -e .vibe/config.toml ]; then
-     cp examples/robo/lift-rgbd-off.toml .vibe/config.toml
+     cp examples/robo/lift-rgbd-h1.toml .vibe/config.toml
    fi
    ```
 
-   文件已经存在时，手动合并 [Lift 示例](examples/robo/lift-rgbd-off.toml) 中的
+   文件已经存在时，手动合并 [Lift 示例](examples/robo/lift-rgbd-h1.toml) 中的
    `robo-mujoco` MCP 配置，保留模型及其他设置；不要复制覆盖或重复定义同名 server。
    示例关闭原始 MCP 动作工具，让模型通过带租约和武装检查的 `robo_*` 工具执行动作。
 
@@ -488,8 +488,8 @@ MCP 子进程。
 | 设置 | 用途 |
 | --- | --- |
 | `ROBO_SIM_TASK = "Lift"` / `"Stack"` / `"PickPlace"` | 选择任务；省略时为 Lift |
-| `ROBO_SIM_OBSERVATION_MODE = "rgbd"` | 相机观测；省略时原适配器默认 `privileged`，含物体真值，不能当作视觉评测 |
-| `ROBO_SIM_GEOMETRY_LIBRARY = "off"` / `"h1-v8-v9"` | 关闭或启用 H1；H1 仅用于 RGB-D Lift，Stack / PickPlace 保持 off |
+| `ROBO_SIM_OBSERVATION_MODE = "rgbd"` | 相机观测；仿真 MCP 默认 `rgbd`；显式 `privileged` 含物体真值，需关闭 H1，不能当作视觉评测 |
+| `ROBO_SIM_GEOMETRY_LIBRARY = "off"` / `"h1-v8-v9"` | 关闭或启用 H1；默认 `h1-v8-v9`，需要 RGB-D，三项任务均支持 |
 | `ROBO_SIM_SEED = "1201"` | 固定初始场景；省略时随机，不保证模型输出可复现 |
 | `ROBO_SIM_HEADLESS = "1"` | 不打开 Viewer，仍可生成证据和录像 |
 
@@ -503,9 +503,10 @@ Stack 验证还要求连续 20 个控制周期稳定；`verify()` 本身不推�
 见 [Stack 验证契约](docs/robo-stack-pilot.md)。
 
 PickPlace 选择原生单罐任务 PickPlaceCan：根据 RGB-D 将红色饮料罐放入指定格子，
-使用 `place_object` 独立验证松爪、撤离和连续 20 周期稳定。必须使用 RGB-D、H1 关闭。
+使用 `place_object` 独立验证松爪、撤离和连续 20 周期稳定。必须使用 RGB-D，H1 默认开启。
+三项任务均可设置 `ROBO_SIM_GEOMETRY_LIBRARY="off"` 关闭，见[配置、验证结果与限制](docs/robo-h1-cross-task-validation.md)。
 目标格位置来自公开固定工位规格，物体位置来自相机。
-见 [配置示例](examples/robo/pickplace-rgbd-off.toml) 与 [观测/评分契约](docs/robo-pickplace-pilot.md)。
+见 [配置示例](examples/robo/pickplace-rgbd-h1.toml) 与 [观测/评分契约](docs/robo-pickplace-pilot.md)。
 
 固定目标移动使用 `move_to`；原 `move_cartesian` 仍是重复归一化增量。
 回执中的到位状态在 `receipt["result"]["motion"]`，包含误差、周期数与退出原因。

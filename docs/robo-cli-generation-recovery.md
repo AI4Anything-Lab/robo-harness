@@ -102,7 +102,7 @@ closed the session; inspect actor tool calls separately.
 
 `enabled=false` (default) disables the opt-in session budget and regeneration,
 not the universal pre-dispatch completeness guard. H1 remains independently
-controlled by `ROBO_SIM_GEOMETRY_LIBRARY`; project default remains off.
+controlled by `ROBO_SIM_GEOMETRY_LIBRARY`; the simulator MCP default is h1-v8-v9 with RGB-D. Explicit off remains supported.
 
 Input accounting conservatively reserves serialized UTF-8 bytes plus framing;
 existing local RGB evidence reserves raw image bytes plus at least one token per

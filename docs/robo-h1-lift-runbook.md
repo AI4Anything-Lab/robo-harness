@@ -1,5 +1,9 @@
 # Mac RGB-D Lift / H1 接入
 
+> 本文保留 2026-11-17 初次接入与 smoke 协议，模型、预算及默认值是历史记录。
+> 当前仿真 MCP 默认 RGB-D + H1；启动/关闭方法与跨任务验证见
+> [当前 H1 配置](robo-h1-cross-task-validation.md)。不要用下文旧配置覆盖现有模型设置。
+
 本轮基线为硬件分支 `3f3c02b525e5c60a5a66c1213c25dd9dbd15df66`，
 不是 `src/agent_harness` 的 main。`backup/robo-before-h1-20261117` 保留原提交。
 本地实际目录为 `/Users/laihanyu/workspace/Github/mistral-vibe`。

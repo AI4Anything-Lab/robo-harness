@@ -1,9 +1,10 @@
 # PickPlace single-can pilot
 
-Set `ROBO_SIM_TASK=PickPlace`, `ROBO_SIM_OBSERVATION_MODE=rgbd`, and
-`ROBO_SIM_GEOMETRY_LIBRARY=off` in the simulator MCP environment. The default
-remains Lift. Merge `examples/robo/pickplace-rgbd-off.toml` into the existing MCP
-configuration without replacing model/provider settings.
+Set `ROBO_SIM_TASK=PickPlace`; the simulator MCP defaults to RGB-D and H1.
+The default task remains Lift. Merge `examples/robo/pickplace-rgbd-h1.toml` into
+existing MCP configuration without replacing model/provider settings.
+Set `ROBO_SIM_GEOMETRY_LIBRARY=off` for the preserved no-helper baseline
+(`pickplace-rgbd-off.toml`). See [H1 validation and limits](robo-h1-cross-task-validation.md).
 
 This selects unmodified Robosuite 1.5.2 **PickPlaceCan**, a single red soda can
 and its assigned compartment. It does not run the four-object PickPlace task

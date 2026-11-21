@@ -394,16 +394,25 @@ from actor tool receipts; fallback success never counts as autonomous task compl
 Cleanup failures remain unconfirmed. Live snapshots restore this evidence; a new turn clears it.
 
 
-The simulator defaults to Lift. Set `ROBO_SIM_TASK=Stack` for the experimental
-red-on-green stacking scene, H1 off. RGB-D `state.perception` describes red;
+The simulator MCP defaults to Lift, RGB-D and H1. Set `ROBO_SIM_TASK=Stack` for the experimental
+red-on-green stacking scene. RGB-D `state.perception` describes red;
 `state.support_perception` describes green in the same metric world frame.
 Use the advertised `stack_objects` verifier: released stack stable for 20 cycles.
 See `docs/robo-stack-pilot.md`.
-Set `ROBO_SIM_TASK=PickPlace` with RGB-D and H1 off for native PickPlaceCan
+Set `ROBO_SIM_TASK=PickPlace` with RGB-D for native PickPlaceCan
 (single red soda can). `state.perception` is camera-derived can surface geometry;
 `state.task_goal` is a public fixed workcell specification, not live object truth.
 Use `place_object`: released in its assigned bin, retreated and stable for 20 cycles.
 See `docs/robo-pickplace-pilot.md`.
+Lift, Stack and PickPlace expose `ROBO_SIM_GEOMETRY_LIBRARY=h1-v8-v9` by default.
+Set it to `off` to disable H1 while retaining the same RGB-D perception.
+Explicit privileged observation requires H1 off. Restart the simulator connection
+when changing MCP environment; existing explicit off settings remain off.
+H1 only exposes the frozen read-only geometry helper and original notes; it does
+not supply pick/place logic or change independent grading. Geometry ok is not a
+visibility or task-success check. Small paired tests found lower generation and
+correction overhead, not a proven success-rate improvement.
+See `docs/robo-h1-cross-task-validation.md`.
 
 The real agent loop rejects truncated generations before tool dispatch.
 For normal robot use, `[generation] enabled=true, enforce_limits=false` keeps audit/cleanup
@@ -436,7 +445,7 @@ Policy actions return the full CommandReceipt dictionary: for `move_to(...)` or
 `status`. A reached motion target does not establish task success.
 
 Robo exposes five model-facing hardware tools: `robo_devices`, `robo_observe`,
-`robo_run_policy`, `robo_verify`, and `robo_stop`. Experimental RGB-D Lift can
+`robo_run_policy`, `robo_verify`, and `robo_stop`. RGB-D Lift, Stack and PickPlace
 advertise the fixed `h1-v8-v9` geometry library in the device Manifest; see
 `docs/robo-h1-lift-runbook.md` for simulator MCP settings and paired smoke.
 The helper is read-only and cannot establish task success.

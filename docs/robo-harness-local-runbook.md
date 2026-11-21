@@ -329,10 +329,11 @@ uv run --no-sync --active capx/envs/launch.py \
 
 所以当前验收结论是：Robo 的本地 HardwareRuntime、CaP-X 协议接入、Robosuite 原生物理步进和 CaP-X 包装器 reset 已通过；CaP-X 的定制运动循环与官方完整 Benchmark 尚未通过。完整研究与外部验收矩阵见 [CaP-X 接入研究](research/capx-bench-integration.md)。
 
-## 八、实验性 RGB-D Lift / H1
+## 八、RGB-D / H1 默认配置
 
-H1 固定哈希资产、视觉观测模式、开关、配对 smoke 和局限见
-[Mac RGB-D Lift / H1 接入](robo-h1-lift-runbook.md)。
+仿真 MCP 默认启用 RGB-D + H1，支持 Lift / Stack / PickPlace。配置、关闭方法与验证结果见
+[H1 默认配置与跨任务验证](robo-h1-cross-task-validation.md)。
+原始接入与配对 smoke 协议保留在 [历史记录](robo-h1-lift-runbook.md)。
 
 
 ## 任务进度与结果面板

@@ -24,7 +24,7 @@ def test_task_selection_is_explicit_and_default_stays_lift(
     assert SimulatorSettings.from_environment().task == "Stack"
     with pytest.raises(ValidationError):
         SimulatorSettings(task="unsupported")  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="H1 off"):
+    with pytest.raises(ValueError, match="RGB-D"):
         RobosuiteSimulatorAdapter(task="Stack", geometry_library="h1-v8-v9")
 
 

@@ -20,10 +20,9 @@ def test_pickplace_selection_requires_explicit_camera_contract(monkeypatch):
     assert SimulatorSettings.from_environment().task == "PickPlace"
     with pytest.raises(ValueError, match="RGB-D"):
         RobosuiteSimulatorAdapter(task="PickPlace")
-    with pytest.raises(ValueError, match="H1 off"):
-        RobosuiteSimulatorAdapter(
-            task="PickPlace", observation_mode="rgbd", geometry_library="h1-v8-v9"
-        )
+    RobosuiteSimulatorAdapter(
+        task="PickPlace", observation_mode="rgbd", geometry_library="h1-v8-v9"
+    )
 
 
 @pytest.mark.asyncio

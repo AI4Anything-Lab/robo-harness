@@ -75,8 +75,6 @@ class RobosuiteSimulatorAdapter:
     ) -> None:
         if task not in {"Lift", "Stack", "PickPlace"}:
             raise ValueError("Only Lift, Stack and PickPlace are supported")
-        if task != "Lift" and geometry_library != "off":
-            raise ValueError(f"{task} pilot requires H1 off")
         if task == "PickPlace" and observation_mode != "rgbd":
             raise ValueError("PickPlace requires RGB-D observation mode")
         self._task = task

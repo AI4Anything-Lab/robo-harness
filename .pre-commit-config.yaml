@@ -1,4 +1,6 @@
 ---
+# Hash-pinned capability assets and verbatim experiment evidence must retain bytes.
+exclude: ^(vibe/core/hardware/capabilities/h1_v8/|docs/demos/|tests/app_server/data/robo_truncated_turn\.json$)
 repos:
   - repo: https://github.com/mpalmer/action-validator
     rev: 7fa61514fb806fc9afd664b909e83584aca84f78 # v0.7.0
