@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from vibe.app_server.models import HardwareDeviceOutput, HardwareSnapshotOutput
 from vibe.app_server.protocol import HardwareSetupParams, HardwareSetupResponse
+from vibe.core.hardware import HardwareRuntimeError
 
 if TYPE_CHECKING:
     from vibe.core.agent_loop import AgentLoop
@@ -59,9 +60,14 @@ async def setup_robot(
     except Exception as exc:
         # Connection exceptions can include transport environment/credentials.
         # Return a bounded classification, never stringify arbitrary exceptions.
-        response.issues.append(
-            f"机器人发现或连接失败（{type(exc).__name__}）。请检查 /mcp 中的机器人连接配置。"
-        )
+        if isinstance(exc, HardwareRuntimeError) and exc.code == "stop_required":
+            response.issues.append(
+                "机器人状态待确认，请先按 Ctrl+Shift+X 请求停止，收到有效 ACK 后再重新连接。"
+            )
+        else:
+            response.issues.append(
+                f"机器人发现或连接失败（{type(exc).__name__}）。请检查 /mcp 中的机器人连接配置。"
+            )
     return response
 
 

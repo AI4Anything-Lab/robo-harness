@@ -205,6 +205,16 @@ class BaseTool[
     def config(self) -> ToolConfig:
         return self._config_getter()
 
+    @classmethod
+    def batch_order(cls, args: ToolArgs) -> tuple[str, int] | None:
+        """Optional (resource key, stage) for ordered calls within one model batch.
+
+        Equal keys run sequentially, ordered by stage then original call order.
+        A failed/skipped predecessor blocks the rest of that chain. Other calls
+        remain concurrent. This never inserts calls or changes their arguments.
+        """
+        return None
+
     @abstractmethod
     async def run(
         self, args: ToolArgs, ctx: InvokeContext | None = None

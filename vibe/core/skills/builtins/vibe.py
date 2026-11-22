@@ -394,6 +394,20 @@ from actor tool receipts; fallback success never counts as autonomous task compl
 Cleanup failures remain unconfirmed. Live snapshots restore this evidence; a new turn clears it.
 
 
+Within one model response, robo_devices initialization calls for the same device
+run in connect/acquire/arm order. A failed, cancelled or denied predecessor blocks
+later calls with dependency_failed; no arguments or lease IDs are substituted.
+Other devices/tools remain concurrent. New batches may explicitly retry from the
+observed state. Stop/cancellation are not queued behind initialization.
+A stop during connection waits for a valid post-connect stop ACK, independently
+of how the caller handles connection errors. A missing ACK, connection cancellation
+before confirmation, or stop timeout remains a failure; an outer tool task finishing
+is not stop evidence.
+Requesting stop immediately revokes the old lease and blocks new control. A failed,
+cancelled or timed-out stop does not restore control. Cancelled/failed connections
+remain targets for global stop and shutdown cleanup. Confirm stop before retrying
+connection, acquiring a fresh lease and arming; never reuse the old lease.
+
 The simulator MCP defaults to Lift, RGB-D and H1. Set `ROBO_SIM_TASK=Stack` for the experimental
 red-on-green stacking scene. RGB-D `state.perception` describes red;
 `state.support_perception` describes green in the same metric world frame.

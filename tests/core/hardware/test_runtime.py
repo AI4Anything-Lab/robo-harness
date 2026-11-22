@@ -885,7 +885,7 @@ async def test_unconfirmed_post_arm_stop_invalidates_device(tmp_path: Path) -> N
 
     assert receipt.acknowledged is False
     assert arm_error.value.code == "stopped_before_start"
-    assert lease_error.value.code == "not_connected"
+    assert lease_error.value.code == "stop_required"
     assert adapter.stop_count == 2
     await runtime.aclose()
 

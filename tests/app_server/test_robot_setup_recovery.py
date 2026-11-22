@@ -155,6 +155,10 @@ async def test_repeated_cancel_waits_for_connection_cleanup(setup_session, monke
         assert (await setup).cancelled
         assert not runtime._busy
         monkeypatch.setattr(adapter, "connect", original_connect)
+        blocked = await session.setup_hardware("sim-arm-1", connect=True)
+        assert blocked.snapshot is None
+        assert any("Ctrl+Shift+X" in issue for issue in blocked.issues)
+        await session.stop_hardware(reason="confirm cancelled connection stopped")
         assert (await session.setup_hardware("sim-arm-1", connect=True)).snapshot
     finally:
         release.set()
@@ -191,3 +195,42 @@ async def test_late_cancel_waits_for_selection_commit(setup_session, monkeypatch
         assert backend.session.execution.active is None
     finally:
         release.set()
+
+
+@pytest.mark.asyncio
+async def test_cancel_after_adapter_open_is_recovered_by_global_stop(
+    setup_session, monkeypatch
+):
+    agent, session, _ = setup_session
+    runtime = agent.hardware_runtime
+    await runtime.discover()
+    adapter = runtime._device_adapters["sim-arm-1"]
+    original_connect = adapter.connect
+    opened = asyncio.Event()
+
+    async def open_then_delay(device_id):
+        snapshot = await original_connect(device_id)
+        opened.set()
+        await asyncio.Event().wait()
+        return snapshot
+
+    monkeypatch.setattr(adapter, "connect", open_then_delay)
+    task = asyncio.create_task(
+        session.setup_hardware("sim-arm-1", connect=True, operation_id="partial")
+    )
+    try:
+        await opened.wait()
+        assert (await session.cancel_hardware_setup("partial")).settled
+        assert (await task).cancelled
+        blocked = await session.setup_hardware("sim-arm-1", connect=True)
+        assert blocked.snapshot is None
+        assert any("Ctrl+Shift+X" in issue for issue in blocked.issues)
+        stopped = await session.stop_hardware()
+        assert not stopped.failures
+        assert [r.device_id for r in stopped.receipts] == ["sim-arm-1"]
+        assert stopped.receipts[0].acknowledged
+        monkeypatch.setattr(adapter, "connect", original_connect)
+        assert (await session.setup_hardware("sim-arm-1", connect=True)).snapshot
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)

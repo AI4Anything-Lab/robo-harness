@@ -67,6 +67,14 @@ class _ReleasedLease:
     release_recorded: bool
 
 
+@dataclass(slots=True)
+class _ConnectionAttempt:
+    task: asyncio.Task[object]
+    # Set by connect itself, never inferred from its caller's task outcome.
+    post_connect_stop_confirmed: asyncio.Future[bool]
+    stop_requested: bool = False
+
+
 class HardwareRuntime:
     def __init__(
         self,
@@ -102,7 +110,11 @@ class HardwareRuntime:
         self._pending_verifications: dict[str, _PendingVerification] = {}
         self._arming: dict[str, asyncio.Task[DeviceSnapshot]] = {}
         self._inflight: dict[str, asyncio.Task[CommandReceipt]] = {}
-        self._connecting: dict[str, asyncio.Task[object]] = {}
+        self._connecting: dict[str, _ConnectionAttempt] = {}
+        # A stop request revokes control before any adapter I/O. Failed or
+        # cancelled operations stay discoverable for a later stop/cleanup.
+        self._stop_required: set[str] = set()
+        self._stopping: dict[str, int] = {}
         self._lock = asyncio.Lock()
         self._discovery_lock = asyncio.Lock()
         self._trace_lock = asyncio.Lock()
@@ -147,6 +159,11 @@ class HardwareRuntime:
                 raise HardwareRuntimeError(
                     f"Device {device_id} is already connecting", code="device_busy"
                 )
+            if device_id in self._stop_required:
+                raise HardwareRuntimeError(
+                    f"Device {device_id} requires confirmed stop before reconnecting",
+                    code="stop_required",
+                )
             if device_id in self._armed:
                 raise HardwareRuntimeError(
                     f"Device {device_id} must be stopped before reconnecting",
@@ -169,7 +186,13 @@ class HardwareRuntime:
                 raise HardwareRuntimeError(
                     "Device connection requires an active task", code="runtime_error"
                 )
-            self._connecting[device_id] = connecting_task
+            attempt = _ConnectionAttempt(
+                task=connecting_task,
+                post_connect_stop_confirmed=asyncio.get_running_loop().create_future(),
+            )
+            self._connecting[device_id] = attempt
+        stop_confirmed = False
+        completed = False
         try:
             try:
                 snapshot = await self._open_adapter_connection(
@@ -181,24 +204,36 @@ class HardwareRuntime:
                 )
                 raise
             reservation_active = await self._activate_connection(
-                device_id, snapshot, connecting_task=connecting_task
+                device_id, snapshot, attempt=attempt
             )
-            if not reservation_active:
-                await self._confirm_interrupted_connection_stopped(adapter, device_id)
-                raise HardwareRuntimeError(
-                    f"Device {device_id} stopped while it was connecting",
-                    code="stopped_before_start",
+            if reservation_active:
+                await self._record(
+                    run_id,
+                    "device_reconnected" if reconnecting else "device_connected",
+                    device_id=device_id,
                 )
-            await self._record(
-                run_id,
-                "device_reconnected" if reconnecting else "device_connected",
-                device_id=device_id,
+                async with self._lock:
+                    # Complete atomically with stop's registration. A stop during
+                    # the trace write still requires post-connect confirmation.
+                    if not attempt.stop_requested:
+                        self._connecting.pop(device_id)
+                        completed = True
+                        return snapshot
+            await self._confirm_interrupted_connection_stopped(adapter, device_id)
+            stop_confirmed = True
+            raise HardwareRuntimeError(
+                f"Device {device_id} stopped while it was connecting",
+                code="stopped_before_start",
             )
-            return snapshot
         finally:
+            # An outer tool task may catch our exception or continue unrelated work.
+            # Publish only the actual post-connect stop confirmation, on every exit.
             async with self._lock:
-                if self._connecting.get(device_id) is connecting_task:
+                if not completed and not stop_confirmed:
+                    self._stop_required.add(device_id)
+                if self._connecting.get(device_id) is attempt:
                     self._connecting.pop(device_id)
+                attempt.post_connect_stop_confirmed.set_result(stop_confirmed)
 
     async def _open_adapter_connection(
         self, adapter: DeviceAdapter, *, device_id: str, reconnecting: bool
@@ -222,16 +257,13 @@ class HardwareRuntime:
                 self._snapshot_sequences.pop(device_id, None)
 
     async def _activate_connection(
-        self,
-        device_id: str,
-        snapshot: DeviceSnapshot,
-        *,
-        connecting_task: asyncio.Task[object],
+        self, device_id: str, snapshot: DeviceSnapshot, *, attempt: _ConnectionAttempt
     ) -> bool:
         async with self._lock:
             reservation_active = (
                 device_id in self._busy
-                and self._connecting.get(device_id) is connecting_task
+                and self._connecting.get(device_id) is attempt
+                and not attempt.stop_requested
             )
             self._busy.discard(device_id)
             if reservation_active:
@@ -363,6 +395,11 @@ class HardwareRuntime:
             )
         now = datetime.now(UTC)
         async with self._lock:
+            if device_id in self._stop_required:
+                raise HardwareRuntimeError(
+                    f"Device {device_id} requires confirmed stop before acquiring a lease",
+                    code="stop_required",
+                )
             if device_id not in self._connected:
                 raise HardwareRuntimeError(
                     f"Device {device_id} is not connected", code="not_connected"
@@ -453,6 +490,7 @@ class HardwareRuntime:
                 payload={"reason": rejection},
             )
             messages = {
+                "stop_required": f"Device {command.device_id} requires confirmed stop",
                 "not_connected": f"Device {command.device_id} is not connected",
                 "lease_required": (
                     f"Command requires the active lease for {command.device_id}"
@@ -796,11 +834,55 @@ class HardwareRuntime:
     async def stop(self, device_id: str, *, reason: str, run_id: str) -> StopReceipt:
         self._validate_run_id(run_id)
         adapter = await self._adapter_for(device_id)
-        await self._record(
-            run_id, "stop_requested", device_id=device_id, payload={"reason": reason}
-        )
         async with self._lock:
-            connecting_task = self._connecting.get(device_id)
+            self._stop_required.add(device_id)
+            self._stopping[device_id] = self._stopping.get(device_id, 0) + 1
+            self._armed.discard(device_id)
+            self._busy.discard(device_id)
+            lease = self._leases.pop(device_id, None)
+            if lease is not None:
+                self._released_leases[device_id] = _ReleasedLease(
+                    lease_id=lease.lease_id, release_recorded=False
+                )
+            connecting_attempt = self._connecting.get(device_id)
+            if connecting_attempt is not None:
+                connecting_attempt.stop_requested = True
+        confirmed = False
+        try:
+            await self._record(
+                run_id,
+                "stop_requested",
+                device_id=device_id,
+                payload={"reason": reason},
+            )
+            receipt = await self._stop_and_confirm(
+                adapter,
+                device_id=device_id,
+                reason=reason,
+                run_id=run_id,
+                connecting_attempt=connecting_attempt,
+            )
+            confirmed = receipt.acknowledged
+            return receipt
+        finally:
+            async with self._lock:
+                remaining = self._stopping[device_id] - 1
+                if remaining:
+                    self._stopping[device_id] = remaining
+                else:
+                    self._stopping.pop(device_id)
+                    if confirmed:
+                        self._stop_required.discard(device_id)
+
+    async def _stop_and_confirm(
+        self,
+        adapter: DeviceAdapter,
+        *,
+        device_id: str,
+        reason: str,
+        run_id: str,
+        connecting_attempt: _ConnectionAttempt | None,
+    ) -> StopReceipt:
         receipt = await self._call_adapter("stop", adapter.stop(device_id, reason))
         await self._require_stop_receipt_device_id(device_id, receipt)
         if receipt.acknowledged:
@@ -829,10 +911,12 @@ class HardwareRuntime:
                 if not receipt.acknowledged:
                     await self._invalidate_device(device_id)
             if (
-                connecting_task is not None
-                and connecting_task is not asyncio.current_task()
+                connecting_attempt is not None
+                and connecting_attempt.task is not asyncio.current_task()
             ):
-                await self._wait_for_interrupted_connection(device_id, connecting_task)
+                await self._wait_for_interrupted_connection(
+                    device_id, connecting_attempt
+                )
             kind = "stop_acknowledged" if receipt.acknowledged else "stop_unconfirmed"
         else:
             kind = "stop_unconfirmed"
@@ -850,7 +934,12 @@ class HardwareRuntime:
             # cleared reservation and confirms stop again after it unwinds.
             # Keep ``_connecting`` as an independent target because a timed-out
             # stop invalidates ``_busy`` while the adapter call may still run.
-            device_ids = sorted(self._connected | self._busy | self._connecting.keys())
+            device_ids = sorted(
+                self._connected
+                | self._busy
+                | self._connecting.keys()
+                | self._stop_required
+            )
         receipts: list[StopReceipt] = []
         failures: dict[str, str] = {}
         tasks = {
@@ -867,30 +956,15 @@ class HardwareRuntime:
         return GlobalStopReport(receipts=receipts, failures=failures)
 
     async def _wait_for_interrupted_connection(
-        self, device_id: str, connecting_task: asyncio.Task[object]
+        self, device_id: str, attempt: _ConnectionAttempt
     ) -> None:
-        try:
-            await asyncio.shield(connecting_task)
-        except asyncio.CancelledError as exc:
-            current = asyncio.current_task()
-            if current is not None and current.cancelling():
-                raise
-            await self._invalidate_device(device_id)
-            raise HardwareRuntimeError(
-                f"Device {device_id} connection ended before stop confirmation",
-                code="stop_unconfirmed",
-            ) from exc
-        except HardwareRuntimeError as exc:
-            if exc.code == "stopped_before_start":
-                return
-            await self._invalidate_device(device_id)
-            raise HardwareRuntimeError(
-                f"Device {device_id} could not confirm stop after connecting",
-                code="stop_unconfirmed",
-            ) from exc
+        # A cancelled/timed-out waiter must not cancel the shared confirmation:
+        # another stop can still wait for the same in-flight connection.
+        if await asyncio.shield(attempt.post_connect_stop_confirmed):
+            return
         await self._invalidate_device(device_id)
         raise HardwareRuntimeError(
-            f"Device {device_id} connected after a stop request",
+            f"Device {device_id} could not confirm stop after connecting",
             code="stop_unconfirmed",
         )
 
@@ -929,7 +1003,7 @@ class HardwareRuntime:
         results["devices"] = devices
         try:  # noqa: PLR1702 - bounded cleanup independently attempts each safety operation
             async with asyncio.timeout(30):
-                for device_id in sorted(self._connected):
+                for device_id in sorted(self._connected | self._stop_required):
                     item: dict[str, object] = {}
                     devices[device_id] = item
                     lease = self._leases.get(device_id) or self._released_leases.get(
@@ -989,13 +1063,16 @@ class HardwareRuntime:
             # Prevent a connection that finishes during shutdown from becoming
             # active after the first stop request.
             self._busy.difference_update(connecting)
-        for device_id in sorted(connected | connecting.keys()):
+            for attempt in connecting.values():
+                attempt.stop_requested = True
+        for device_id in sorted(connected | connecting.keys() | self._stop_required):
             adapter = self._device_adapters.get(device_id)
             if adapter is None:
                 continue
             with contextlib.suppress(Exception):
-                await adapter.stop(device_id, "hardware runtime closing")
-        active_tasks = [*inflight, *connecting.values()]
+                async with asyncio.timeout(self._global_stop_timeout_seconds):
+                    await adapter.stop(device_id, "hardware runtime closing")
+        active_tasks = [*inflight, *(attempt.task for attempt in connecting.values())]
         for task in active_tasks:
             if not task.done():
                 task.cancel()
@@ -1007,7 +1084,8 @@ class HardwareRuntime:
             if adapter is None:
                 continue
             with contextlib.suppress(Exception):
-                await adapter.stop(device_id, "post-arm runtime close confirmation")
+                async with asyncio.timeout(self._global_stop_timeout_seconds):
+                    await adapter.stop(device_id, "post-arm runtime close confirmation")
         for device_id in sorted(connected):
             adapter = self._device_adapters.get(device_id)
             if adapter is None:
@@ -1025,6 +1103,7 @@ class HardwareRuntime:
         self._arming.clear()
         self._inflight.clear()
         self._connecting.clear()
+        self._stop_required.clear()
 
     async def _adapter_for(self, device_id: str) -> DeviceAdapter:
         if adapter := self._device_adapters.get(device_id):
@@ -1037,17 +1116,12 @@ class HardwareRuntime:
     async def _reserve_command(
         self, command: HardwareCommand
     ) -> tuple[str | None, int]:
-        now = datetime.now(UTC)
         async with self._lock:
-            if command.device_id not in self._connected:
-                return "not_connected", -1
-            lease = self._leases.get(command.device_id)
-            if (
-                lease is None
-                or lease.lease_id != command.lease_id
-                or lease.expires_at <= now
-            ):
-                return "lease_required", -1
+            rejection = self._control_rejection(
+                command.device_id, lease_id=command.lease_id
+            )
+            if rejection is not None:
+                return rejection, -1
             if command.device_id not in self._armed:
                 return "not_armed", -1
             manifest = self._manifests[command.device_id]
@@ -1129,6 +1203,8 @@ class HardwareRuntime:
         )
 
     def _control_rejection(self, device_id: str, *, lease_id: str) -> str | None:
+        if device_id in self._stop_required:
+            return "stop_required"
         if device_id not in self._connected:
             return "not_connected"
         lease = self._leases.get(device_id)

@@ -190,7 +190,7 @@ class TestTextualNotificationAdapter:
 
         fake_app._driver.write.assert_not_called()
 
-    def test_set_default_title_blank_falls_back_to_vibe(
+    def test_set_default_title_blank_falls_back_to_robo(
         self, adapter_enabled: TextualNotificationAdapter, fake_app: MagicMock
     ) -> None:
         adapter_enabled.set_default_title("Custom")
@@ -198,7 +198,7 @@ class TestTextualNotificationAdapter:
 
         adapter_enabled.set_default_title("   ")
 
-        fake_app._driver.write.assert_called_once_with("\x1b]0;Vibe\x07")
+        fake_app._driver.write.assert_called_once_with("\x1b]0;Robo\x07")
 
     def test_enabled_callback_reads_live_value(self, fake_app: MagicMock) -> None:
         enabled = True

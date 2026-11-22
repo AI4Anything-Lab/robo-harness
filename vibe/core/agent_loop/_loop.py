@@ -2762,10 +2762,22 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
         self._tool_event_queue = queue
         self._request_broker.bind(queue)
 
-        tasks = [
-            asyncio.create_task(self._execute_tool_to_queue(tc, queue))
-            for tc in tool_calls
-        ]
+        chains: dict[str, list[tuple[int, ResolvedToolCall]]] = {}
+        tasks: list[asyncio.Task[object]] = []
+        for tc in tool_calls:
+            order = tc.tool_class.batch_order(tc.validated_args)
+            if order is None:
+                tasks.append(
+                    asyncio.create_task(self._execute_tool_to_queue(tc, queue))
+                )
+            else:
+                key, stage = order
+                chains.setdefault(key, []).append((stage, tc))
+        for chain in chains.values():
+            ordered = [tc for _, tc in sorted(chain, key=lambda item: item[0])]
+            tasks.append(
+                asyncio.create_task(self._execute_tool_chain_to_queue(ordered, queue))
+            )
 
         async def _signal_when_all_done() -> None:
             try:
@@ -2802,10 +2814,32 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
 
     async def _execute_tool_to_queue(
         self, tc: ResolvedToolCall, queue: asyncio.Queue[BaseEvent | None]
-    ) -> None:
+    ) -> bool:
         """Run a single tool call, sending events to the queue."""
+        succeeded = False
         async for event in self._process_one_tool_call(tc):
+            if isinstance(event, ToolResultEvent):
+                succeeded = not (event.error or event.skipped or event.cancelled)
             await queue.put(event)
+        return succeeded
+
+    async def _execute_tool_chain_to_queue(
+        self, calls: list[ResolvedToolCall], queue: asyncio.Queue[BaseEvent | None]
+    ) -> None:
+        failed_call_id: str | None = None
+        for tc in calls:
+            if failed_call_id is not None:
+                self.stats.tool_calls_failed += 1
+                await queue.put(
+                    self._tool_failure_event(
+                        tc,
+                        f"<{TOOL_ERROR_TAG}>dependency_failed: prerequisite call "
+                        f"{failed_call_id} did not succeed; this call was not executed. "
+                        f"Observe the current state before retrying.</{TOOL_ERROR_TAG}>",
+                    )
+                )
+            elif not await self._execute_tool_to_queue(tc, queue):
+                failed_call_id = tc.call_id
 
     async def _process_one_tool_call(
         self, tool_call: ResolvedToolCall

@@ -85,6 +85,13 @@ class RoboDevices(
     _RoboUIData[RoboDevicesArgs, RoboDevicesResult],
 ):
     @classmethod
+    def batch_order(cls, args: RoboDevicesArgs) -> tuple[str, int] | None:
+        stages = {"connect": 0, "acquire": 1, "arm": 2}
+        if args.device_id and args.action in stages:
+            return (f"robo-init:{args.device_id}", stages[args.action])
+        return None
+
+    @classmethod
     def format_call_display(cls, args: RoboDevicesArgs) -> ToolCallDisplay:
         target = f" {args.device_id}" if args.device_id else ""
         return ToolCallDisplay(summary=f"Robo {args.action}{target}")

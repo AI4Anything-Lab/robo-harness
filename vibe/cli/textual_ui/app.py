@@ -728,7 +728,7 @@ class VibeApp(App):  # noqa: PLR0904
                 self._app_server is not None
                 and self.config.experimental_enable_tab_status
             ),
-            default_title="Vibe",
+            default_title="Robo",
         )
         self._interrupt_requested = False
         # A locally submitted turn is "in flight" from the moment the user hits
