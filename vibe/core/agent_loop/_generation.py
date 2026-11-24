@@ -201,8 +201,25 @@ class IncompleteGenerationError(RuntimeError):
     """A rejected, wholly undispatched model generation."""
 
 
+class ContentFilterError(RuntimeError):
+    """A terminal provider filter result, never a truncation recovery candidate."""
+
+    reason = "content_filter"
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The model service returned content_filter. The specific filtering "
+            "reason was not provided; provider or gateway logs are needed to "
+            "confirm it. This response's tool calls were not executed, and "
+            "automatic retry is disabled for this result."
+        )
+
+
 def validate_generation(chunk: LLMChunk, *, require_reason: bool) -> None:
     reason = chunk.stop.reason if chunk.stop else None
+    if reason == "content_filter":
+        # Even a valid tool-call prefix must not execute or enter recovery.
+        raise ContentFilterError()
     if reason in {"length", "max_tokens", "max_output_tokens", "incomplete"}:
         raise IncompleteGenerationError(f"truncated:{reason}")
     if reason is None and require_reason:

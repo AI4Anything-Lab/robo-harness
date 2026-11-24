@@ -3243,6 +3243,8 @@ class VibeApp(App):  # noqa: PLR0904
 
     def _refusal_message(self, error: PublicError) -> str:
         details = error.details if isinstance(error.details, dict) else {}
+        if details.get("finish_reason") == "content_filter":
+            return error.message
         category = details.get("category")
         explanation = details.get("explanation")
         lead = "The model declined to respond and stopped early (refusal)."

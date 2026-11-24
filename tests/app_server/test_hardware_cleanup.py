@@ -17,7 +17,16 @@ from vibe.core.config.models import GenerationConfig
 
 
 @pytest.mark.asyncio
-async def test_failed_generation_publishes_cleanup_over_serialized_turn(monkeypatch):
+@pytest.mark.parametrize(
+    ("reason", "error_text", "error_code"),
+    [
+        ("length", "truncated:length", "internal_error"),
+        ("content_filter", "content_filter", "refusal"),
+    ],
+)
+async def test_failed_generation_publishes_cleanup_over_serialized_turn(
+    monkeypatch, reason, error_text, error_code
+):
     recorded = json.loads(
         (Path(__file__).parent / "data/robo_truncated_turn.json").read_text()
     )
@@ -25,7 +34,7 @@ async def test_failed_generation_publishes_cleanup_over_serialized_turn(monkeypa
         config=build_test_vibe_config(
             generation=GenerationConfig(enabled=True, limit_tokens=False)
         ),
-        backend=FakeBackend(mock_llm_chunk(content="incomplete", stop_reason="length")),
+        backend=FakeBackend(mock_llm_chunk(content="incomplete", stop_reason=reason)),
     )
     cleanup = AsyncMock(return_value=recorded["cleanup"])
     monkeypatch.setattr(agent.hardware_runtime, "bounded_cleanup", cleanup)
@@ -36,12 +45,15 @@ async def test_failed_generation_publishes_cleanup_over_serialized_turn(monkeypa
     )
     try:
         events = []
-        with pytest.raises(AppServerTurnError, match="truncated:length"):
+        with pytest.raises(AppServerTurnError, match=error_text):
             async for event in session.act("Replay generation failure"):
                 events.append(event)
         turn = session.state.latest_turn
         assert turn is not None
-        assert turn.error is not None and turn.error.message == "truncated:length"
+        assert turn.error is not None and error_text in turn.error.message
+        assert turn.error.code == error_code
+        if reason == "content_filter":
+            assert turn.error.details == {"finish_reason": "content_filter"}
         result = getattr(turn, "hardware_cleanup", None)
         assert result is not None
         assert result.devices[0].stop is not None

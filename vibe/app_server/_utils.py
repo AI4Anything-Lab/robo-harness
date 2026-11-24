@@ -24,6 +24,7 @@ from vibe.app_server.protocol import (
     TurnSteerParams,
 )
 from vibe.core.agent_loop import CompactionFailedError, ImagesNotSupportedError
+from vibe.core.agent_loop._generation import ContentFilterError
 from vibe.core.llm.exceptions import BackendError, IncompleteStreamError
 from vibe.core.session.image_snapshot import ImageSnapshotError, snapshot_image_bytes
 from vibe.core.types import (
@@ -131,6 +132,9 @@ def public_error(exc: Exception) -> PublicError:  # noqa: PLR0912
             code = TurnErrorCode.RESPONSE_TOO_LONG
         case RefusalError():
             code = TurnErrorCode.REFUSAL
+        case ContentFilterError():
+            code = TurnErrorCode.REFUSAL
+            details["finish_reason"] = exc.reason
         case ImageSnapshotError():
             code = TurnErrorCode.INVALID_IMAGE_ATTACHMENT
         case ImagesNotSupportedError():

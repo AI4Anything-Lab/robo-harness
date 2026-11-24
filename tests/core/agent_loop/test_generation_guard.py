@@ -88,6 +88,64 @@ async def test_valid_truncated_call_never_dispatches(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize("recover", [False, True])
+@pytest.mark.parametrize("payload", ["empty", "valid_tool", "partial_tool"])
+async def test_content_filter_is_terminal_and_cleans_up(
+    build_config: ConfigBuilder, tmp_path, streaming: bool, recover: bool, payload: str
+):
+    import json
+
+    from vibe.app_server._utils import public_error
+    from vibe.app_server.models import TurnErrorCode
+
+    chunk = (
+        mock_llm_chunk(content="", stop_reason="content_filter", completion_tokens=0)
+        if payload == "empty"
+        else call_chunk(
+            "content_filter",
+            args='{"action":"read"}' if payload == "valid_tool" else '{"action":',
+        )
+    )
+    backend = FakeBackend(chunk)
+    agent, dispatched = make_agent(
+        build_config, backend, streaming=streaming, recover=recover, limit_tokens=False
+    )
+    agent.config.generation.enforce_limits = False
+    agent.config.generation.audit_dir = str(tmp_path)
+    runtime = agent.hardware_runtime
+    await runtime.discover()
+    await runtime.connect("sim-arm-1", run_id="test")
+    await runtime.acquire_lease(
+        "sim-arm-1", owner="test", ttl_seconds=60, run_id="test"
+    )
+
+    with pytest.raises(RuntimeError, match="content_filter") as error:
+        [_ async for _ in agent.act("Continue the simulated task")]
+
+    assert not isinstance(error.value, IncompleteGenerationError)
+    assert dispatched == []
+    assert len(backend.requests_messages) == 1
+    assert not agent.generation.recovery_used
+    assert not any(m.role == Role.assistant for m in agent.messages)
+    projected = public_error(error.value)
+    assert projected.code == TurnErrorCode.REFUSAL
+    assert projected.details == {"finish_reason": "content_filter"}
+    assert "not provided" in projected.message
+    audit = [
+        json.loads(line)
+        for line in (tmp_path / "generation.jsonl").read_text().splitlines()
+    ]
+    rejection = next(e for e in audit if e["kind"] == "generation_rejected")
+    assert rejection["reason"] == "content_filter"
+    assert rejection["retryable"] is False
+    cleanup = next(e["result"] for e in audit if e["kind"] == "cleanup")
+    assert cleanup["actions"] == 0
+    assert cleanup["devices"]["sim-arm-1"]["stop"]["acknowledged"] is True
+    assert cleanup["devices"]["sim-arm-1"]["release"] is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
 async def test_provider_default_output_reaches_backend_without_cap(
     build_config: ConfigBuilder, streaming: bool
 ):

@@ -22,6 +22,7 @@ from uuid import uuid4
 from pydantic import BaseModel, JsonValue, ValidationError
 
 from vibe.core.agent_loop._generation import (
+    ContentFilterError,
     GenerationControl,
     IncompleteGenerationError,
     validate_generation,
@@ -2604,6 +2605,11 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
                         "Current device observations: " + json.dumps(state),
                     )
                 )
+            except ContentFilterError as exc:
+                self.generation.audit(
+                    "generation_rejected", reason=exc.reason, retryable=False
+                )
+                raise
 
         last_message = self.messages[-1]
 
@@ -3523,7 +3529,10 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
                     raise RetryableRequestError(e, reason) from e
             if isinstance(e, BackendError | IncompleteStreamError):
                 self._record_interrupted_assistant(chunk_agg)
-            if isinstance(e, IncompleteStreamError | IncompleteGenerationError):
+            if isinstance(
+                e,
+                IncompleteStreamError | IncompleteGenerationError | ContentFilterError,
+            ):
                 raise
             if isinstance(e, BackendError) and e.status is None:
                 raise IncompleteGenerationError("stream_interrupted") from e

@@ -352,13 +352,17 @@ async def test_turn_error_is_visible_in_failure_details():
 
 
 @pytest.mark.asyncio
-async def test_recorded_failure_replay_in_real_cli(tmp_path):
+@pytest.mark.parametrize("reason", ["length", "content_filter"])
+async def test_recorded_failure_replay_in_real_cli(tmp_path, reason):
     import json
     from pathlib import Path
 
     from tests.conftest import build_test_vibe_app, build_test_vibe_config
     from vibe.app_server._hardware_cleanup import project_hardware_cleanup
+    from vibe.app_server._utils import public_error
     from vibe.app_server.events import SessionSnapshot
+    from vibe.app_server.session import AppServerTurnError
+    from vibe.core.agent_loop._generation import ContentFilterError
 
     recorded = json.loads(
         (
@@ -366,6 +370,8 @@ async def test_recorded_failure_replay_in_real_cli(tmp_path):
         ).read_text()
     )
     turn = PublicTurn.model_validate(recorded["turn"])
+    if reason == "content_filter":
+        turn.error = public_error(ContentFilterError())
     turn.hardware_cleanup = project_hardware_cleanup(recorded["cleanup"])
     # Round-trip the actual public wire shape before rendering.
     turn = PublicTurn.model_validate_json(turn.model_dump_json())
@@ -373,6 +379,11 @@ async def test_recorded_failure_replay_in_real_cli(tmp_path):
         PublicEffectEntry.model_validate(x) for x in recorded["hardware_effects"]
     ]
     app = build_test_vibe_app(config=build_test_vibe_config(theme="textual-dark"))
+    if reason == "content_filter":
+        assert turn.error is not None
+        message = app._resolve_turn_error_message(AppServerTurnError(turn.error))
+        assert message == turn.error.message
+        assert "/retry" not in message
     app.title = "Robo · recorded failure replay (no model)"
     async with app.run_test(size=(120, 40)) as pilot:
         for entry in entries:
@@ -389,7 +400,12 @@ async def test_recorded_failure_replay_in_real_cli(tmp_path):
         await pilot.click("#hardware-details")
         await pilot.pause()
         detail = str(panel.query_one(".hardware-details", Static).render())
-        assert "truncated:length" in detail
+        assert (
+            "truncated:length" if reason == "length" else "content_filter"
+        ) in detail
+        if reason == "content_filter":
+            assert "unrecognized_finish_reason" not in detail
+            assert "provider or gateway logs" in detail
         assert "兜底独立验证" in detail and "stack_objects：failed" in detail
         assert "暂无已记录失败" not in detail
         assert panel.region.bottom <= app.size.height

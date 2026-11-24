@@ -5,6 +5,7 @@ import json
 import pytest
 
 from vibe.core.agent_loop._generation import (
+    ContentFilterError,
     IncompleteGenerationError,
     validate_generation,
 )
@@ -33,6 +34,35 @@ async def collect(events, *, reason="tool_calls"):
         result = parsed.chunk if result is None else result + parsed.chunk
     assert result is not None
     return result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("streaming", [False, True])
+@pytest.mark.parametrize("with_tool", [False, True])
+async def test_content_filter_wire_reason_is_preserved_and_rejected(
+    streaming, with_tool
+):
+    message = {"role": "assistant", "content": ""}
+    if with_tool:
+        message = delta(
+            0, call_id="blocked", name="todo", arguments='{"action":"read"}'
+        )["choices"][0]["delta"]
+    if streaming:
+        result = await collect(
+            [{"choices": [{"delta": message, "finish_reason": None}]}],
+            reason="content_filter",
+        )
+    else:
+        result = OpenAIAdapter().parse_response(
+            {
+                "choices": [{"message": message, "finish_reason": "content_filter"}],
+                "usage": {"prompt_tokens": 27215, "completion_tokens": 0},
+            },
+            ProviderConfig(name="test", api_base="http://localhost/v1"),
+        )
+    assert result.stop is not None and result.stop.reason == "content_filter"
+    with pytest.raises(ContentFilterError, match="content_filter"):
+        validate_generation(result, require_reason=True)
 
 
 @pytest.mark.asyncio
