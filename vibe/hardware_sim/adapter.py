@@ -8,6 +8,7 @@ import logging
 import math
 from pathlib import Path
 import struct
+import time
 from typing import Any, Literal
 from uuid import uuid4
 import zlib
@@ -31,14 +32,28 @@ from vibe.core.hardware import (
     VerificationReport,
     VerificationStatus,
 )
+from vibe.hardware_sim._nut_assembly import (
+    NUT_CONTRACT,
+    NUT_REGION_DESCRIPTION,
+    NutEvaluator,
+    nut_goal,
+    nut_region_cloud,
+)
 from vibe.hardware_sim._pickplace import (
     PlacementStability,
     pickplace_goal,
     verify_pickplace,
 )
+from vibe.hardware_sim._pickplace_all import SortingEvaluator, goals, region_cloud
+from vibe.hardware_sim._presentation import SceneRecorder
 from vibe.hardware_sim._target_motion import run_target_motion
 from vibe.hardware_sim._viewer import ViewerProcess
-from vibe.hardware_sim.models import TargetMoveParameters, TargetMoveReport
+from vibe.hardware_sim.models import (
+    RegionInspectParameters,
+    SortVerifyParameters,
+    TargetMoveParameters,
+    TargetMoveReport,
+)
 
 MUJOCO_PANDA_DEVICE_ID = "mujoco-panda-1"
 _CARTESIAN_DIMENSIONS = 3
@@ -50,6 +65,7 @@ _STACK_STABLE_CYCLES = 20
 _STACK_LINEAR_SPEED_M_S = 0.01
 _STACK_ANGULAR_SPEED_RAD_S = 0.1
 _CAPTURE_CAMERA = "sideview"
+_REGION_TASKS = {"PickPlaceAll", "NutAssemblySquare"}
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +75,7 @@ class RobosuiteSimulatorError(RuntimeError):
 
 
 class RobosuiteSimulatorAdapter:
-    def __init__(
+    def __init__(  # noqa: PLR0913 - explicit simulator boundary settings
         self,
         *,
         adapter_id: str = "robosuite",
@@ -67,25 +83,50 @@ class RobosuiteSimulatorAdapter:
         control_frequency: int = 20,
         observation_mode: Literal["privileged", "rgbd"] = "privileged",
         geometry_library: Literal["off", "h1-v8-v9"] = "off",
+        posture_control: Literal["legacy", "joint_aware"] = "legacy",
+        presentation: Literal["classic", "industrial"] = "classic",
         seed: int | None = None,
         evidence_dir: Path | None = None,
         recording_dir: Path | None = None,
         max_control_cycles: int | None = None,
-        task: Literal["Lift", "Stack", "PickPlace"] = "Lift",
+        task: Literal[
+            "Lift", "Stack", "PickPlace", "PickPlaceAll", "NutAssemblySquare"
+        ] = "Lift",
     ) -> None:
-        if task not in {"Lift", "Stack", "PickPlace"}:
-            raise ValueError("Only Lift, Stack and PickPlace are supported")
-        if task == "PickPlace" and observation_mode != "rgbd":
-            raise ValueError("PickPlace requires RGB-D observation mode")
+        if task not in {
+            "Lift",
+            "Stack",
+            "PickPlace",
+            "PickPlaceAll",
+            "NutAssemblySquare",
+        }:
+            raise ValueError(
+                "Only Lift, Stack, PickPlace, PickPlaceAll and NutAssemblySquare are supported"
+            )
+        if (
+            task in {"PickPlace", "PickPlaceAll", "NutAssemblySquare"}
+            and observation_mode != "rgbd"
+        ):
+            raise ValueError("PickPlace and NutAssembly require RGB-D observation mode")
         self._task = task
-        self._camera = "agentview" if task == "PickPlace" else _CAPTURE_CAMERA
+        self._camera = (
+            "agentview"
+            if task in {"PickPlace", "PickPlaceAll", "NutAssemblySquare"}
+            else _CAPTURE_CAMERA
+        )
         self._pickplace_stability = PlacementStability()
+        self._sorting = SortingEvaluator()
+        self._nut = NutEvaluator()
         self._stack_stable_cycles = 0
         self._support_perception: dict[str, Any] = {}
         if geometry_library != "off" and observation_mode != "rgbd":
             raise ValueError("H1 requires RGB-D observation mode")
         self._observation_mode = observation_mode
         self._geometry_library = geometry_library
+        self._posture_control = posture_control
+        self._presentation = presentation
+        self._scene_recorder: SceneRecorder | None = None
+        self._presentation_failed = False
         self._seed = seed
         self._perception_sequence = -1
         self._perception: dict[str, Any] = {}
@@ -155,12 +196,22 @@ class RobosuiteSimulatorAdapter:
                             "proprioceptive feedback every 20Hz control cycle. Defaults: "
                             "72 total cycles, 30 seconds, 20 consecutive cycles within "
                             "tolerance_xyz=[0.006,0.006,0.008]m. No H1 required. "
+                            "Optional target_yaw_rad [-pi,pi] selects a TOP-DOWN gripper "
+                            "pose: jaws close along world XY [cos(yaw),sin(yaw)], "
+                            "0 along X, pi/2 along Y. Full orientation AND XYZ must "
+                            "settle; tolerance_orientation_rad defaults to 0.05. "
+                            "Omitting yaw preserves the original XYZ-only semantics. "
+                            "Rotate at clear height before descending; a geometric "
+                            "grasp point is not a collision-free TCP target. Choose "
+                            "jaw direction across the narrow object dimension and "
+                            "leave palm clearance above the visible top surface. "
                             "Return a complete CommandReceipt dict, identical for "
                             "move_to(...) and act('move_to', ...). Read "
                             "receipt['result']['motion']['reached']; there is no "
                             "top-level receipt['motion']. result.motion contains "
                             "reached, reason, error_xyz, "
-                            "error_max_m, cycles, settled_cycles and elapsed_seconds. "
+                            "error_max_m, cycles, settled_cycles, elapsed_seconds, "
+                            "target_yaw_rad and orientation_error_rad (null without yaw). "
                             "Unreached returns FAILED and aborts the policy before "
                             "later stages. reached is control success, not lift success."
                         ),
@@ -174,12 +225,32 @@ class RobosuiteSimulatorAdapter:
                     ActionCapability(
                         name="gripper_close", description="Close the Panda gripper"
                     ),
-                ],
+                ]
+                + (
+                    [
+                        ActionCapability(
+                            name="inspect_region",
+                            destructive=False,
+                            description=NUT_REGION_DESCRIPTION
+                            if self._task == "NutAssemblySquare"
+                            else "Read-only RGB-D crop; no robot movement. Call robo_observe first to VIEW the 512x512 RGB image, identify the desired object visually, then select a tight pixel bbox [left,top,right,bottom] (right/bottom exclusive, top-left origin). Pass the observed snapshot.sequence; stale boxes are rejected. Return result.perception (points/ok/etc), at most 128 meter world-z-up surface points inside the public SOURCE bin above its floor. This is NOT semantic segmentation; a box covering multiple objects mixes their geometry. Empty/occluded boxes return ok=false. No tracking outside source bin. Use resting_geometry on result.perception.points if ok. Every query is a normal lease/arm-checked command receipt, and advances observation sequence but zero simulation cycles.",
+                            parameters_schema=RegionInspectParameters.model_json_schema()[
+                                "properties"
+                            ],
+                        )
+                    ]
+                    if self._task in _REGION_TASKS
+                    else []
+                ),
                 verifications=[
                     VerificationCapability(
                         name=self._verification_criterion,
                         description=(
-                            "Verify the can is released in its assigned bin, robot "
+                            "Verify native square nut insertion, peg inside the hole, released, retreated and stable for 20 cycles. No cycles are advanced by verification."
+                            if self._task == "NutAssemblySquare"
+                            else "Verify all four objects in their native assigned bins, released, retreated and stable for 20 cycles. Optional order must be a permutation of milk/bread/cereal/can; checks chronological FIRST stable placements, not later claim order. Every check reports per-object progress even when overall status failed. No extra cycles are advanced by verification."
+                            if self._task == "PickPlaceAll"
+                            else "Verify the can is released in its assigned bin, robot "
                             "retreated and object settled for 20 control cycles."
                             if self._task == "PickPlace"
                             else "Verify red cube stacked on green cube, released, with "
@@ -188,6 +259,11 @@ class RobosuiteSimulatorAdapter:
                             if self._task == "Stack"
                             else "Verify from observed contact and scene state that the "
                             "cube is grasped and lifted"
+                        ),
+                        parameters_schema=(
+                            SortVerifyParameters.model_json_schema()["properties"]
+                            if self._task == "PickPlaceAll"
+                            else {}
                         ),
                         applicable_actions=[
                             "home",
@@ -211,10 +287,18 @@ class RobosuiteSimulatorAdapter:
                     "geometry_notes": self._geometry_notes(),
                     "control_cycle_limit": self._max_control_cycles,
                     "control_cycle_budget": "All motion/gripper cycles share this session limit; stop cleanup is separate. home/connect/arm do not refill it.",
-                    "perception_contract": "RGB-D: state.perception contains red-rgbd-v1 points (max 128), centroid, ok/count, metric world-z-up. Check ok before motion. end_effector_position is robot proprioception. delta_xyz is normalized per-step control (0.05 m scale), not a meter target."
+                    "perception_contract": NUT_CONTRACT
+                    if self._task == "NutAssemblySquare"
+                    else (
+                        "RGB-D world-z-up meters; camera top-left origin. "
+                        if self._task == "PickPlaceAll"
+                        else "RGB-D: state.perception contains red-rgbd-v1 points (max 128), centroid, ok/count, metric world-z-up. Check ok before motion. end_effector_position is robot proprioception. delta_xyz is normalized per-step control (0.05 m scale), not a meter target."
+                    )
                     + (
                         " Stack adds state.support_perception: green-rgbd-v1 points and centroid of the green support cube, same camera/time/frame/units. Both clouds use RGB colors and aligned depth only. Task: release the red cube on top of the green cube, retreat and allow settling; verify stack_objects."
                         if self._task == "Stack"
+                        else " PickPlaceAll uses native four-object PickPlace. state.task_goal lists milk/bread/cereal/can and their fixed destination XY. Call robo_observe to view the RGB image and choose each object visually. state.perception is camera metadata, not a point cloud. Use inspect_region(bbox_xyxy=[left,top,right,bottom],sequence=...) to get a bounded source-bin point cloud; reobserve when a crop is ambiguous or after motion. Boxes are ephemeral pixel selections, not persistent object IDs. Never assume left-to-right order equals semantic labels. No hidden object truth or simulator segmentation IDs are supplied. Use sort_objects with the requested order to verify all four native bins and placement sequence."
+                        if self._task == "PickPlaceAll"
                         else " PickPlace uses native PickPlaceCan. state.perception is the red can (not a cube). state.task_goal gives the public fixed destination bin and wall height from the workcell specification, NOT sensed object state. Camera is agentview. Move the can to its assigned bin, release, retreat, settle and verify place_object. Red-cloud centroid is visible surface geometry, not object center or a guaranteed grasp pose."
                         if self._task == "PickPlace"
                         else ""
@@ -229,6 +313,8 @@ class RobosuiteSimulatorAdapter:
             "Lift": "lift_object",
             "Stack": "stack_objects",
             "PickPlace": "place_object",
+            "PickPlaceAll": "sort_objects",
+            "NutAssemblySquare": "assemble_nut",
         }[self._task]
 
     async def connect(self, device_id: str) -> DeviceSnapshot:
@@ -262,6 +348,19 @@ class RobosuiteSimulatorAdapter:
         self, device_id: str, criterion: str, parameters: dict[str, JsonValue]
     ) -> VerificationReport:
         self._validate_connected(device_id)
+        if criterion == "assemble_nut" and self._task == "NutAssemblySquare":
+            if parameters:
+                raise ValueError("assemble_nut takes no parameters")
+            return self._nut.verify(
+                self._require_environment(), self._snapshot(capture_evidence=True)
+            )
+        if criterion == "sort_objects" and self._task == "PickPlaceAll":
+            request = SortVerifyParameters.model_validate(parameters)
+            return self._sorting.verify(
+                self._require_environment(),
+                self._snapshot(capture_evidence=True),
+                list(request.order) if request.order is not None else None,
+            )
         if criterion == "place_object" and self._task == "PickPlace":
             return verify_pickplace(
                 self._require_environment(),
@@ -459,7 +558,9 @@ class RobosuiteSimulatorAdapter:
             self._recording_dir,
         ))
         environment = robosuite.make(
-            env_name="PickPlaceCan" if self._task == "PickPlace" else self._task,
+            env_name={"PickPlace": "PickPlaceCan", "PickPlaceAll": "PickPlace"}.get(
+                self._task, self._task
+            ),
             robots="Panda",
             # The native Viewer renders a state mirror in its own process.
             # Robosuite only needs an offscreen context when evidence or MP4
@@ -470,8 +571,8 @@ class RobosuiteSimulatorAdapter:
             camera_names=self._camera,
             camera_depths=self._observation_mode == "rgbd",
             seed=self._seed,
-            camera_heights=384,
-            camera_widths=384,
+            camera_heights=512 if self._task in _REGION_TASKS else 384,
+            camera_widths=512 if self._task in _REGION_TASKS else 384,
             ignore_done=True,
             reward_shaping=False,
             control_freq=self._control_frequency,
@@ -481,12 +582,39 @@ class RobosuiteSimulatorAdapter:
         self._observation = environment.reset()
         self._stack_stable_cycles = 0
         self._pickplace_stability.reset()
+        self._sorting.reset()
+        self._nut.reset()
         self._home_cube_position = self._float_values("cube_pos")
 
     async def _apply_action(
         self, action_name: str, parameters: dict[str, JsonValue]
     ) -> dict[str, JsonValue]:
         match action_name:
+            case "inspect_region" if self._task in _REGION_TASKS:
+                request = RegionInspectParameters.model_validate(parameters)
+                if request.sequence != self._sequence:
+                    raise RobosuiteSimulatorError(
+                        "Stale RGB selection; call robo_observe and select from the current image"
+                    )
+                from vibe.hardware_sim._perception import metric_camera
+
+                depth, intrinsic, pose = metric_camera(
+                    self._require_environment().sim,
+                    self._camera,
+                    self._observation[f"{self._camera}_depth"][::-1],
+                )
+                extract = (
+                    nut_region_cloud
+                    if self._task == "NutAssemblySquare"
+                    else region_cloud
+                )
+                cloud = extract(
+                    self._camera_image(), depth, intrinsic, pose, request.bbox_xyxy
+                )
+                cloud.update(
+                    sequence=self._sequence, observed_at=datetime.now(UTC).isoformat()
+                )
+                return {"perception": cloud}
             case "move_to":
                 report = await self._move_to(
                     TargetMoveParameters.model_validate(parameters)
@@ -496,6 +624,8 @@ class RobosuiteSimulatorAdapter:
                 self._observation = self._require_environment().reset()
                 self._stack_stable_cycles = 0
                 self._pickplace_stability.reset()
+                self._sorting.reset()
+                self._nut.reset()
                 self._perception_sequence = -1
                 self._home_cube_position = self._float_values("cube_pos")
                 self._render()
@@ -542,6 +672,10 @@ class RobosuiteSimulatorAdapter:
             )
         if self._task == "PickPlace":
             self._pickplace_stability.observe(self._require_environment())
+        if self._task == "PickPlaceAll":
+            self._sorting.observe(self._require_environment())
+        if self._task == "NutAssemblySquare":
+            self._nut.observe(self._require_environment())
         if not self._cleanup_step:
             self._control_cycles_used += 1
         self._perception_sequence = -1
@@ -578,8 +712,47 @@ class RobosuiteSimulatorAdapter:
         action[:3] = np.clip(delta / 0.05, -1.0, 1.0)
         return action
 
+    async def _prepare_posture(
+        self, request: TargetMoveParameters, *, deadline: float, stack: ExitStack
+    ) -> bool:
+        if self._posture_control != "joint_aware" or request.target_yaw_rad is None:
+            return False
+        await asyncio.sleep(0)
+        from vibe.hardware_sim._posture import joint_reference
+
+        env = self._require_environment()
+        robot = env.robots[0]
+        controller = robot.composite_controller.part_controllers["right"]
+        reference = joint_reference(
+            env.sim.model._model,
+            position_indexes=robot._ref_joint_pos_indexes,
+            joint_indexes=robot._ref_joint_indexes,
+            site_id=robot.eef_site_id["right"],
+            robot_positions=env.sim.data.qpos[robot._ref_joint_pos_indexes],
+            request=request,
+            deadline=min(deadline, time.monotonic() + 1.0),
+        )
+        await asyncio.sleep(0)
+        if reference is None:
+            return False
+        import numpy as np
+
+        previous = controller.initial_joint.copy()
+        stack.callback(setattr, controller, "initial_joint", previous)
+        controller.initial_joint = np.asarray(reference)
+        return True
+
     async def _move_to(self, request: TargetMoveParameters) -> TargetMoveReport:
         with ExitStack() as stack:
+            posture_used = False
+            started = time.monotonic()
+
+            async def prepare() -> None:
+                nonlocal posture_used
+                posture_used = await self._prepare_posture(
+                    request, deadline=started + request.timeout_seconds, stack=stack
+                )
+
             path = None
             trace = None
             if self._evidence_dir is not None:
@@ -589,6 +762,25 @@ class RobosuiteSimulatorAdapter:
 
             async def advance(error: tuple[float, float, float]) -> None:
                 action = self._world_delta_action(error)
+                if request.target_yaw_rad is not None:
+                    from vibe.hardware_sim._pose_control import top_down_error
+
+                    rotation_error = top_down_error(
+                        request.target_yaw_rad,
+                        self._float_values("robot0_eef_quat_site"),
+                    )
+                    controller = (
+                        self
+                        ._require_environment()
+                        .robots[0]
+                        .composite_controller.part_controllers["right"]
+                    )
+                    if controller.input_ref_frame == "base":
+                        rotation_error = controller.origin_ori.T @ rotation_error
+                    # Same native OSC scaling as XYZ; no controller gain changes.
+                    import numpy as np
+
+                    action[3:6] = np.clip(rotation_error / 0.5, -1.0, 1.0)
                 self._step_once(action)
                 if trace is not None:
                     trace.write(
@@ -597,6 +789,8 @@ class RobosuiteSimulatorAdapter:
                             "target_xyz": request.target_xyz,
                             "position_xyz": self._end_effector_position(),
                             "delta_xyz": [float(v) for v in action[:3]],
+                            "target_yaw_rad": request.target_yaw_rad,
+                            "orientation_error_rad": orientation_error(),
                         })
                         + "\n"
                     )
@@ -605,13 +799,36 @@ class RobosuiteSimulatorAdapter:
                     1 / self._control_frequency if self._show_viewer else 0
                 )
 
+            def orientation_error() -> float | None:
+                if request.target_yaw_rad is None:
+                    return None
+                from vibe.hardware_sim._pose_control import top_down_error
+
+                return float(
+                    sum(
+                        v * v
+                        for v in top_down_error(
+                            request.target_yaw_rad,
+                            self._float_values("robot0_eef_quat_site"),
+                        )
+                    )
+                    ** 0.5
+                )
+
+            def measured_orientation_error() -> float:
+                value = orientation_error()
+                assert value is not None
+                return value
+
             def finish(report: TargetMoveReport) -> None:
-                self._last_target_move = report
+                self._last_target_move = report.model_copy(
+                    update={"posture_reference_used": posture_used}
+                )
                 if not report.reached:
                     # Fail closed even if a direct adapter caller ignores the receipt.
                     self._armed = False
 
-            return await run_target_motion(
+            report = await run_target_motion(
                 request,
                 position=self._end_effector_position,
                 advance=advance,
@@ -620,22 +837,50 @@ class RobosuiteSimulatorAdapter:
                 stopped=lambda: self._stopped,
                 finish=finish,
                 trace_uri=path.resolve().as_uri() if path is not None else None,
+                orientation_error=measured_orientation_error
+                if request.target_yaw_rad is not None
+                else None,
+                prepare=prepare,
             )
+            return report.model_copy(update={"posture_reference_used": posture_used})
 
     def _render(self) -> None:
         if self._environment is None:
             return
         self._publish_viewer_state()
+        self._record_presentation_state()
         image = self._camera_image()
         if image is None:
             return
         self._record_frame(image)
 
+    def _record_presentation_state(self) -> None:
+        if (
+            self._presentation != "industrial"
+            or self._recording_dir is None
+            or self._presentation_failed
+        ):
+            return
+        try:
+            if self._scene_recorder is None:
+                self._scene_recorder = SceneRecorder(
+                    self._recording_dir, self._control_frequency
+                )
+            env = self._require_environment()
+            self._scene_recorder.write(env.sim.model, env.sim.data)
+        except Exception:
+            self._presentation_failed = True
+            logger.warning("Display-only state recording unavailable", exc_info=True)
+
     def _publish_viewer_state(self) -> None:
         if not self._show_viewer or self._viewer_failed:
             return
         if self._viewer is None:
-            self._viewer = ViewerProcess()
+            self._viewer = (
+                ViewerProcess(industrial=True)
+                if self._presentation == "industrial"
+                else ViewerProcess()
+            )
         try:
             simulation = self._require_environment().sim
             self._viewer.publish(simulation.model, simulation.data)
@@ -710,9 +955,12 @@ class RobosuiteSimulatorAdapter:
             "viewer": self._viewer is not None and self._viewer.is_running,
             "joint_positions": self._float_values("robot0_joint_pos"),
             "end_effector_position": end_effector_position,
+            "end_effector_quaternion_xyzw": self._float_values("robot0_eef_quat_site"),
             "gripper_positions": self._float_values("robot0_gripper_qpos"),
             "cube_position": cube_position,
-            "grasped": self._is_grasped(),
+            "grasped": self._is_grasped()
+            if self._observation_mode == "privileged"
+            else False,
             "cube_height_above_table_m": self._cube_height_above_table(cube_position),
             "gripper_to_cube_distance_m": self._distance(
                 end_effector_position, cube_position
@@ -748,6 +996,10 @@ class RobosuiteSimulatorAdapter:
                 state["support_perception"] = self._support_perception
         if self._task == "PickPlace":
             state["task_goal"] = pickplace_goal()
+        if self._task == "PickPlaceAll":
+            state["task_goal"] = goals()
+        if self._task == "NutAssemblySquare":
+            state["task_goal"] = nut_goal()
         return state
 
     def _geometry_notes(self) -> str | None:
@@ -774,7 +1026,15 @@ class RobosuiteSimulatorAdapter:
             raise RobosuiteSimulatorError("RGB-D camera returned no RGB frame")
         raw_depth = self._observation[f"{self._camera}_depth"][::-1]
         depth, intrinsic, pose = metric_camera(simulation, self._camera, raw_depth)
-        result = red_point_cloud(rgb, depth, intrinsic, pose)
+        result = (
+            {
+                "version": "rgbd-region-v1",
+                "image_size_wh": [512, 512],
+                "requires_region": True,
+            }
+            if self._task in _REGION_TASKS
+            else red_point_cloud(rgb, depth, intrinsic, pose)
+        )
         result.update(
             sequence=self._sequence,
             observed_at=datetime.now(UTC).isoformat(),
@@ -880,6 +1140,15 @@ class RobosuiteSimulatorAdapter:
 
     def _close_environment(self) -> None:
         self._finish_recording()
+        if self._scene_recorder is not None:
+            try:
+                self._scene_recorder.close()
+            except Exception:
+                logger.warning(
+                    "Display-only state recording could not finalize", exc_info=True
+                )
+            self._scene_recorder = None
+        self._presentation_failed = False
         if self._environment is not None:
             self._environment.close()
         if self._viewer is not None:

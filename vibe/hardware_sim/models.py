@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 from typing import Annotated, Literal
@@ -17,6 +18,12 @@ class TargetMoveParameters(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     target_xyz: tuple[Coordinate, Coordinate, Coordinate]
+    target_yaw_rad: float | None = Field(
+        default=None, ge=-math.pi, le=math.pi, allow_inf_nan=False
+    )
+    tolerance_orientation_rad: float = Field(
+        default=0.05, ge=0.001, le=0.2, allow_inf_nan=False
+    )
     tolerance_xyz: tuple[Tolerance, Tolerance, Tolerance] = (0.006, 0.006, 0.008)
     max_steps: int = Field(default=72, ge=1, le=400, strict=True)
     timeout_seconds: float = Field(default=30, gt=0, le=120, allow_inf_nan=False)
@@ -36,15 +43,45 @@ class TargetMoveReport(BaseModel):
     settled_cycles: int
     elapsed_seconds: float
     trace_uri: str | None = None
+    target_yaw_rad: float | None = None
+    orientation_error_rad: float | None = None
+    posture_reference_used: bool = False
+
+
+class RegionInspectParameters(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    bbox_xyxy: tuple[
+        Annotated[int, Field(ge=0, le=512, strict=True)],
+        Annotated[int, Field(ge=0, le=512, strict=True)],
+        Annotated[int, Field(ge=0, le=512, strict=True)],
+        Annotated[int, Field(ge=0, le=512, strict=True)],
+    ]
+    sequence: int = Field(ge=0, strict=True)
+
+
+class SortVerifyParameters(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    order: list[Literal["milk", "bread", "cereal", "can"]] | None = Field(
+        default=None,
+        min_length=4,
+        max_length=4,
+        json_schema_extra={"x-robo-verification-refinement": True},
+    )
 
 
 class SimulatorSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     headless: bool = False
-    task: Literal["Lift", "Stack", "PickPlace"] = "Lift"
+    task: Literal["Lift", "Stack", "PickPlace", "PickPlaceAll", "NutAssemblySquare"] = (
+        "Lift"
+    )
     observation_mode: Literal["privileged", "rgbd"] = "rgbd"
     geometry_library: Literal["off", "h1-v8-v9"] = "h1-v8-v9"
+    posture_control: Literal["legacy", "joint_aware"] = "legacy"
+    presentation: Literal["classic", "industrial"] = "classic"
     seed: int | None = None
     max_control_cycles: int | None = Field(default=None, ge=1, le=16000)
     evidence_dir: Path | None = None
@@ -56,6 +93,8 @@ class SimulatorSettings(BaseModel):
             "task": os.environ.get("ROBO_SIM_TASK", "Lift"),
             "observation_mode": os.environ.get("ROBO_SIM_OBSERVATION_MODE", "rgbd"),
             "geometry_library": os.environ.get("ROBO_SIM_GEOMETRY_LIBRARY", "h1-v8-v9"),
+            "posture_control": os.environ.get("ROBO_SIM_POSTURE_CONTROL", "legacy"),
+            "presentation": os.environ.get("ROBO_SIM_PRESENTATION", "classic"),
             "seed": os.environ.get("ROBO_SIM_SEED") or None,
             "max_control_cycles": os.environ.get("ROBO_SIM_MAX_CONTROL_CYCLES") or None,
             "headless": os.environ.get("ROBO_SIM_HEADLESS", False),

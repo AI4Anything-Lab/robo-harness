@@ -1189,3 +1189,58 @@ async def test_verify_rejects_an_oversized_report(tmp_path: Path) -> None:
 
     assert error.value.code == "adapter_contract"
     await runtime.aclose()
+
+
+@pytest.mark.asyncio
+async def test_explicit_verification_refinement_clears_pending_but_preserves_identity(
+    tmp_path,
+):
+    class RefinementAdapter(DeterministicSimulatorAdapter):
+        async def discover(self):
+            manifests = await super().discover()
+            criterion = next(
+                v for v in manifests[0].verifications if v.name == "holding_object"
+            )
+            criterion.parameters_schema["order"] = {
+                "type": "array",
+                "x-robo-verification-refinement": True,
+            }
+            return manifests
+
+    runtime = HardwareRuntime(adapters=[RefinementAdapter()], trace_dir=tmp_path)
+    try:
+        await runtime.connect("sim-arm-1", run_id="refinement")
+        lease = await runtime.acquire_lease(
+            "sim-arm-1", owner="test", run_id="refinement"
+        )
+        await runtime.arm("sim-arm-1", lease_id=lease.lease_id, run_id="refinement")
+        await runtime.execute(
+            HardwareCommand(
+                device_id="sim-arm-1",
+                lease_id=lease.lease_id,
+                action="pick",
+                parameters={"object": "cube"},
+            ),
+            run_id="refinement",
+        )
+        for params in [
+            {"object": "other", "order": ["cube"]},
+            {"object": "cube", "unexpected": True},
+        ]:
+            await runtime.verify(
+                "sim-arm-1",
+                criterion="holding_object",
+                parameters=params,
+                run_id="refinement",
+            )
+            assert await runtime.pending_verification_revisions()
+        result = await runtime.verify(
+            "sim-arm-1",
+            criterion="holding_object",
+            parameters={"object": "cube", "order": ["cube"]},
+            run_id="refinement",
+        )
+        assert result.status == "passed"
+        assert await runtime.pending_verification_revisions() == {}
+    finally:
+        await runtime.aclose()

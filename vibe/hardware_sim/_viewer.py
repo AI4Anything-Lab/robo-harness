@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+from functools import partial
 import mmap
 import os
 from pathlib import Path
@@ -76,8 +77,9 @@ class ViewerProcess:
         launcher: ViewerLauncher | None = None,
         model_saver: ModelSaver | None = None,
         temp_parent: Path | None = None,
+        industrial: bool = False,
     ) -> None:
-        self._launcher = launcher or _launch_viewer
+        self._launcher = launcher or partial(_launch_viewer, industrial=industrial)
         self._model_saver = model_saver or _save_model
         self._temp_parent = temp_parent
         self._temporary_directory: Path | None = None
@@ -238,7 +240,9 @@ def _save_model(model: Any, path: Path) -> None:
     mujoco_module.mj_saveModel(raw_model, str(path))
 
 
-def _launch_viewer(model_path: Path, state_path: Path, parent_pid: int) -> _Process:
+def _launch_viewer(
+    model_path: Path, state_path: Path, parent_pid: int, *, industrial: bool = False
+) -> _Process:
     return subprocess.Popen(
         [
             str(_viewer_python()),
@@ -249,6 +253,7 @@ def _launch_viewer(model_path: Path, state_path: Path, parent_pid: int) -> _Proc
             str(state_path),
             "--parent-pid",
             str(parent_pid),
+            *(["--industrial"] if industrial else []),
         ],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -277,12 +282,18 @@ def _parent_is_alive(parent_pid: int) -> bool:
     return True
 
 
-def _run_viewer(model_path: Path, state_path: Path, *, parent_pid: int) -> None:
+def _run_viewer(
+    model_path: Path, state_path: Path, *, parent_pid: int, industrial: bool = False
+) -> None:
     import mujoco
     from mujoco import viewer
 
     mujoco_module: Any = mujoco
     model = mujoco_module.MjModel.from_binary_path(str(model_path))
+    if industrial:
+        from vibe.hardware_sim._presentation import style_model
+
+        style_model(model)
     data = mujoco_module.MjData(model)
     with state_path.open("rb") as stream:
         with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as mapping:
@@ -297,6 +308,15 @@ def _run_viewer(model_path: Path, state_path: Path, *, parent_pid: int) -> None:
                 handle.cam.distance = 2.4
                 handle.cam.azimuth = 135.0
                 handle.cam.elevation = -20.0
+                if industrial:
+                    from vibe.hardware_sim._presentation import (
+                        configure_camera,
+                        decorate_scene,
+                    )
+
+                    configure_camera(handle.cam)
+                    with handle.lock():
+                        decorate_scene(handle.user_scn)
                 _viewer_loop(
                     mujoco_module, handle, model, data, mapping, parent_pid=parent_pid
                 )
@@ -331,8 +351,14 @@ def main() -> None:
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--state-buffer", required=True, type=Path)
     parser.add_argument("--parent-pid", required=True, type=int)
+    parser.add_argument("--industrial", action="store_true")
     args = parser.parse_args()
-    _run_viewer(args.model, args.state_buffer, parent_pid=args.parent_pid)
+    _run_viewer(
+        args.model,
+        args.state_buffer,
+        parent_pid=args.parent_pid,
+        industrial=args.industrial,
+    )
 
 
 if __name__ == "__main__":

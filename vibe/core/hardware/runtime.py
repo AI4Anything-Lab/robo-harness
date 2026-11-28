@@ -790,7 +790,26 @@ class HardwareRuntime:
             if pending is None or pending.revision != pending_revision:
                 return
             requirement = pending.requirements.get(criterion)
-            if requirement is None or parameters != requirement.parameters:
+            capability = next(
+                item
+                for item in self._manifests[device_id].verifications
+                if item.name == criterion
+            )
+            # Explicitly declared refinements add checks without changing which
+            # action/object is verified. Bound identity fields always remain strict.
+            refinements = {
+                name
+                for name, schema in capability.parameters_schema.items()
+                if isinstance(schema, dict)
+                and schema.get("x-robo-verification-refinement") is True
+                and name not in capability.parameter_bindings
+            }
+            identity = {
+                key: value
+                for key, value in parameters.items()
+                if key not in refinements
+            }
+            if requirement is None or identity != requirement.parameters:
                 return
             try:
                 stale = report.observed_at < requirement.completed_at or any(

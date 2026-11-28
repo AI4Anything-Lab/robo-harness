@@ -23,13 +23,19 @@ async def run_target_motion(
     stopped: Callable[[], bool],
     finish: Callable[[TargetMoveReport], None],
     trace_uri: str | None = None,
+    orientation_error: Callable[[], float] | None = None,
+    prepare: Callable[[], Awaitable[None]] | None = None,
 ) -> TargetMoveReport:
     """Feedback between control periods; never swallow caller cancellation."""
+    if request.target_yaw_rad is not None and orientation_error is None:
+        raise ValueError("Requested orientation requires orientation feedback")
     start = time.monotonic()
     first_cycle = cycles_used()
     settled = 0
     reason: MotionReason = "error"
     try:
+        if prepare is not None and not stopped() and cycles_remaining() != 0:
+            await prepare()
         while cycles_used() - first_cycle < request.max_steps:
             if stopped():
                 raise asyncio.CancelledError
@@ -49,6 +55,10 @@ async def run_target_motion(
                 abs(e) < tolerance
                 for e, tolerance in zip(error, request.tolerance_xyz, strict=True)
             )
+            if request.target_yaw_rad is not None and orientation_error is not None:
+                within = (
+                    within and orientation_error() < request.tolerance_orientation_rad
+                )
             settled = settled + 1 if within else 0
             if settled >= request.settle_steps:
                 reason = "reached"
@@ -72,6 +82,10 @@ async def run_target_motion(
             settled_cycles=settled,
             elapsed_seconds=time.monotonic() - start,
             trace_uri=trace_uri,
+            target_yaw_rad=request.target_yaw_rad,
+            orientation_error_rad=orientation_error()
+            if orientation_error is not None
+            else None,
         )
         finish(report)
     return report

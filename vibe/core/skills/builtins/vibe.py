@@ -418,6 +418,26 @@ Set `ROBO_SIM_TASK=PickPlace` with RGB-D for native PickPlaceCan
 `state.task_goal` is a public fixed workcell specification, not live object truth.
 Use `place_object`: released in its assigned bin, retreated and stable for 20 cycles.
 See `docs/robo-pickplace-pilot.md`.
+Set `ROBO_SIM_TASK=PickPlaceAll` for native four-object milk/bread/cereal/can sorting.
+Use `robo_observe` to see the 512x512 RGB image. Read-only `inspect_region`
+accepts a tight pixel bbox_xyxy and current snapshot sequence, returning
+receipt.result.perception: a bounded camera-only source-bin surface crop.
+It rejects stale selections, does not move the robot, and needs a lease/arm.
+Region crops are not semantic object IDs and may mix overlapping objects.
+Use `sort_objects(order=[...])` to independently verify four placements and order.
+See `docs/robo-pickplace-four-pilot.md`.
+Set `ROBO_SIM_TASK=NutAssemblySquare` with RGB-D for the experimental single brass
+square nut and its square peg. `inspect_region` returns camera-only tabletop
+surface points; `state.task_goal` exposes fixed fixture/object CAD, never the
+live nut pose. H1 estimates surfaces, not a hole center or grasp transform.
+`assemble_nut` independently checks insertion through the square bore, release,
+retreat and 20 stable cycles. `move_to` success alone does not complete assembly.
+Simulator-only environment: `ROBO_SIM_PRESENTATION=industrial` styles the separate
+Viewer/recorded display without changing actor RGB-D; default `classic`.
+`ROBO_SIM_POSTURE_CONTROL=joint_aware` opts into an experimental bounded joint
+reference for yaw-targeted moves; the default remains `legacy`. Original move
+deadlines and cycle limits apply. Local control gains do not imply task success.
+
 Lift, Stack and PickPlace expose `ROBO_SIM_GEOMETRY_LIBRARY=h1-v8-v9` by default.
 Set it to `off` to disable H1 while retaining the same RGB-D perception.
 Explicit privileged observation requires H1 off. Restart the simulator connection
@@ -463,6 +483,15 @@ Robo exposes five model-facing hardware tools: `robo_devices`, `robo_observe`,
 advertise the fixed `h1-v8-v9` geometry library in the device Manifest; see
 `docs/robo-h1-lift-runbook.md` for simulator MCP settings and paired smoke.
 The helper is read-only and cannot establish task success.
+MuJoCo `move_to` optionally accepts `target_yaw_rad` for a vertical gripper with
+jaws closing along world XY [cos(yaw), sin(yaw)]; 0 means X, pi/2 means Y.
+Choose the direction using current visual geometry, rotate at a clear height, and
+leave palm clearance when descending. H1 geometry is not a collision-checked TCP
+pose. A yaw request succeeds only when XYZ and full orientation both settle;
+read `result.motion.orientation_error_rad` as well as `reached`. Omit yaw for
+the unchanged XYZ-only interface. Robot attitude is proprioception at
+`state.end_effector_quaternion_xyzw`.
+
 MuJoCo also advertises `move_to` for bounded fixed-target, per-cycle feedback,
 independently of H1. Unreached targets fail the command and abort later policy
 stages; `result.motion.reached` is control success only. The original

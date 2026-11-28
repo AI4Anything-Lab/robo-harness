@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import JsonValue
 
 from vibe.core.hardware import HardwareCommand
+from vibe.core.hardware.models import CommandReceipt, CommandStatus
 from vibe.hardware_sim.adapter import RobosuiteSimulatorAdapter
 from vibe.hardware_sim.models import SimulatorSettings
 
@@ -58,7 +60,25 @@ def create_server(adapter: RobosuiteSimulatorAdapter) -> FastMCP:
             action=action,
             parameters=parameters or {},
         )
-        return (await adapter.execute(command)).model_dump(mode="json")
+        started_at = datetime.now(UTC)
+        try:
+            return (await adapter.execute(command)).model_dump(mode="json")
+        except asyncio.CancelledError:
+            task = asyncio.current_task()
+            if task is not None and task.cancelling():
+                raise
+            # A device stop raises CancelledError from the control loop without
+            # cancelling this MCP handler task. It still needs a terminal wire
+            # reply, otherwise the client's serialized queue remains blocked.
+            return CommandReceipt(
+                command_id=command.command_id,
+                device_id=command.device_id,
+                status=CommandStatus.FAILED,
+                started_at=started_at,
+                completed_at=datetime.now(UTC),
+                result={"cancelled": True},
+                error="Command interrupted by device stop",
+            ).model_dump(mode="json")
 
     @server.tool(name="robo_stop", structured_output=True)
     async def stop(device_id: str, reason: str) -> dict[str, Any]:
@@ -78,6 +98,8 @@ def run_server(settings: SimulatorSettings) -> None:
         show_viewer=not settings.headless,
         observation_mode=settings.observation_mode,
         geometry_library=settings.geometry_library,
+        posture_control=settings.posture_control,
+        presentation=settings.presentation,
         seed=settings.seed,
         evidence_dir=settings.evidence_dir,
         recording_dir=settings.recording_dir,

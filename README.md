@@ -1393,3 +1393,19 @@ Unless required by applicable law or agreed to in writing, software
 distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the [LICENSE](LICENSE) file for the full license text.
+
+### Experimental square-nut assembly
+
+The simulator now supports `ROBO_SIM_TASK=NutAssemblySquare`: camera-selected
+RGB-D crops, public fixture/CAD dimensions, existing pose feedback and independent
+`assemble_nut` insertion/release/stability grading. See the
+[single-nut pilot contract](docs/robo-nut-assembly-pilot.md) for setup and evidence
+boundaries. It is separate from the selected validated showcase recordings.
+
+For an industrial display, set the simulator MCP environment
+`ROBO_SIM_PRESENTATION="industrial"`; the actor still sees the original RGB-D.
+For experimental yaw-targeted control, set
+`ROBO_SIM_POSTURE_CONTROL="joint_aware"`; the default remains `legacy`.
+A recorded target stall improves, but autonomous assembly success has not improved
+in the small validation batch.
+See the [display and control details](docs/robo-nut-assembly-pilot.md#joint-posture-and-display-modes).
