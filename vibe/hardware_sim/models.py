@@ -48,6 +48,16 @@ class TargetMoveReport(BaseModel):
     posture_reference_used: bool = False
 
 
+class SceneInitializationReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    protocol: Literal["nut-settle-v1"] = "nut-settle-v1"
+    reason: Literal["settled", "time_limit", "cycle_limit"]
+    cycles: int
+    simulated_seconds: float
+    elapsed_seconds: float
+
+
 class RegionInspectParameters(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 

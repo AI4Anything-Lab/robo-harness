@@ -98,3 +98,32 @@ timeout or cancellation. Physical budgets, controller, AST, H1 and tolerances do
 not change. Preview adds bounded planning compute, so historical runs without it
 are not equal-compute comparisons. This is simulator-only, not a VibeConfig field;
 Settings Manager and Le Chat managed config need no schema changes.
+
+### Settled initial observation (`nut-settle-v1`)
+
+Native square-nut reset places the nut above the table. Before the first connected
+snapshot, Viewer frame or recording, the simulator now holds zero OSC displacement
+and lets gravity/contact settle the native object. This is initialization only;
+no object pose is teleported and no task-success score is consulted.
+
+At 20 Hz, warmup requires at least 20 cycles and 10 consecutive cycles with nut
+linear/angular velocity below 5 mm/s and 0.05 rad/s. It is bounded by two simulated
+seconds (40 cycles at 20 Hz, hard cap 200 cycles) and a five-second wall deadline,
+checked between native steps. A native step itself is synchronous. Each cycle
+yields for cancellation. Failure/cancellation closes the incomplete environment;
+no ready snapshot, image, recording or armed device is exposed.
+
+`state.scene_initialization` reports protocol, reason, cycles, simulated seconds
+and wall elapsed seconds; private object pose/velocity is not included. RGB, depth
+and proprioception are refreshed together after settling. Warmup does not feed
+independent task-grading history, reset or consume the actor's control budget.
+It **adds separately recorded initialization compute** and changes the initial-state
+protocol; old floating-reset trials must not be treated as identical initial states.
+It is not evidence of improved autonomous assembly success by itself.
+
+An explicit authorized `home` reset applies the same initialization. Reconnecting
+an existing ready scene does not warm it up again. Other tasks, model settings,
+H1, controller gains and the robot-only preview are unchanged. Preview clones
+still copy only live robot proprioception; they do not warm up or consume live
+object state. This is simulator behavior, not a new managed configuration field;
+no Settings Manager or Le Chat schema change is needed.

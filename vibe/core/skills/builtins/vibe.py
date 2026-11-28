@@ -430,6 +430,11 @@ Set `ROBO_SIM_TASK=NutAssemblySquare` with RGB-D for the experimental single bra
 square nut and its square peg. `inspect_region` returns camera-only tabletop
 surface points; `state.task_goal` exposes fixed fixture/object CAD, never the
 live nut pose. H1 estimates surfaces, not a hole center or grasp transform.
+Square-nut connect/home uses `nut-settle-v1`: bounded zero-displacement simulation
+settling precedes the first RGB-D/Viewer/recording. `state.scene_initialization`
+reports setup cycles/time separately from actor motion budgets; it contains no
+object pose/velocity and never counts as task success. Reconnect does not re-settle
+an existing scene. Failure/cancellation closes initialization; other tasks are unchanged.
 `assemble_nut` independently checks insertion through the square bore, release,
 retreat and 20 stable cycles. `move_to` success alone does not complete assembly.
 Before grasping, `act("preview_motion", poses_xyzyaw=[[x,y,z,yaw],...])`

@@ -52,6 +52,7 @@ from vibe.hardware_sim._viewer import ViewerProcess
 from vibe.hardware_sim.models import (
     MotionPreviewParameters,
     RegionInspectParameters,
+    SceneInitializationReport,
     SortVerifyParameters,
     TargetMoveParameters,
     TargetMoveReport,
@@ -144,6 +145,9 @@ class RobosuiteSimulatorAdapter:
         self._viewer_failed = False
         self._observation: dict[str, Any] = {}
         self._home_cube_position: list[float] = []
+        self._scene_initialized = False
+        self._scene_initializing = False
+        self._initialization_report: SceneInitializationReport | None = None
         self._connected = False
         self._armed = False
         self._stopped = False
@@ -335,7 +339,15 @@ class RobosuiteSimulatorAdapter:
 
     async def connect(self, device_id: str) -> DeviceSnapshot:
         self._validate_device(device_id)
-        self._ensure_environment()
+        if self._scene_initializing:
+            raise RobosuiteSimulatorError("MuJoCo scene initialization is in progress")
+        self._stopped = False
+        try:
+            self._ensure_environment()
+            await self._initialize_scene()
+        except BaseException:
+            self._close_environment()
+            raise
         self._connected = True
         self._armed = False
         self._stopped = False
@@ -531,7 +543,9 @@ class RobosuiteSimulatorAdapter:
         if not self._stopped:
             self._stopped = True
             self._sequence += 1
-            if self._environment is not None:
+            if self._environment is not None and (
+                self._task != "NutAssemblySquare" or self._scene_initialized
+            ):
                 self._cleanup_step = True
                 try:
                     self._step_once(self._zero_action())
@@ -596,12 +610,38 @@ class RobosuiteSimulatorAdapter:
             hard_reset=False,
         )
         self._environment = environment
+        self._scene_initialized = False
+        self._initialization_report = None
         self._observation = environment.reset()
         self._stack_stable_cycles = 0
         self._pickplace_stability.reset()
         self._sorting.reset()
         self._nut.reset()
         self._home_cube_position = self._float_values("cube_pos")
+
+    async def _initialize_scene(self) -> None:
+        if self._task != "NutAssemblySquare" or self._scene_initialized:
+            return
+        from vibe.hardware_sim._scene_initialization import settle_nut_scene
+
+        environment = self._require_environment()
+        self._scene_initializing = True
+        try:
+            self._initialization_report = await settle_nut_scene(
+                environment,
+                cancelled=lambda: self._stopped or self._environment is not environment,
+            )
+        finally:
+            self._scene_initializing = False
+        if self._initialization_report.reason != "settled":
+            raise RobosuiteSimulatorError(
+                f"Scene initialization failed: {self._initialization_report.reason}"
+            )
+        # Publish RGB, depth and proprioception from the same settled state. Warmup
+        # never feeds task-grading stability, recording, or physical action budgets.
+        self._observation = environment._get_observations(force_update=True)
+        self._perception_sequence = -1
+        self._scene_initialized = True
 
     async def _apply_action(
         self, action_name: str, parameters: dict[str, JsonValue]
@@ -646,11 +686,18 @@ class RobosuiteSimulatorAdapter:
                 )
                 return {"motion": report.model_dump(mode="json")}
             case "home":
+                self._scene_initialized = False
+                self._initialization_report = None
                 self._observation = self._require_environment().reset()
                 self._stack_stable_cycles = 0
                 self._pickplace_stability.reset()
                 self._sorting.reset()
                 self._nut.reset()
+                try:
+                    await self._initialize_scene()
+                except BaseException:
+                    self._close_environment()
+                    raise
                 self._perception_sequence = -1
                 self._home_cube_position = self._float_values("cube_pos")
                 self._render()
@@ -1025,6 +1072,11 @@ class RobosuiteSimulatorAdapter:
             state["task_goal"] = goals()
         if self._task == "NutAssemblySquare":
             state["task_goal"] = nut_goal()
+            state["scene_initialization"] = (
+                self._initialization_report.model_dump(mode="json")
+                if self._initialization_report is not None
+                else None
+            )
         return state
 
     def _geometry_notes(self) -> str | None:
@@ -1184,6 +1236,8 @@ class RobosuiteSimulatorAdapter:
             self._viewer = None
         self._viewer_failed = False
         self._environment = None
+        self._scene_initialized = False
+        self._initialization_report = None
         self._perception_sequence = -1
         self._perception = {}
         self._support_perception = {}
@@ -1223,6 +1277,8 @@ class RobosuiteSimulatorAdapter:
         self._validate_device(device_id)
         if not self._connected:
             raise RobosuiteSimulatorError("MuJoCo Panda is not connected")
+        if self._task == "NutAssemblySquare" and not self._scene_initialized:
+            raise RobosuiteSimulatorError("MuJoCo scene initialization is not complete")
 
 
 __all__ = [

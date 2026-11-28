@@ -1415,3 +1415,9 @@ read-only rehearsal of 2–6 agent-selected XYZ/yaw poses before grasping. It ca
 reject robot/controller-incompatible routes without moving the live scene. It
 excludes movable-object contacts and payload; actual grasp and independent task
 verification remain required. See [the contract](docs/robo-nut-assembly-pilot.md#robot-only-route-preview).
+
+Square-nut startup now settles the native floating reset before exposing the first
+RGB-D observation (`nut-settle-v1`). Initialization cycles/time are reported
+separately; model action budgets, H1, the controller and other tasks are unchanged.
+This prevents an initial roughly 6 cm gravity drop from invalidating the first
+grasp height. See [initial-state protocol](docs/robo-nut-assembly-pilot.md#settled-initial-observation-nut-settle-v1).
