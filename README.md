@@ -1409,3 +1409,9 @@ For experimental yaw-targeted control, set
 A recorded target stall improves, but autonomous assembly success has not improved
 in the small validation batch.
 See the [display and control details](docs/robo-nut-assembly-pilot.md#joint-posture-and-display-modes).
+
+The experimental square-nut simulator also offers `preview_motion`: a bounded,
+read-only rehearsal of 2–6 agent-selected XYZ/yaw poses before grasping. It can
+reject robot/controller-incompatible routes without moving the live scene. It
+excludes movable-object contacts and payload; actual grasp and independent task
+verification remain required. See [the contract](docs/robo-nut-assembly-pilot.md#robot-only-route-preview).

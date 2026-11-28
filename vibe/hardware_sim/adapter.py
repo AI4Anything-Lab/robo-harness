@@ -32,6 +32,7 @@ from vibe.core.hardware import (
     VerificationReport,
     VerificationStatus,
 )
+from vibe.hardware_sim._motion_preview import DESCRIPTION as MOTION_PREVIEW_DESCRIPTION
 from vibe.hardware_sim._nut_assembly import (
     NUT_CONTRACT,
     NUT_REGION_DESCRIPTION,
@@ -49,6 +50,7 @@ from vibe.hardware_sim._presentation import SceneRecorder
 from vibe.hardware_sim._target_motion import run_target_motion
 from vibe.hardware_sim._viewer import ViewerProcess
 from vibe.hardware_sim.models import (
+    MotionPreviewParameters,
     RegionInspectParameters,
     SortVerifyParameters,
     TargetMoveParameters,
@@ -123,7 +125,7 @@ class RobosuiteSimulatorAdapter:
             raise ValueError("H1 requires RGB-D observation mode")
         self._observation_mode = observation_mode
         self._geometry_library = geometry_library
-        self._posture_control = posture_control
+        self._posture_control: Literal["legacy", "joint_aware"] = posture_control
         self._presentation = presentation
         self._scene_recorder: SceneRecorder | None = None
         self._presentation_failed = False
@@ -240,6 +242,20 @@ class RobosuiteSimulatorAdapter:
                         )
                     ]
                     if self._task in _REGION_TASKS
+                    else []
+                )
+                + (
+                    [
+                        ActionCapability(
+                            name="preview_motion",
+                            destructive=False,
+                            description=MOTION_PREVIEW_DESCRIPTION,
+                            parameters_schema=MotionPreviewParameters.model_json_schema()[
+                                "properties"
+                            ],
+                        )
+                    ]
+                    if self._task == "NutAssemblySquare"
                     else []
                 ),
                 verifications=[
@@ -544,7 +560,7 @@ class RobosuiteSimulatorAdapter:
             return "armed"
         return "idle"
 
-    def _ensure_environment(self) -> None:
+    def _ensure_environment(self, *, camera_enabled: bool | None = None) -> None:
         if self._environment is not None:
             return
         try:
@@ -553,10 +569,11 @@ class RobosuiteSimulatorAdapter:
             raise RobosuiteSimulatorError(
                 "Robosuite is not installed; run `uv sync --extra simulator`"
             ) from exc
-        camera_enabled = self._observation_mode == "rgbd" or any((
-            self._evidence_dir,
-            self._recording_dir,
-        ))
+        if camera_enabled is None:
+            camera_enabled = self._observation_mode == "rgbd" or any((
+                self._evidence_dir,
+                self._recording_dir,
+            ))
         environment = robosuite.make(
             env_name={"PickPlace": "PickPlaceCan", "PickPlaceAll": "PickPlace"}.get(
                 self._task, self._task
@@ -590,6 +607,14 @@ class RobosuiteSimulatorAdapter:
         self, action_name: str, parameters: dict[str, JsonValue]
     ) -> dict[str, JsonValue]:
         match action_name:
+            case "preview_motion" if self._task == "NutAssemblySquare":
+                from vibe.hardware_sim._motion_preview import preview_motion
+
+                return {
+                    "preview": await preview_motion(
+                        self, MotionPreviewParameters.model_validate(parameters)
+                    )
+                }
             case "inspect_region" if self._task in _REGION_TASKS:
                 request = RegionInspectParameters.model_validate(parameters)
                 if request.sequence != self._sequence:

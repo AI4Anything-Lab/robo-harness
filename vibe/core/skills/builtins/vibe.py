@@ -432,6 +432,15 @@ surface points; `state.task_goal` exposes fixed fixture/object CAD, never the
 live nut pose. H1 estimates surfaces, not a hole center or grasp transform.
 `assemble_nut` independently checks insertion through the square bore, release,
 retreat and 20 stable cycles. `move_to` success alone does not complete assembly.
+Before grasping, `act("preview_motion", poses_xyzyaw=[[x,y,z,yaw],...])`
+can rehearse 2–6 proposed poses in an isolated robot-only simulation with the same
+controller. It copies robot proprioception, never live object poses or contacts.
+`result.preview.ok` certifies only that virtual robot path; it excludes movable
+objects and payload, so actual receipts and task verification remain required.
+Compare gripper-equivalent yaw alternatives before committing to a grasp.
+The preview has a separate shared 30s default deadline and 200 virtual cycles per
+waypoint (max 60s / 400 each); it does not spend physical control cycles. Reobserve
+after preview before using a pixel crop sequence. Cancellation closes the clone.
 Simulator-only environment: `ROBO_SIM_PRESENTATION=industrial` styles the separate
 Viewer/recorded display without changing actor RGB-D; default `classic`.
 `ROBO_SIM_POSTURE_CONTROL=joint_aware` opts into an experimental bounded joint

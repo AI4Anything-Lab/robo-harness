@@ -60,6 +60,21 @@ class RegionInspectParameters(BaseModel):
     sequence: int = Field(ge=0, strict=True)
 
 
+class MotionPreviewParameters(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    poses_xyzyaw: list[
+        tuple[
+            Coordinate,
+            Coordinate,
+            Coordinate,
+            Annotated[float, Field(ge=-math.pi, le=math.pi, allow_inf_nan=False)],
+        ]
+    ] = Field(min_length=2, max_length=6)
+    max_steps: int = Field(default=200, ge=1, le=400, strict=True)
+    timeout_seconds: float = Field(default=30, gt=0, le=60, allow_inf_nan=False)
+
+
 class SortVerifyParameters(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 

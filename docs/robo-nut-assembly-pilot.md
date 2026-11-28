@@ -74,3 +74,27 @@ steps or policy execution. Metallic appearance and decorative fixtures are
 presentation only; these are simulation demonstrations, not factory deployment
 or throughput measurements. Both settings belong to the simulator MCP environment,
 not VibeConfig; no Settings Manager/Le Chat managed-config schema change is needed.
+
+### Robot-only route preview
+
+`act("preview_motion", poses_xyzyaw=[[x,y,z,yaw], ...])` accepts 2–6 world-meter /
+radian poses estimated by the agent. It rehearses the full proposed approach,
+grasp, lift and transfer before the actual grasp. Parallel-jaw angles separated
+by pi share a closing axis but may have different reachable robot paths.
+The clone uses the current robot joint positions/velocities and native controller;
+no live object poses, images, contacts or score enter it. Movable-object contacts
+are disabled. This is **not** collision-safe planning or loaded-grasp prediction.
+
+Read `result.preview.ok`, `completed_waypoints`, `failed_index`, `reason`,
+`virtual_cycles`, `elapsed_seconds` and per-waypoint `motions`. A failed preview
+should trigger path revision before physical movement. A successful preview must
+still be followed by normal movement receipts, real grasp checks and independent
+`assemble_nut`. Query a fresh observation before subsequent `inspect_region`.
+
+Default: 200 virtual cycles per waypoint, one shared 30-second deadline including
+setup; maximum 400 cycles per waypoint / 60 seconds. Setup is synchronous and may
+finish after the deadline; then no virtual move begins. The clone closes on failure,
+timeout or cancellation. Physical budgets, controller, AST, H1 and tolerances do
+not change. Preview adds bounded planning compute, so historical runs without it
+are not equal-compute comparisons. This is simulator-only, not a VibeConfig field;
+Settings Manager and Le Chat managed config need no schema changes.
