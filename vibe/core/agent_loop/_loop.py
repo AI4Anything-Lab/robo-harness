@@ -1695,12 +1695,34 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
             finally:
                 self.checkpoint_recorder.seal_turn()
         finally:
-            if self.config.generation.enabled:
-                cleanup = await self.hardware_runtime.bounded_cleanup()
-                self.generation.audit("cleanup", result=cleanup)
-                if options.hardware_cleanup_sink is not None:
-                    options.hardware_cleanup_sink(cleanup)
-            self._active_turn = None
+            try:
+                if self.config.generation.enabled:
+                    await self._finish_hardware_turn(options)
+            finally:
+                self._active_turn = None
+
+    async def _finish_hardware_turn(self, options: AgentTurnOptions) -> None:
+        # A hardware stop may cancel the action before the UI's turn interrupt
+        # arrives. That later cancellation must not abort cleanup or publish a
+        # terminal turn while hardware cleanup is still running. Keep the same
+        # runtime-owned deadline, including across repeated interrupts.
+        task = asyncio.create_task(
+            self.hardware_runtime.bounded_cleanup(), name="robo-hardware-cleanup"
+        )
+        cancellation: asyncio.CancelledError | None = None
+        while True:
+            try:
+                cleanup = await asyncio.shield(task)
+                break
+            except asyncio.CancelledError as exc:
+                if task.cancelled():
+                    raise
+                cancellation = exc
+        self.generation.audit("cleanup", result=cleanup)
+        if options.hardware_cleanup_sink is not None:
+            options.hardware_cleanup_sink(cleanup)
+        if cancellation is not None:
+            raise cancellation
 
     @property
     def teleport_service(self) -> TeleportService:

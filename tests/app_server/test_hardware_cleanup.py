@@ -168,3 +168,127 @@ async def test_cancelled_turn_still_delivers_cleanup(monkeypatch):
         task.cancel()
         await session.close()
         await agent.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("interrupts", [1, 3])
+async def test_interrupt_during_hardware_cleanup_waits_then_allows_next_turn(
+    monkeypatch, interrupts
+):
+    import asyncio
+
+    from vibe.app_server.models import PublicTurnStatus
+    from vibe.core.types import AssistantEvent
+
+    agent = build_test_agent_loop(
+        config=build_test_vibe_config(
+            generation=GenerationConfig(enabled=True, enforce_limits=False)
+        )
+    )
+    cleanup_started = asyncio.Event()
+    cleanup_released = asyncio.Event()
+    cleanup_cancelled = asyncio.Event()
+    first = True
+
+    async def conversation(*args, **kwargs):
+        nonlocal first
+        if first:
+            first = False
+            # The hardware stop cancels the in-flight action before the UI's
+            # subsequent turn/interrupt request reaches this same turn.
+            raise asyncio.CancelledError
+        yield AssistantEvent(content="resumed")
+
+    async def cleanup():
+        cleanup_started.set()
+        try:
+            await cleanup_released.wait()
+        except asyncio.CancelledError:
+            cleanup_cancelled.set()
+            raise
+        return {
+            "devices": {
+                "panda": {
+                    "stop": {"device_id": "panda", "acknowledged": True},
+                    "release": True,
+                }
+            }
+        }
+
+    monkeypatch.setattr(agent, "_conversation_loop", conversation)
+    monkeypatch.setattr(agent.hardware_runtime, "bounded_cleanup", cleanup)
+    client_transport, server_transport = memory_transport_pair()
+    server = build_test_app_server(agent, server_transport)
+    session = await attach_test_app_server_session(
+        AppServerClient(client_transport, run_peer=server.serve)
+    )
+
+    async def consume(prompt):
+        return [event async for event in session.act(prompt)]
+
+    task = asyncio.create_task(consume("move until operator stop"))
+    try:
+        await asyncio.wait_for(cleanup_started.wait(), timeout=2)
+        for _ in range(interrupts):
+            await session.interrupt()
+            # Let cancellation propagate while cleanup is held open.
+            await asyncio.sleep(0.02)
+            assert not cleanup_cancelled.is_set()
+            assert not task.done()
+            assert agent._active_turn is not None
+        cleanup_released.set()
+        await asyncio.wait_for(task, timeout=2)
+        turn = session.state.latest_turn
+        assert turn is not None and turn.status == PublicTurnStatus.INTERRUPTED
+        assert turn.hardware_cleanup is not None
+        assert turn.hardware_cleanup.devices[0].release == "released"
+        assert agent._active_turn is None
+        await asyncio.wait_for(consume("continue with fresh state"), timeout=2)
+        turn = session.state.latest_turn
+        assert turn is not None and turn.status == PublicTurnStatus.COMPLETED
+    finally:
+        cleanup_released.set()
+        await session.close()
+        await agent.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cancel_cleanup", [False, True])
+async def test_cleanup_failure_never_leaves_core_turn_active(
+    monkeypatch, cancel_cleanup
+):
+    import asyncio
+
+    from vibe.core.types import AssistantEvent
+
+    agent = build_test_agent_loop(
+        config=build_test_vibe_config(generation=GenerationConfig(enabled=True))
+    )
+
+    async def conversation(*args, **kwargs):
+        yield AssistantEvent(content="done")
+
+    async def failed_cleanup():
+        if cancel_cleanup:
+            raise asyncio.CancelledError
+        raise RuntimeError("cleanup failed")
+
+    monkeypatch.setattr(agent, "_conversation_loop", conversation)
+    monkeypatch.setattr(agent.hardware_runtime, "bounded_cleanup", failed_cleanup)
+    try:
+        with pytest.raises(asyncio.CancelledError if cancel_cleanup else RuntimeError):
+            [_ async for _ in agent.act("first")]
+        assert agent._active_turn is None
+        monkeypatch.setattr(
+            agent.hardware_runtime,
+            "bounded_cleanup",
+            AsyncMock(return_value={"devices": {}}),
+        )
+        [_ async for _ in agent.act("second")]
+        assert agent._active_turn is None
+        assert not any(
+            t.get_name() == "robo-hardware-cleanup" and not t.done()
+            for t in asyncio.all_tasks()
+        )
+    finally:
+        await agent.aclose()
