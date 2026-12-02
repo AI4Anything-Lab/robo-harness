@@ -5,6 +5,7 @@ from typing import Any, ClassVar
 
 from vibe.core.config import ProviderConfig
 from vibe.core.llm.backend._image import to_data_uri as _to_data_uri
+from vibe.core.llm.backend._usage import cache_usage
 from vibe.core.llm.backend.base import (
     APIAdapter,
     PreparedRequest,
@@ -196,7 +197,7 @@ class ReasoningAdapter(APIAdapter):
         usage = LLMUsage(
             prompt_tokens=usage_data.get("prompt_tokens", 0),
             completion_tokens=usage_data.get("completion_tokens", 0),
-            cached_tokens=prompt_details.get("cached_tokens", 0),
+            **cache_usage(prompt_details),
         )
         choices = data.get("choices") or []
         finish_reason = choices[0].get("finish_reason") if choices else None

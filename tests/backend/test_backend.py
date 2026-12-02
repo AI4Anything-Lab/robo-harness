@@ -1394,7 +1394,17 @@ class TestCachedTokens:
         assert _cached_tokens(usage) == 60
 
     @pytest.mark.asyncio
-    async def test_mistral_backend_complete_flows_cached_tokens(self) -> None:
+    @pytest.mark.parametrize(
+        ("details", "expected", "reported"),
+        [
+            ({}, 0, False),
+            ({"cached_tokens": 0}, 0, True),
+            ({"cached_tokens": 128}, 128, True),
+        ],
+    )
+    async def test_mistral_backend_complete_flows_cached_tokens(
+        self, details, expected, reported
+    ) -> None:
         provider = ProviderConfig(
             name="mistral",
             api_base="https://api.mistral.ai/v1",
@@ -1413,7 +1423,7 @@ class TestCachedTokens:
             mock_response.choices[0].message.tool_calls = None
             mock_response.usage.prompt_tokens = 200
             mock_response.usage.completion_tokens = 5
-            mock_response.usage.prompt_tokens_details = {"cached_tokens": 128}
+            mock_response.usage.prompt_tokens_details = details
             mock_client.chat.complete_async = AsyncMock(return_value=mock_response)
             mock_get_client.return_value = mock_client
 
@@ -1429,4 +1439,5 @@ class TestCachedTokens:
 
         assert chunk.usage is not None
         assert chunk.usage.prompt_tokens == 200
-        assert chunk.usage.cached_tokens == 128
+        assert chunk.usage.cached_tokens == expected
+        assert chunk.usage.cached_tokens_reported is reported

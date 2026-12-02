@@ -1024,7 +1024,10 @@ Custom agents are TOML files in `~/.vibe/agents/NAME.toml`.
   a backend error without repeating text already shown. Optional instructions
   are passed to the model for the continuation. Relevant error messages also
   hint at this command.
-- `/status` - Display agent statistics
+- `/status` - Display agent statistics. Cache counts are shown as unknown when
+  the provider omitted usable cache usage or an older session lacks its reporting
+  flag. An explicit reported zero is distinct from unknown; partial counts are
+  only the reported subtotal. Token-based cost remains an estimate.
 - `/whoami` - Display the Mistral signed-in user, workspace, and plan
 - `/copy` - Copy the last agent message to the clipboard
 - `/paste-image` - Paste an image from the OS clipboard into the prompt.

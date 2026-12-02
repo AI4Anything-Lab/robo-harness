@@ -216,6 +216,7 @@ def project_stats(agent_loop: AgentLoop) -> AgentStatsSnapshot:
         session_prompt_tokens=stats.session_prompt_tokens,
         session_completion_tokens=stats.session_completion_tokens,
         session_cached_tokens=stats.session_cached_tokens,
+        session_cached_tokens_reported=stats.session_cached_tokens_reported,
         input_price_per_million=stats.input_price_per_million,
         output_price_per_million=stats.output_price_per_million,
         cached_input_price_per_million=stats.cached_input_price_per_million,
@@ -227,6 +228,7 @@ def project_stats(agent_loop: AgentLoop) -> AgentStatsSnapshot:
         last_turn_prompt_tokens=stats.last_turn_prompt_tokens,
         last_turn_completion_tokens=stats.last_turn_completion_tokens,
         last_turn_cached_tokens=stats.last_turn_cached_tokens,
+        last_turn_cached_tokens_reported=stats.last_turn_cached_tokens_reported,
         last_turn_duration=stats.last_turn_duration,
         tokens_per_second=stats.tokens_per_second,
     )

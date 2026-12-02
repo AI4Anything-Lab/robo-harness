@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypedDict, cast
 from pydantic import TypeAdapter
 
 from vibe.core.llm.backend._image import to_data_uri as _to_data_uri
+from vibe.core.llm.backend._usage import cache_usage
 from vibe.core.llm.backend.base import APIAdapter, ParsedStreamChunk, PreparedRequest
 from vibe.core.types import (
     AvailableTool,
@@ -53,14 +54,12 @@ class OpenAIResponsesStreamError(StreamHTTPError):
         )
 
 
-class _ResponsesInputTokensDetails(TypedDict, total=False):
-    cached_tokens: int
-
-
 class _ResponsesUsageData(TypedDict, total=False):
     input_tokens: int
     output_tokens: int
-    input_tokens_details: _ResponsesInputTokensDetails
+    # Optional accounting metadata must not reject an otherwise valid response.
+    # cache_usage handles absent/null/malformed details without coercing booleans.
+    input_tokens_details: object
 
 
 class _ResponsesFunctionCallItem(TypedDict, total=False):
@@ -213,7 +212,7 @@ class _OpenAIResponsesStreamParser:
         return LLMUsage(
             prompt_tokens=usage.get("input_tokens", 0),
             completion_tokens=usage.get("output_tokens", 0),
-            cached_tokens=input_details.get("cached_tokens", 0),
+            **cache_usage(input_details),
         )
 
     @staticmethod

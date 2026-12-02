@@ -420,6 +420,7 @@ class AgentStatsSnapshot(ProtocolModel):
     session_prompt_tokens: int = 0
     session_completion_tokens: int = 0
     session_cached_tokens: int = 0
+    session_cached_tokens_reported: bool = False
     input_price_per_million: float = 0.0
     output_price_per_million: float = 0.0
     cached_input_price_per_million: float | None = None
@@ -431,6 +432,7 @@ class AgentStatsSnapshot(ProtocolModel):
     last_turn_prompt_tokens: int = 0
     last_turn_completion_tokens: int = 0
     last_turn_cached_tokens: int = 0
+    last_turn_cached_tokens_reported: bool = False
     last_turn_duration: float = 0.0
     tokens_per_second: float = 0.0
 

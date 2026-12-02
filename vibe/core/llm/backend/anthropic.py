@@ -7,6 +7,7 @@ from typing import Any, ClassVar
 
 from vibe.core.config import ProviderConfig
 from vibe.core.llm.backend._image import to_base64 as _to_base64
+from vibe.core.llm.backend._usage import cache_usage
 from vibe.core.llm.backend.base import APIAdapter, PreparedRequest
 from vibe.core.types import (
     AvailableTool,
@@ -182,12 +183,12 @@ class AnthropicMapper:
         total_input_tokens = (
             usage_data.get("input_tokens", 0)
             + usage_data.get("cache_creation_input_tokens", 0)
-            + usage_data.get("cache_read_input_tokens", 0)
+            + cache_usage(usage_data, "cache_read_input_tokens")["cached_tokens"]
         )
         usage = LLMUsage(
             prompt_tokens=total_input_tokens,
             completion_tokens=usage_data.get("output_tokens", 0),
-            cached_tokens=usage_data.get("cache_read_input_tokens", 0),
+            **cache_usage(usage_data, "cache_read_input_tokens"),
         )
 
         return LLMChunk(
@@ -414,14 +415,14 @@ class AnthropicAdapter(APIAdapter):
         total_input_tokens = (
             usage_data.get("input_tokens", 0)
             + usage_data.get("cache_creation_input_tokens", 0)
-            + usage_data.get("cache_read_input_tokens", 0)
+            + cache_usage(usage_data, "cache_read_input_tokens")["cached_tokens"]
         )
         return LLMChunk(
             message=LLMMessage(role=Role.assistant, content=None),
             usage=LLMUsage(
                 prompt_tokens=total_input_tokens,
                 completion_tokens=0,
-                cached_tokens=usage_data.get("cache_read_input_tokens", 0),
+                **cache_usage(usage_data, "cache_read_input_tokens"),
             ),
         )
 

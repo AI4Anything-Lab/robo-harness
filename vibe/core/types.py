@@ -53,6 +53,9 @@ class AgentStats(BaseModel):
     session_prompt_tokens: int = 0
     session_completion_tokens: int = 0
     session_cached_tokens: int = 0
+    session_cached_tokens_reported: bool = False
+    # Remember missing usage even when its token counters were all zero.
+    session_cache_usage_observed: bool = False
     tool_calls_agreed: int = 0
     tool_calls_rejected: int = 0
     tool_calls_hook_denied: int = 0
@@ -64,6 +67,7 @@ class AgentStats(BaseModel):
     last_turn_prompt_tokens: int = 0
     last_turn_completion_tokens: int = 0
     last_turn_cached_tokens: int = 0
+    last_turn_cached_tokens_reported: bool = False
     last_turn_duration: float = 0.0
     tokens_per_second: float = 0.0
 
@@ -148,6 +152,7 @@ class AgentStats(BaseModel):
         self.last_turn_prompt_tokens = 0
         self.last_turn_completion_tokens = 0
         self.last_turn_cached_tokens = 0
+        self.last_turn_cached_tokens_reported = False
         self.last_turn_duration = 0.0
         self.tokens_per_second = 0.0
 
@@ -464,12 +469,22 @@ class LLMUsage(BaseModel):
     completion_tokens: int = 0
     # Prompt tokens served from the provider cache; a subset of prompt_tokens.
     cached_tokens: int = 0
+    # False also covers old records whose zero may have been synthesized locally.
+    # When False, cached_tokens is only the reported subtotal, not a complete count.
+    cached_tokens_reported: bool = False
 
     def __add__(self, other: LLMUsage) -> LLMUsage:
         return LLMUsage(
             prompt_tokens=self.prompt_tokens + other.prompt_tokens,
             completion_tokens=self.completion_tokens + other.completion_tokens,
             cached_tokens=self.cached_tokens + other.cached_tokens,
+            # Output-only / empty stream chunks carry no new prompt usage.
+            # They must not erase a count reported by the input-usage chunk.
+            cached_tokens_reported=(
+                (self.cached_tokens_reported or other.cached_tokens_reported)
+                and (self.cached_tokens_reported or self.prompt_tokens == 0)
+                and (other.cached_tokens_reported or other.prompt_tokens == 0)
+            ),
         )
 
 

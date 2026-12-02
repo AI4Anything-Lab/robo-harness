@@ -1616,6 +1616,7 @@ class VibeAcpAgent(AcpAgent):
                             "promptTokens": stats.session_prompt_tokens,
                             "completionTokens": stats.session_completion_tokens,
                             "cachedTokens": stats.session_cached_tokens,
+                            "cachedTokensReported": stats.session_cached_tokens_reported,
                             "totalTokens": stats.session_total_llm_tokens,
                             "tokensPerSecond": stats.tokens_per_second,
                             "lastTurnDuration": stats.last_turn_duration,

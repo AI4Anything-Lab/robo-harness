@@ -1894,6 +1894,7 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
             prompt_tokens=_usage.prompt_tokens if _usage else 0,
             completion_tokens=_usage.completion_tokens if _usage else 0,
             cached_tokens=_usage.cached_tokens if _usage else 0,
+            cached_tokens_reported=_usage.cached_tokens_reported if _usage else False,
         )
         raw_content = (summary_result.message.content or "").strip()
         if summary_result.message.tool_calls or not raw_content:
@@ -3464,6 +3465,7 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
             prompt_tokens=_usage.prompt_tokens if _usage else 0,
             completion_tokens=_usage.completion_tokens if _usage else 0,
             cached_tokens=_usage.cached_tokens if _usage else 0,
+            cached_tokens_reported=_usage.cached_tokens_reported if _usage else False,
         )
         return result
 
@@ -3570,6 +3572,7 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
                 prompt_tokens=usage.prompt_tokens if usage else 0,
                 completion_tokens=usage.completion_tokens if usage else 0,
                 cached_tokens=usage.cached_tokens if usage else 0,
+                cached_tokens_reported=usage.cached_tokens_reported if usage else False,
             )
 
         except Exception as e:
@@ -3634,6 +3637,16 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
         self.stats.last_turn_prompt_tokens = usage.prompt_tokens
         self.stats.last_turn_completion_tokens = usage.completion_tokens
         self.stats.last_turn_cached_tokens = usage.cached_tokens
+        self.stats.last_turn_cached_tokens_reported = usage.cached_tokens_reported
+        if not (
+            self.stats.session_cache_usage_observed
+            or self.stats.session_prompt_tokens
+            or self.stats.session_completion_tokens
+        ):
+            self.stats.session_cached_tokens_reported = usage.cached_tokens_reported
+        else:
+            self.stats.session_cached_tokens_reported &= usage.cached_tokens_reported
+        self.stats.session_cache_usage_observed = True
         self.stats.session_prompt_tokens += usage.prompt_tokens
         self.stats.session_completion_tokens += usage.completion_tokens
         self.stats.session_cached_tokens += usage.cached_tokens

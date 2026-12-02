@@ -3840,15 +3840,19 @@ class VibeApp(App):  # noqa: PLR0904
 
     async def _show_status(self, **kwargs: Any) -> None:
         stats = self.app_server.resources.runtime.stats
-        session_cached = (
-            f" _(including {stats.session_cached_tokens:,} cached)_"
-            if stats.session_cached_tokens > 0
-            else ""
+
+        def cache_note(tokens: int, reported: bool) -> str:
+            if reported:
+                return f" _(including {tokens:,} cached)_"
+            if tokens:
+                return f" _(cache usage unknown; at least {tokens:,} cached)_"
+            return " _(cache usage unknown)_"
+
+        session_cached = cache_note(
+            stats.session_cached_tokens, stats.session_cached_tokens_reported
         )
-        last_turn_cached = (
-            f" _(including {stats.last_turn_cached_tokens:,} cached)_"
-            if stats.last_turn_cached_tokens > 0
-            else ""
+        last_turn_cached = cache_note(
+            stats.last_turn_cached_tokens, stats.last_turn_cached_tokens_reported
         )
         status_text = f"""## Agent Statistics
 

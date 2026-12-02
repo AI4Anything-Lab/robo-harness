@@ -46,6 +46,7 @@ from vibe.core.config._defaults import (
     DEFAULT_API_WRITE_TIMEOUT,
 )
 from vibe.core.llm.backend._image import to_data_uri as _to_data_uri
+from vibe.core.llm.backend._usage import cache_usage
 from vibe.core.llm.backend.base import MODEL_HTTP_KEEPALIVE_EXPIRY_SECONDS
 from vibe.core.llm.exceptions import BackendErrorBuilder, ModelCall
 from vibe.core.types import (
@@ -102,22 +103,7 @@ def _register_retry_hook(client: Mistral, hook: AfterErrorHook) -> None:
 
 
 def _cached_tokens(usage: object | None) -> int:
-    # Mistral reports cache hits under usage.prompt_tokens_details.cached_tokens.
-    # The SDK keeps this nested block as an untyped extra, so both its shape
-    # (dict vs object) and its value type are unvalidated; coerce defensively
-    # and fall back to 0 on anything odd.
-    if usage is None:
-        return 0
-    details = getattr(usage, "prompt_tokens_details", None)
-    value = (
-        details.get("cached_tokens")
-        if isinstance(details, dict)
-        else getattr(details, "cached_tokens", None)
-    )
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
+    return cache_usage(getattr(usage, "prompt_tokens_details", None))["cached_tokens"]
 
 
 class ParsedContent(NamedTuple):
@@ -508,7 +494,9 @@ class MistralBackend:
                 usage=LLMUsage(
                     prompt_tokens=response.usage.prompt_tokens or 0,
                     completion_tokens=response.usage.completion_tokens or 0,
-                    cached_tokens=_cached_tokens(response.usage),
+                    **cache_usage(
+                        getattr(response.usage, "prompt_tokens_details", None)
+                    ),
                 ),
                 stop=(
                     StopInfo(reason=str(choice.finish_reason))
@@ -601,7 +589,9 @@ class MistralBackend:
                             completion_tokens=chunk.data.usage.completion_tokens or 0
                             if chunk.data.usage
                             else 0,
-                            cached_tokens=_cached_tokens(chunk.data.usage),
+                            **cache_usage(
+                                getattr(chunk.data.usage, "prompt_tokens_details", None)
+                            ),
                         ),
                         correlation_id=correlation_id,
                         stop=(

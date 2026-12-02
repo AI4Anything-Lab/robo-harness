@@ -207,6 +207,9 @@ class CompactionManager:
                     prompt_tokens=_usage.prompt_tokens if _usage else 0,
                     completion_tokens=_usage.completion_tokens if _usage else 0,
                     cached_tokens=_usage.cached_tokens if _usage else 0,
+                    cached_tokens_reported=_usage.cached_tokens_reported
+                    if _usage
+                    else False,
                 )
                 return result, working
             except ContextTooLongError:

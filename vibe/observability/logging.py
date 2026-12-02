@@ -25,13 +25,15 @@ def log_model_call_success(
     prompt_tokens: int = 0,
     completion_tokens: int = 0,
     cached_tokens: int = 0,
+    cached_tokens_reported: bool = False,
 ) -> None:
     logger.info(
-        "Model call completed model=%s duration_ms=%d prompt_tokens=%d completion_tokens=%d cached_tokens=%d",
+        "Model call completed model=%s duration_ms=%d prompt_tokens=%d completion_tokens=%d cached_tokens=%s reported_cached_tokens=%d",
         alias,
         duration_ms,
         prompt_tokens,
         completion_tokens,
+        cached_tokens if cached_tokens_reported else "unknown",
         cached_tokens,
     )
 
