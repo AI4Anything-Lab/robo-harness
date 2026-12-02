@@ -14,6 +14,7 @@ from tests.conftest import (
 from tests.stubs.app_server import create_test_app_server_session
 from tests.stubs.fake_account_gateway import FakeAccountGateway
 from tests.stubs.fake_backend import FakeBackend
+from tests.stubs.fake_identity_gateway import FakeIdentityGateway
 from vibe.app_server._account import WhoAmIResult
 from vibe.app_server.connector_catalog import ConnectorCatalogService
 from vibe.app_server.models import AccountPlanKind
@@ -104,6 +105,7 @@ class BaseSnapshotTestApp(VibeApp):
             app_server=lambda: create_test_app_server_session(
                 resolved_agent_loop,
                 account_gateway=account_gateway,
+                identity_gateway=FakeIdentityGateway(unavailable=True),
                 connector_catalog_service=connector_catalog_service,
             ),
             **kwargs,

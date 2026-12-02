@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 from typing import cast
 
 import pytest
@@ -59,15 +60,30 @@ def test_snapshot_shows_retrying_status(snap_compare: SnapCompare) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "date", [datetime(2026, 6, 1), datetime(2026, 10, 31), datetime(2026, 12, 1)]
+)
 def test_easter_eggs_replace_only_the_model_is_working_statuses(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, date: datetime
 ) -> None:
     """A joke may stand in for "Generating"/"Thinking", never for a factual status."""
     from vibe.cli.textual_ui.widgets import loading
 
     # Force the easter egg to fire on every status change.
     monkeypatch.setattr(loading.random, "random", lambda: 0.0)
-    eggs = loading.LoadingWidget.EASTER_EGGS
+
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return date
+
+    monkeypatch.setattr(loading, "datetime", FixedDateTime)
+    monkeypatch.setattr(loading.random, "choice", lambda values: values[-1])
+    eggs = list(loading.LoadingWidget.EASTER_EGGS)
+    if date.month == 10:
+        eggs += loading.LoadingWidget.EASTER_EGGS_HALLOWEEN
+    elif date.month == 12:
+        eggs += loading.LoadingWidget.EASTER_EGGS_DECEMBER
     widget = loading.LoadingWidget()
     assert widget.status in eggs
 

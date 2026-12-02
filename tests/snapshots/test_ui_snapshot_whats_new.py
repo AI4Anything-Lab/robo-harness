@@ -6,6 +6,7 @@ import time
 from unittest.mock import patch
 
 from textual.pilot import Pilot
+from textual.widgets import Markdown
 
 from tests.snapshots.base_snapshot_test_app import BaseSnapshotTestApp, default_config
 from tests.snapshots.snap_compare import SnapCompare
@@ -20,9 +21,13 @@ from vibe.cli.textual_ui.widgets.messages import WhatsNewMessage
 from vibe.cli.update_notifier import UpdateCache
 
 
-async def _wait_for_whats_new(pilot: Pilot) -> None:
+async def _wait_for_whats_new(pilot: Pilot, *, expected_offer: str = "") -> None:
     for _ in range(200):
-        if pilot.app.query(WhatsNewMessage):
+        messages = pilot.app.query(WhatsNewMessage)
+        if messages and any(
+            expected_offer in markdown.source
+            for markdown in messages.first().query(Markdown)
+        ):
             await pilot.pause()
             return
         await pilot.pause(0.01)
@@ -123,7 +128,7 @@ def test_snapshot_shows_upgrade_message(
     whats_new_file.write_text("# What's New\n\n- Feature 1\n- Feature 2\n- Feature 3")
 
     async def run_before(pilot: Pilot) -> None:
-        await _wait_for_whats_new(pilot)
+        await _wait_for_whats_new(pilot, expected_offer="Upgrade to Vibe Pro")
 
     with patch("vibe.cli.update_notifier.whats_new.VIBE_ROOT", tmp_path):
         assert snap_compare(
@@ -140,7 +145,7 @@ def test_snapshot_shows_switch_message(
     whats_new_file.write_text("# What's New\n\n- Feature 1\n- Feature 2\n- Feature 3")
 
     async def run_before(pilot: Pilot) -> None:
-        await _wait_for_whats_new(pilot)
+        await _wait_for_whats_new(pilot, expected_offer="Vibe Pro API key")
 
     with patch("vibe.cli.update_notifier.whats_new.VIBE_ROOT", tmp_path):
         assert snap_compare(

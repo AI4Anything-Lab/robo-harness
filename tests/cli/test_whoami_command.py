@@ -105,8 +105,12 @@ class _GatedIdentityGateway:
     def __init__(self, result: IdentityResult) -> None:
         self._result = result
         self.release = asyncio.Event()
+        self.entered = asyncio.Event()
 
-    async def read(self, *, base_url: str, api_key: str) -> IdentityResult:
+    async def read(
+        self, *, base_url: str, api_key: str, timeout: float | None = None
+    ) -> IdentityResult:
+        self.entered.set()
         await self.release.wait()
         return self._result
 
@@ -124,6 +128,7 @@ async def test_whoami_command_shows_spinner_while_fetching_identity() -> None:
 
     async with app.run_test() as pilot:
         task = asyncio.create_task(app._handle_command("/whoami"))
+        await asyncio.wait_for(gateway.entered.wait(), timeout=3)
         await pilot.pause()
         assert app.query_one(LoadingWidget) is not None
 

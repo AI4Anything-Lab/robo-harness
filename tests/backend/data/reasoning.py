@@ -26,7 +26,9 @@ def reasoning_message(
     completion_tokens: int = ANSWER_COMPLETION_TOKENS,
 ) -> JsonResponse:
     return {
-        "choices": [{"message": {"role": "assistant", "content": text}}],
+        "choices": [
+            {"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}
+        ],
         "usage": {
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,
@@ -46,7 +48,8 @@ def reasoning_thinking_message(
                         _thinking_block(reasoning),
                         {"type": "text", "text": text},
                     ],
-                }
+                },
+                "finish_reason": "stop",
             }
         ],
         "usage": {
@@ -78,7 +81,7 @@ def reasoning_tool_use(
     if reasoning is not None:
         message["content"] = [_thinking_block(reasoning)]
     return {
-        "choices": [{"message": message}],
+        "choices": [{"message": message, "finish_reason": "tool_calls"}],
         "usage": {
             "prompt_tokens": prompt_tokens,
             "completion_tokens": completion_tokens,

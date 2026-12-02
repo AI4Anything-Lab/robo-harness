@@ -7,6 +7,7 @@ import time
 from unittest.mock import patch
 
 import pytest
+from textual.widgets import Markdown
 
 from tests.conftest import build_test_vibe_app, build_test_vibe_config
 from tests.update_notifier.adapters.fake_update_cache_repository import (
@@ -123,14 +124,16 @@ async def test_promo_is_merged_into_whats_new_message_when_both_shown(
             await pilot.pause(0.3)
             await _wait_for(lambda: bool(app.query(WhatsNewMessage)), pilot)
             message = app.query_one(WhatsNewMessage)
+            rendered = message.query_one(Markdown).source
             await _wait_for(
                 lambda: repository.state == VscodeExtensionPromoState(shown_count=1),
                 pilot,
             )
 
     assert not app.query(VscodeExtensionPromoMessage)
-    assert message._content.startswith(whats_new_content)
-    assert message._content.endswith(VSCODE_EXTENSION_PROMO_WHATS_NEW_SUFFIX)
+    assert rendered.startswith(whats_new_content)
+    assert rendered.endswith(VSCODE_EXTENSION_PROMO_WHATS_NEW_SUFFIX)
+    assert rendered.count(VSCODE_EXTENSION_PROMO_WHATS_NEW_SUFFIX) == 1
 
 
 @pytest.mark.asyncio
