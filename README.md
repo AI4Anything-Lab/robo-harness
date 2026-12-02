@@ -1431,3 +1431,11 @@ to be seated, released, retreated from and stable. Preview success or one finish
 part is insufficient. The existing single-nut task is unchanged.
 See the [dual-nut pilot](docs/robo-dual-nut-pilot.md) and
 [example MCP configuration](examples/robo/dual-nut-assembly-rgbd-h1.toml).
+
+### Offline general geometry candidate
+
+`geometry-v2-candidate1` separates visible point-cloud statistics from conditional
+height/base inference. It requires explicit top/height/contact assumptions and
+reports unknown or inconsistent results instead of estimating height from XY span.
+This task-independent candidate is **offline only**, not an AST function or a new
+default; frozen H1 remains unchanged. See the [contract and offline comparison](docs/robo-general-geometry-candidate.md).

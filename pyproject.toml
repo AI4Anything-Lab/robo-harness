@@ -217,13 +217,13 @@ reportMissingTypeStubs = false
 reportPrivateImportUsage = false
 
 include = ["vibe/**/*.py", "tests/**/*.py"]
-exclude = ["pyinstaller/", "vibe/core/hardware/capabilities/"]
+exclude = ["pyinstaller/", "vibe/core/hardware/capabilities/h1_v8/"]
 venvPath = "."
 venv = ".venv"
 
 [tool.ruff]
 include = ["vibe/**/*.py", "tests/**/*.py"]
-exclude = ["pyinstaller/", "vibe/core/hardware/capabilities/"]
+exclude = ["pyinstaller/", "vibe/core/hardware/capabilities/h1_v8/"]
 line-length = 88
 target-version = "py312"
 preview = true

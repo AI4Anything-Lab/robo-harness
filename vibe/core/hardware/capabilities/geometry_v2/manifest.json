@@ -1,0 +1,22 @@
+{
+  "version": "geometry-v2-candidate1",
+  "status": "offline_candidate",
+  "predecessor": "h1-v8-v9",
+  "predecessor_bundle_sha256": "5ff54ea07319e6e6a069a1274abd4c2f9c7a35ceb795c49f69ddcaaf8675bee8",
+  "ast_registered": false,
+  "default": false,
+  "task_success_evidence": false,
+  "files": {
+    "CAPABILITY.md": "b7aedbc255a3c1d0656a87aef0bc9efcabe1aa75d475779067e3a05644555d60",
+    "__init__.py": "e926e6bea9e6253ec861aeddfd94979151a7e231f8b5711b35808eb7b2f7fedb",
+    "_surface.py": "bcca60e6c85776bd66783450b9ac41e9b589547c52bfd3f64cb6d18d230dacde",
+    "models.py": "d6c38469aa5fe16973e3205f608dc32525ae8f206d64e23ead9b3150511280ea"
+  },
+  "audit_script_sha256": "f6c9a3cb4166c780463555a6afe991f302b5daf95ff056645fb972938b816302",
+  "admission": {
+    "pure_geometry_contract": "passed",
+    "shape_and_saved_input_audit": "completed_with_lower_inference_coverage",
+    "autonomous_cross_task_evaluation": "not_run",
+    "promotion": "not_admitted"
+  }
+}

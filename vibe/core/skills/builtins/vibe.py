@@ -466,6 +466,10 @@ Lift, Stack and PickPlace expose `ROBO_SIM_GEOMETRY_LIBRARY=h1-v8-v9` by default
 Set it to `off` to disable H1 while retaining the same RGB-D perception.
 Explicit privileged observation requires H1 off. Restart the simulator connection
 when changing MCP environment; existing explicit off settings remain off.
+An offline geometry-v2-candidate1 package separates visible samples from
+conditional height/base estimates with explicit priors and unknown results.
+It is not registered in the policy AST and is not a selectable simulator library.
+See docs/robo-general-geometry-candidate.md for its contract and offline audit.
 H1 only exposes the frozen read-only geometry helper and original notes; it does
 not supply pick/place logic or change independent grading. Geometry ok is not a
 visibility or task-success check. Small paired tests found lower generation and
