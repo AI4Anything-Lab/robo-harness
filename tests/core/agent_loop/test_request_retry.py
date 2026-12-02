@@ -12,6 +12,12 @@ from tests.stubs.fake_backend import FakeBackend
 from vibe.core.agent_loop._generation import GenerationBudgetError
 from vibe.core.llm.exceptions import BackendError, PayloadSummary
 
+MIXED_CHANNEL_MESSAGE = (
+    "重试渠道均失败（共 8 次尝试）: Rate limited. Please try again later. | "
+    "This channel has reached its request rate limit, please try again later | "
+    "invalid request error trace_id: example"
+)
+
 
 def gateway_error(
     status=403,
@@ -67,8 +73,13 @@ class FaultBackend(FakeBackend):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("streaming", [False, True])
-async def test_transient_gateway_retries_before_dispatch(build_config, streaming):
-    backend = FaultBackend({1})
+@pytest.mark.parametrize("status", [400, 403])
+async def test_transient_gateway_retries_before_dispatch(
+    build_config, streaming, status
+):
+    backend = FaultBackend(
+        {1}, error=gateway_error(status, message=MIXED_CHANNEL_MESSAGE)
+    )
     agent, dispatched = make_agent(
         build_config, backend, streaming=streaming, limit_tokens=False
     )
@@ -79,7 +90,7 @@ async def test_transient_gateway_retries_before_dispatch(build_config, streaming
 
 @pytest.mark.asyncio
 async def test_gateway_failure_after_tool_does_not_replay_action(build_config):
-    backend = FaultBackend({2})
+    backend = FaultBackend({2}, error=gateway_error(400, message=MIXED_CHANNEL_MESSAGE))
     agent, dispatched = make_agent(build_config, backend, limit_tokens=False)
     [_ async for _ in agent.act("Read todos")]
     assert dispatched == ["t"]
@@ -87,14 +98,16 @@ async def test_gateway_failure_after_tool_does_not_replay_action(build_config):
 
 
 @pytest.mark.asyncio
-async def test_gateway_retry_limit_and_shared_request_budget(build_config):
-    backend = FaultBackend(set(range(20)))
+@pytest.mark.parametrize("status", [400, 403])
+async def test_gateway_retry_limit_and_shared_request_budget(build_config, status):
+    error = gateway_error(status, message=MIXED_CHANNEL_MESSAGE)
+    backend = FaultBackend(set(range(20)), error=error)
     agent, dispatched = make_agent(build_config, backend, limit_tokens=False)
     with pytest.raises(RuntimeError):
         [_ async for _ in agent.act("Read todos")]
     assert backend.attempts == agent.generation.calls == 3
     assert not dispatched
-    backend = FaultBackend(set(range(20)))
+    backend = FaultBackend(set(range(20)), error=error)
     agent, dispatched = make_agent(
         build_config, backend, limit_tokens=False, max_calls=1
     )
@@ -112,7 +125,16 @@ async def test_gateway_retry_limit_and_shared_request_budget(build_config):
         gateway_error(403, code="permission_denied"),
         gateway_error(403, host="other.example"),
         gateway_error(403, message="API quota exhausted; IP not allowed"),
-        gateway_error(400),
+        gateway_error(400, code="invalid_request_error"),
+        gateway_error(400, message="invalid request error trace_id: example"),
+        gateway_error(
+            400, host="api-gateway.glm.ai.example", message=MIXED_CHANNEL_MESSAGE
+        ),
+        gateway_error(400, message="maximum context length exceeded; rate limited"),
+        gateway_error(400, message="invalid_model; rate limited"),
+        gateway_error(400, message="Your personal quota is exhausted; rate limited"),
+        gateway_error(400, message="invalid API key; rate limited"),
+        gateway_error(400, message="permission denied; temporarily unavailable"),
     ],
 )
 async def test_permanent_errors_are_not_retried(build_config, error):
@@ -126,7 +148,9 @@ async def test_permanent_errors_are_not_retried(build_config, error):
 
 @pytest.mark.asyncio
 async def test_partial_stream_is_not_retried_or_dispatched(build_config):
-    backend = FaultBackend({1}, partial=True)
+    backend = FaultBackend(
+        {1}, partial=True, error=gateway_error(400, message=MIXED_CHANNEL_MESSAGE)
+    )
     agent, dispatched = make_agent(build_config, backend, limit_tokens=False)
     with pytest.raises(RuntimeError):
         [_ async for _ in agent.act("Read todos")]
@@ -136,7 +160,7 @@ async def test_partial_stream_is_not_retried_or_dispatched(build_config):
 
 @pytest.mark.asyncio
 async def test_cancel_during_backoff_stops_retry(build_config):
-    backend = FaultBackend({1})
+    backend = FaultBackend({1}, error=gateway_error(400, message=MIXED_CHANNEL_MESSAGE))
     agent, dispatched = make_agent(build_config, backend, limit_tokens=False)
     entered = asyncio.Event()
 
@@ -209,3 +233,45 @@ def test_retry_after_delay_and_legacy_backend_ownership():
     assert 28 <= retry_delay(gateway_error(429, headers={"Retry-After": date}), 1) <= 30
     assert request_retry_reason(gateway_error(429), bounded=False) is None
     assert request_retry_reason(gateway_error(403), bounded=False) is not None
+
+
+@pytest.mark.parametrize("status", [400, 403])
+@pytest.mark.parametrize("bounded", [False, True])
+@pytest.mark.parametrize(
+    "message",
+    [
+        MIXED_CHANNEL_MESSAGE,
+        "upstream StatusCode: 429",
+        "ThrottlingException",
+        "请求速率限制",
+        "Rate limited. Please try again later.",
+        "This channel has reached its request rate limit, please try again later",
+        "temporarily unavailable",
+    ],
+)
+def test_structured_gateway_transient_variants(status, bounded, message):
+    from vibe.core.agent_loop._request_retry import request_retry_reason
+
+    reason = request_retry_reason(
+        gateway_error(status, message=message), bounded=bounded
+    )
+    assert reason is not None
+    assert f"HTTP {status}" in reason.detail
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "not JSON",
+        "[]",
+        "null",
+        '{"error":[]}',
+        '{"error":{"code":"get_channel_failed","message":null}}',
+    ],
+)
+def test_malformed_channel_errors_are_terminal(body):
+    from vibe.core.agent_loop._request_retry import request_retry_reason
+
+    error = gateway_error(400)
+    error.body_text = body
+    assert request_retry_reason(error, bounded=True) is None

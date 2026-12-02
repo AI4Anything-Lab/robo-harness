@@ -138,12 +138,27 @@ retrying early. Waiting is cancellable. Request-budget exhaustion fails before
 another call. Failed requests have unknown usage, not zero reported cost.
 
 Bounded sessions cover transient HTTP statuses (including 429/503) and pre-output
-network failures. For api-gateway.glm.ai, HTTP 403 with error.code=get_channel_failed
+network failures. For api-gateway.glm.ai, HTTP 400/403 with error.code=get_channel_failed
 is also eligible if its message explicitly reports transient upstream throttling
-or unavailability. Ordinary auth errors, pure quota/IP denials and invalid requests
-remain terminal. This does not change credentials, routing or model settings.
+or unavailability, including "Rate limited" and "has reached its request rate limit".
+A generic "invalid request" fragment can appear alongside explicit transient channel
+evidence in this aggregate. That combination is retryable; a pure invalid request,
+ordinary auth error, quota/IP denial, recognized context overflow or invalid model
+remains terminal. This does not change credentials, routing or model settings.
 For unbounded sessions, standard HTTP/network retry ownership stays in the backend;
-the agent adds only the gateway's narrowly recognized 403 compatibility handling.
+the agent adds only the gateway's narrowly recognized 400/403 compatibility handling.
+
+Before agent-loop retry backoff, connected hardware is stopped once per interrupted
+assistant response through the existing timed global-stop path. All ACKs must be
+confirmed, and old leases are revoked. There is no reset, motion replay, automatic
+rearming or automatic lease renewal. After each wait, the next request gets fresh
+adapter observations and one updated recovery note; repeated failures do not append
+an ever-growing set of notes. The model must inspect current state, obtain a new
+lease, arm and continue only unfinished work. Holding an object through stop is not
+guaranteed. A failed stop ACK or observation aborts continuation and runs normal
+terminal cleanup. Cancellation during waiting sends no new model request. These
+pause guarantees apply to agent-loop-owned retries, not retries hidden inside a
+backend when generation control is disabled.
 
 Once any chunk has been emitted, this mechanism does not restart the response.
 The existing completeness guard still rejects truncation and partial tool JSON.
@@ -154,4 +169,6 @@ Previous tool results stay in history; successfully executed calls are not repla
 
 Audit kinds `request_retry` and `request_retry_exhausted` record category, status,
 delay and the accounted call number. Retry UI uses the existing typed notification.
+`request_retry_pause` records stop receipts; `request_retry_observation` records
+the fresh actor observations. Neither is task-success verification.
 No config field was added; Settings Manager / backend allowlists are unchanged.

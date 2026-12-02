@@ -482,9 +482,15 @@ Policy execution failures and cancellation never trigger automatic action replay
 Before any streamed output, continuous sessions retry transient request failures until
 success or cancellation, with exponential backoff. Bounded evaluation sessions retry them
 at most twice (2s/4s backoff, honoring Retry-After within the remaining budget).
-Each attempt shares request/token/time accounting. The GLM gateway's HTTP 403
+Each attempt shares request/token/time accounting. The GLM gateway's HTTP 400/403
 get_channel_failed is retryable only with explicit transient upstream evidence;
 ordinary auth/quota/IP denials remain terminal. This is separate from recover_once.
+Before agent-loop retry backoff, connected hardware is stopped with confirmed ACK;
+old leases are revoked. Fresh observations are supplied after waiting. Re-observe,
+acquire a new lease and arm before continuing only unfinished work. Never replay
+completed actions or assume a held object stayed in place. Missing stop ACK or a
+failed observation aborts continuation. Standard backend-owned retries do not use
+this agent-loop pause path.
 See `docs/robo-cli-generation-recovery.md` for accounting and separate safety cleanup.
 
 Policy actions return the full CommandReceipt dictionary: for `move_to(...)` or

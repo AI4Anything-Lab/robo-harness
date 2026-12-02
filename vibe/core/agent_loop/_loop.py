@@ -2584,10 +2584,47 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
 
         return None
 
+    async def _wait_for_model_request_retry(
+        self, error: RetryableRequestError, attempt: int, resume_note: LLMMessage | None
+    ) -> LLMMessage | None:
+        if attempt == 1 and self.hardware_runtime.connected_device_ids:
+            pause = await self.hardware_runtime.stop_all(
+                reason="Waiting for model request retry", run_id="request-retry-pause"
+            )
+            self.generation.audit(
+                "request_retry_pause", result=pause.model_dump(mode="json")
+            )
+            if not pause.all_acknowledged:
+                raise RuntimeError(
+                    "Model request retry aborted: hardware stop was not confirmed"
+                ) from error
+            resume_note = LLMMessage(role=Role.user, injected=True, content=None)
+        await wait_for_request_retry(error, self.generation, attempt, self.notice_retry)
+        if resume_note is not None:
+            state = await self.hardware_runtime.recovery_observation()
+            self.generation.audit("request_retry_observation", state=state)
+            if resume_note.content is None:
+                self.messages.append(resume_note)
+            # Refresh one note, rather than growing the context on every failed
+            # attempt during a prolonged outage. Tool-result history is retained.
+            resume_note.content = (
+                "The model request failed before emitting a response. No tools "
+                "from that request executed. Hardware stop was acknowledged "
+                "while waiting; previous leases were revoked. Completed actions "
+                "and the scene were preserved, not reset. Do not replay earlier "
+                "actions with tool results. Inspect the current state and acquire "
+                "a new lease and arm before any further movement. Re-evaluate "
+                "unfinished work and independently verify it; do not assume a "
+                "held object stayed in place. Fresh observations after waiting: "
+                + json.dumps(state)
+            )
+        return resume_note
+
     async def _perform_llm_turn(self) -> AsyncGenerator[BaseEvent, None]:
         # This try block ends before any tool dispatch. Never move execution
         # into it: runtime failures must not regenerate/replay an action batch.
         request_retries = 0
+        request_resume_note: LLMMessage | None = None
         while True:
             history_length = len(self.messages)
             try:
@@ -2601,8 +2638,8 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
                 break
             except RetryableRequestError as exc:
                 request_retries += 1
-                await wait_for_request_retry(
-                    exc, self.generation, request_retries, self.notice_retry
+                request_resume_note = await self._wait_for_model_request_retry(
+                    exc, request_retries, request_resume_note
                 )
             except (IncompleteGenerationError, IncompleteStreamError) as exc:
                 self.generation.audit("generation_rejected", reason=str(exc))

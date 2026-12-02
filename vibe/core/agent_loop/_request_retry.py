@@ -42,14 +42,16 @@ def request_retry_reason(error: BackendError, *, bounded: bool) -> RetryReason |
 
 def _transient_channel_reason(error: BackendError) -> RetryReason | None:
     if (
-        error.status != HTTPStatus.FORBIDDEN
+        error.status not in {HTTPStatus.BAD_REQUEST, HTTPStatus.FORBIDDEN}
         or urlsplit(error.endpoint).hostname != "api-gateway.glm.ai"
+        or error.is_context_too_long
+        or error.is_invalid_model
     ):
         return None
     try:
         body = json.loads(error.body_text)
     except ValueError:
-        return None
+        body = None
     detail = body.get("error") if isinstance(body, dict) else None
     if (
         not isinstance(detail, dict)
@@ -57,23 +59,48 @@ def _transient_channel_reason(error: BackendError) -> RetryReason | None:
         or not isinstance(detail.get("message"), str)
     ):
         return None
-    message = detail["message"]
-    # This gateway can wrap mixed upstream failures as 403. Only explicit
-    # transient channel evidence permits retries; ordinary auth/quota/IP errors
-    # remain terminal. No credential, endpoint or channel is changed.
+    message = detail["message"].lower()
+    # This gateway wraps mixed channel failures as 400 as well as 403. A
+    # generic upstream "invalid request" does not identify a bad field, but
+    # concrete auth/quota/permission errors must not be hidden by a rate-limit
+    # fragment from another channel. Only explicit transient evidence below
+    # permits retrying. No credential, endpoint or channel is changed.
     if any(
-        s in message.lower()
-        for s in ("statuscode: 429", "throttlingexception", "请求速率限制")
+        s in message
+        for s in (
+            "invalid api key",
+            "permission_denied",
+            "permission denied",
+            "quota exhausted",
+            "quota is exhausted",
+            "insufficient_quota",
+            "insufficient balance",
+            "payment required",
+            "ip not allowed",
+        )
+    ):
+        return None
+    if any(
+        s in message
+        for s in (
+            "statuscode: 429",
+            "throttlingexception",
+            "请求速率限制",
+            "rate limited",
+            "has reached its request rate limit",
+        )
     ):
         return RetryReason(
-            RetryCategory.RATE_LIMITED, "Gateway transient channel failure (HTTP 403)"
+            RetryCategory.RATE_LIMITED,
+            f"Gateway transient channel failure (HTTP {error.status})",
         )
     if any(
-        s in message.lower()
+        s in message
         for s in ("statuscode: 503", "temporarily unavailable", "service unavailable")
     ):
         return RetryReason(
-            RetryCategory.SERVER_ERROR, "Gateway transient channel failure (HTTP 403)"
+            RetryCategory.SERVER_ERROR,
+            f"Gateway transient channel failure (HTTP {error.status})",
         )
     return None
 
