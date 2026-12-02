@@ -76,7 +76,7 @@ async def preview_motion(
     completed = 0
     reason = "time_limit"
     clone = RobosuiteSimulatorAdapter(
-        task="NutAssemblySquare",
+        task=source._task,
         seed=0,
         observation_mode="rgbd",
         geometry_library="off",

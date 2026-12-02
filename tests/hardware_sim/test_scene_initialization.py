@@ -166,8 +166,9 @@ async def test_initialization_is_bounded_and_cancellable(outcome, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("cancel", ["task", "stop", "disconnect", "unsettled"])
+@pytest.mark.parametrize("scene_task", ["NutAssemblySquare", "NutAssembly"])
 async def test_incomplete_initialization_never_publishes_and_closes_environment(
-    cancel, monkeypatch
+    cancel, scene_task, monkeypatch
 ):
     import asyncio
     from unittest.mock import Mock
@@ -176,7 +177,7 @@ async def test_incomplete_initialization_never_publishes_and_closes_environment(
     from vibe.hardware_sim.models import SceneInitializationReport
 
     adapter = RobosuiteSimulatorAdapter(
-        task="NutAssemblySquare", observation_mode="rgbd", show_viewer=False
+        task=scene_task, observation_mode="rgbd", show_viewer=False
     )
     environment = Mock()
     adapter._environment = environment

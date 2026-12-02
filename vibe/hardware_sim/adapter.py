@@ -35,9 +35,12 @@ from vibe.core.hardware import (
 from vibe.hardware_sim._motion_preview import DESCRIPTION as MOTION_PREVIEW_DESCRIPTION
 from vibe.hardware_sim._nut_assembly import (
     NUT_CONTRACT,
+    NUT_PAIR_CONTRACT,
     NUT_REGION_DESCRIPTION,
     NutEvaluator,
+    NutPairEvaluator,
     nut_goal,
+    nut_pair_goal,
     nut_region_cloud,
 )
 from vibe.hardware_sim._pickplace import (
@@ -53,6 +56,7 @@ from vibe.hardware_sim.models import (
     MotionPreviewParameters,
     RegionInspectParameters,
     SceneInitializationReport,
+    SimulatorTask,
     SortVerifyParameters,
     TargetMoveParameters,
     TargetMoveReport,
@@ -68,7 +72,8 @@ _STACK_STABLE_CYCLES = 20
 _STACK_LINEAR_SPEED_M_S = 0.01
 _STACK_ANGULAR_SPEED_RAD_S = 0.1
 _CAPTURE_CAMERA = "sideview"
-_REGION_TASKS = {"PickPlaceAll", "NutAssemblySquare"}
+_NUT_TASKS = {"NutAssemblySquare", "NutAssembly"}
+_REGION_TASKS = {"PickPlaceAll", *_NUT_TASKS}
 
 logger = logging.getLogger(__name__)
 
@@ -92,9 +97,7 @@ class RobosuiteSimulatorAdapter:
         evidence_dir: Path | None = None,
         recording_dir: Path | None = None,
         max_control_cycles: int | None = None,
-        task: Literal[
-            "Lift", "Stack", "PickPlace", "PickPlaceAll", "NutAssemblySquare"
-        ] = "Lift",
+        task: SimulatorTask = "Lift",
     ) -> None:
         if task not in {
             "Lift",
@@ -102,24 +105,26 @@ class RobosuiteSimulatorAdapter:
             "PickPlace",
             "PickPlaceAll",
             "NutAssemblySquare",
+            "NutAssembly",
         }:
             raise ValueError(
-                "Only Lift, Stack, PickPlace, PickPlaceAll and NutAssemblySquare are supported"
+                "Only Lift, Stack, PickPlace, PickPlaceAll, NutAssemblySquare and NutAssembly are supported"
             )
         if (
-            task in {"PickPlace", "PickPlaceAll", "NutAssemblySquare"}
+            task in {"PickPlace", "PickPlaceAll", *_NUT_TASKS}
             and observation_mode != "rgbd"
         ):
             raise ValueError("PickPlace and NutAssembly require RGB-D observation mode")
-        self._task = task
+        self._task: SimulatorTask = task
         self._camera = (
             "agentview"
-            if task in {"PickPlace", "PickPlaceAll", "NutAssemblySquare"}
+            if task in {"PickPlace", "PickPlaceAll", *_NUT_TASKS}
             else _CAPTURE_CAMERA
         )
         self._pickplace_stability = PlacementStability()
         self._sorting = SortingEvaluator()
         self._nut = NutEvaluator()
+        self._nut_pair = NutPairEvaluator()
         self._stack_stable_cycles = 0
         self._support_perception: dict[str, Any] = {}
         if geometry_library != "off" and observation_mode != "rgbd":
@@ -238,7 +243,7 @@ class RobosuiteSimulatorAdapter:
                             name="inspect_region",
                             destructive=False,
                             description=NUT_REGION_DESCRIPTION
-                            if self._task == "NutAssemblySquare"
+                            if self._task in _NUT_TASKS
                             else "Read-only RGB-D crop; no robot movement. Call robo_observe first to VIEW the 512x512 RGB image, identify the desired object visually, then select a tight pixel bbox [left,top,right,bottom] (right/bottom exclusive, top-left origin). Pass the observed snapshot.sequence; stale boxes are rejected. Return result.perception (points/ok/etc), at most 128 meter world-z-up surface points inside the public SOURCE bin above its floor. This is NOT semantic segmentation; a box covering multiple objects mixes their geometry. Empty/occluded boxes return ok=false. No tracking outside source bin. Use resting_geometry on result.perception.points if ok. Every query is a normal lease/arm-checked command receipt, and advances observation sequence but zero simulation cycles.",
                             parameters_schema=RegionInspectParameters.model_json_schema()[
                                 "properties"
@@ -259,15 +264,17 @@ class RobosuiteSimulatorAdapter:
                             ],
                         )
                     ]
-                    if self._task == "NutAssemblySquare"
+                    if self._task in _NUT_TASKS
                     else []
                 ),
                 verifications=[
                     VerificationCapability(
                         name=self._verification_criterion,
                         description=(
-                            "Verify native square nut insertion, peg inside the hole, released, retreated and stable for 20 cycles. No cycles are advanced by verification."
-                            if self._task == "NutAssemblySquare"
+                            "Verify BOTH nuts on their assigned pegs, fully seated, released, retreated and stable for 20 cycles. Reports current square_* and round_* progress; one complete part is not overall success. No cycles advanced."
+                            if self._task == "NutAssembly"
+                            else "Verify native square nut insertion, peg inside the hole, released, retreated and stable for 20 cycles. No cycles are advanced by verification."
+                            if self._task in _NUT_TASKS
                             else "Verify all four objects in their native assigned bins, released, retreated and stable for 20 cycles. Optional order must be a permutation of milk/bread/cereal/can; checks chronological FIRST stable placements, not later claim order. Every check reports per-object progress even when overall status failed. No extra cycles are advanced by verification."
                             if self._task == "PickPlaceAll"
                             else "Verify the can is released in its assigned bin, robot "
@@ -307,8 +314,10 @@ class RobosuiteSimulatorAdapter:
                     "geometry_notes": self._geometry_notes(),
                     "control_cycle_limit": self._max_control_cycles,
                     "control_cycle_budget": "All motion/gripper cycles share this session limit; stop cleanup is separate. home/connect/arm do not refill it.",
-                    "perception_contract": NUT_CONTRACT
-                    if self._task == "NutAssemblySquare"
+                    "perception_contract": NUT_PAIR_CONTRACT
+                    if self._task == "NutAssembly"
+                    else NUT_CONTRACT
+                    if self._task in _NUT_TASKS
                     else (
                         "RGB-D world-z-up meters; camera top-left origin. "
                         if self._task == "PickPlaceAll"
@@ -335,6 +344,7 @@ class RobosuiteSimulatorAdapter:
             "PickPlace": "place_object",
             "PickPlaceAll": "sort_objects",
             "NutAssemblySquare": "assemble_nut",
+            "NutAssembly": "assemble_nuts",
         }[self._task]
 
     async def connect(self, device_id: str) -> DeviceSnapshot:
@@ -376,10 +386,11 @@ class RobosuiteSimulatorAdapter:
         self, device_id: str, criterion: str, parameters: dict[str, JsonValue]
     ) -> VerificationReport:
         self._validate_connected(device_id)
-        if criterion == "assemble_nut" and self._task == "NutAssemblySquare":
+        if criterion == self._verification_criterion and self._task in _NUT_TASKS:
             if parameters:
-                raise ValueError("assemble_nut takes no parameters")
-            return self._nut.verify(
+                raise ValueError(f"{criterion} takes no parameters")
+            evaluator = self._nut_pair if self._task == "NutAssembly" else self._nut
+            return evaluator.verify(
                 self._require_environment(), self._snapshot(capture_evidence=True)
             )
         if criterion == "sort_objects" and self._task == "PickPlaceAll":
@@ -544,7 +555,7 @@ class RobosuiteSimulatorAdapter:
             self._stopped = True
             self._sequence += 1
             if self._environment is not None and (
-                self._task != "NutAssemblySquare" or self._scene_initialized
+                self._task not in _NUT_TASKS or self._scene_initialized
             ):
                 self._cleanup_step = True
                 try:
@@ -617,10 +628,11 @@ class RobosuiteSimulatorAdapter:
         self._pickplace_stability.reset()
         self._sorting.reset()
         self._nut.reset()
+        self._nut_pair.reset()
         self._home_cube_position = self._float_values("cube_pos")
 
     async def _initialize_scene(self) -> None:
-        if self._task != "NutAssemblySquare" or self._scene_initialized:
+        if self._task not in _NUT_TASKS or self._scene_initialized:
             return
         from vibe.hardware_sim._scene_initialization import settle_nut_scene
 
@@ -647,7 +659,7 @@ class RobosuiteSimulatorAdapter:
         self, action_name: str, parameters: dict[str, JsonValue]
     ) -> dict[str, JsonValue]:
         match action_name:
-            case "preview_motion" if self._task == "NutAssemblySquare":
+            case "preview_motion" if self._task in _NUT_TASKS:
                 from vibe.hardware_sim._motion_preview import preview_motion
 
                 return {
@@ -668,11 +680,7 @@ class RobosuiteSimulatorAdapter:
                     self._camera,
                     self._observation[f"{self._camera}_depth"][::-1],
                 )
-                extract = (
-                    nut_region_cloud
-                    if self._task == "NutAssemblySquare"
-                    else region_cloud
-                )
+                extract = nut_region_cloud if self._task in _NUT_TASKS else region_cloud
                 cloud = extract(
                     self._camera_image(), depth, intrinsic, pose, request.bbox_xyxy
                 )
@@ -693,6 +701,7 @@ class RobosuiteSimulatorAdapter:
                 self._pickplace_stability.reset()
                 self._sorting.reset()
                 self._nut.reset()
+                self._nut_pair.reset()
                 try:
                     await self._initialize_scene()
                 except BaseException:
@@ -746,7 +755,9 @@ class RobosuiteSimulatorAdapter:
             self._pickplace_stability.observe(self._require_environment())
         if self._task == "PickPlaceAll":
             self._sorting.observe(self._require_environment())
-        if self._task == "NutAssemblySquare":
+        if self._task == "NutAssembly":
+            self._nut_pair.observe(self._require_environment())
+        elif self._task == "NutAssemblySquare":
             self._nut.observe(self._require_environment())
         if not self._cleanup_step:
             self._control_cycles_used += 1
@@ -1070,8 +1081,10 @@ class RobosuiteSimulatorAdapter:
             state["task_goal"] = pickplace_goal()
         if self._task == "PickPlaceAll":
             state["task_goal"] = goals()
-        if self._task == "NutAssemblySquare":
-            state["task_goal"] = nut_goal()
+        if self._task in _NUT_TASKS:
+            state["task_goal"] = (
+                nut_pair_goal() if self._task == "NutAssembly" else nut_goal()
+            )
             state["scene_initialization"] = (
                 self._initialization_report.model_dump(mode="json")
                 if self._initialization_report is not None
@@ -1277,7 +1290,7 @@ class RobosuiteSimulatorAdapter:
         self._validate_device(device_id)
         if not self._connected:
             raise RobosuiteSimulatorError("MuJoCo Panda is not connected")
-        if self._task == "NutAssemblySquare" and not self._scene_initialized:
+        if self._task in _NUT_TASKS and not self._scene_initialized:
             raise RobosuiteSimulatorError("MuJoCo scene initialization is not complete")
 
 

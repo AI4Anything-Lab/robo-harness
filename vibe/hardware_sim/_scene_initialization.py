@@ -1,4 +1,4 @@
-"""Settle the native square-nut reset before exposing the first observation."""
+"""Settle active native nuts after reset before exposing the first observation."""
 
 from __future__ import annotations
 
@@ -23,7 +23,12 @@ async def settle_nut_scene(
     # holds the robot while gravity/contact settles the object; never teleport it.
     lower, _ = environment.action_spec
     action = lower * 0.0
-    joint = environment.nuts[0].joints[0]
+    indices = (
+        range(len(environment.nuts))
+        if getattr(environment, "single_object_mode", 2) == 0
+        else (getattr(environment, "nut_id", 0),)
+    )
+    joints = [environment.nuts[i].joints[0] for i in indices]
     start = time.monotonic()
     cycles = stable = 0
     reason: Literal["settled", "cycle_limit", "time_limit"] = "cycle_limit"
@@ -41,11 +46,17 @@ async def settle_nut_scene(
         cycles += 1
         # Simulator initialization check only. No pose/velocity is returned to the
         # actor, preview, or geometry helper. Do not consult the task success scorer.
-        velocity = environment.sim.data.get_joint_qvel(joint)
-        quiet = all(math.isfinite(float(v)) for v in velocity) and (
-            max(abs(float(v)) for v in velocity[:3]) < _MAX_LINEAR_SPEED
-            and max(abs(float(v)) for v in velocity[3:]) < _MAX_ANGULAR_SPEED
-        )
+        quiet = True
+        for joint in joints:
+            velocity = environment.sim.data.get_joint_qvel(joint)
+            quiet = (
+                quiet
+                and all(math.isfinite(float(v)) for v in velocity)
+                and (
+                    max(abs(float(v)) for v in velocity[:3]) < _MAX_LINEAR_SPEED
+                    and max(abs(float(v)) for v in velocity[3:]) < _MAX_ANGULAR_SPEED
+                )
+            )
         stable = stable + 1 if quiet else 0
         if time.monotonic() - start >= _MAX_WALL_SECONDS:
             reason = "time_limit"

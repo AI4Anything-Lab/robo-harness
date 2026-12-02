@@ -180,8 +180,9 @@ async def test_preview_shared_deadline_failure_and_cancel_close_clone(
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(30)
+@pytest.mark.parametrize("task", ["NutAssemblySquare", "NutAssembly"])
 async def test_preview_mcp_contract_failed_preview_does_not_dispatch_physical_action(
-    tmp_path,
+    tmp_path, task
 ):
     from pathlib import Path
 
@@ -195,7 +196,7 @@ async def test_preview_mcp_contract_failed_preview_does_not_dispatch_physical_ac
         pool=pool,
         env={
             "ROBO_SIM_HEADLESS": "1",
-            "ROBO_SIM_TASK": "NutAssemblySquare",
+            "ROBO_SIM_TASK": task,
             "ROBO_SIM_SEED": "2812",
             "ROBO_SIM_GEOMETRY_LIBRARY": "off",
         },

@@ -435,6 +435,16 @@ settling precedes the first RGB-D/Viewer/recording. `state.scene_initialization`
 reports setup cycles/time separately from actor motion budgets; it contains no
 object pose/velocity and never counts as task success. Reconnect does not re-settle
 an existing scene. Failure/cancellation closes initialization; other tasks are unchanged.
+For BOTH nuts, select `ROBO_SIM_TASK=NutAssembly`. The brass square nut belongs
+on the brass square peg, and the steel round nut on the steel round peg. Identify
+parts in the current RGB image, not by their arrangement. The public
+`state.task_goal.objects` maps square/round to fixed CAD and fixture dimensions;
+it contains no live pose. The native round bore is octagonal. Both parts settle
+before the first observation. Use `assemble_nuts` with no parameters: its
+square_* and round_* checks report per-part progress, while overall success
+requires BOTH parts currently seated on the correct pegs, released, retreated
+from and stable. One completed part is not overall success; continue the other
+and recheck both at the end. See `docs/robo-dual-nut-pilot.md`.
 `assemble_nut` independently checks insertion through the square bore, release,
 retreat and 20 stable cycles. `move_to` success alone does not complete assembly.
 Before grasping, `act("preview_motion", poses_xyzyaw=[[x,y,z,yaw],...])`

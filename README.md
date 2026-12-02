@@ -1421,3 +1421,13 @@ RGB-D observation (`nut-settle-v1`). Initialization cycles/time are reported
 separately; model action budgets, H1, the controller and other tasks are unchanged.
 This prevents an initial roughly 6 cm gravity drop from invalidating the first
 grasp height. See [initial-state protocol](docs/robo-nut-assembly-pilot.md#settled-initial-observation-nut-settle-v1).
+
+### Dual-specification assembly workcell
+
+`ROBO_SIM_TASK=NutAssembly` loads both the brass square nut and steel round nut.
+The agent identifies each from RGB-D, chooses an order and matches each to its
+assigned peg. `assemble_nuts` reports per-part progress and requires both parts
+to be seated, released, retreated from and stable. Preview success or one finished
+part is insufficient. The existing single-nut task is unchanged.
+See the [dual-nut pilot](docs/robo-dual-nut-pilot.md) and
+[example MCP configuration](examples/robo/dual-nut-assembly-rgbd-h1.toml).

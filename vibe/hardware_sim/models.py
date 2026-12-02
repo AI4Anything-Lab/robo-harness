@@ -9,6 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 Coordinate = Annotated[float, Field(ge=-2, le=2, allow_inf_nan=False)]
 Tolerance = Annotated[float, Field(ge=0.0001, le=0.05, allow_inf_nan=False)]
+SimulatorTask = Literal[
+    "Lift", "Stack", "PickPlace", "PickPlaceAll", "NutAssemblySquare", "NutAssembly"
+]
 MotionReason = Literal[
     "reached", "step_limit", "time_limit", "cycle_budget", "cancelled", "error"
 ]
@@ -100,9 +103,7 @@ class SimulatorSettings(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     headless: bool = False
-    task: Literal["Lift", "Stack", "PickPlace", "PickPlaceAll", "NutAssemblySquare"] = (
-        "Lift"
-    )
+    task: SimulatorTask = "Lift"
     observation_mode: Literal["privileged", "rgbd"] = "rgbd"
     geometry_library: Literal["off", "h1-v8-v9"] = "h1-v8-v9"
     posture_control: Literal["legacy", "joint_aware"] = "legacy"
@@ -128,4 +129,9 @@ class SimulatorSettings(BaseModel):
         })
 
 
-__all__ = ["SimulatorSettings", "TargetMoveParameters", "TargetMoveReport"]
+__all__ = [
+    "SimulatorSettings",
+    "SimulatorTask",
+    "TargetMoveParameters",
+    "TargetMoveReport",
+]
