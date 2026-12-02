@@ -470,6 +470,20 @@ An offline geometry-v2-candidate1 package separates visible samples from
 conditional height/base estimates with explicit priors and unknown results.
 It is not registered in the policy AST and is not a selectable simulator library.
 See docs/robo-general-geometry-candidate.md for its contract and offline audit.
+
+All RGB-D simulator tasks also advertise read-only `inspect_surface`, independently
+of H1. Select bbox_xyxy and optional reference_bbox_xyxy from the current RGB image,
+passing snapshot.sequence. Table pixels are retained. Read
+receipt['result']['surface']['measurement'] for surface.status/plane and optional
+relative_height_m/reason; source and region contain frame/calibration/selection
+evidence. Relative height assumes a continued near-horizontal reference plane,
+not full object height, contact or a grasp target. Coplanar mixed objects/holes
+can pass. Surface queries preserve snapshot.sequence and the cached RGB-D frame;
+reuse the observed sequence for multiple regions, including across policies.
+Reobserve after other commands or device state changes; sequence alone is not physical
+time. This query uses the ordinary lease/arm-checked counted command channel with
+zero simulation cycles. See docs/robo-surface-observation.md.
+
 H1 only exposes the frozen read-only geometry helper and original notes; it does
 not supply pick/place logic or change independent grading. Geometry ok is not a
 visibility or task-success check. Small paired tests found lower generation and

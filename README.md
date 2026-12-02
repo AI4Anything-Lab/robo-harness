@@ -1439,3 +1439,13 @@ height/base inference. It requires explicit top/height/contact assumptions and
 reports unknown or inconsistent results instead of estimating height from XY span.
 This task-independent candidate is **offline only**, not an AST function or a new
 default; frozen H1 remains unchanged. See the [contract and offline comparison](docs/robo-general-geometry-candidate.md).
+
+### Read-only local surface measurements
+
+RGB-D simulator devices now advertise `inspect_surface`: select a visible patch and an
+optional reference patch from the current RGB image to measure a local plane,
+normal and conditional relative height. Table pixels are retained, physical frame
+and calibration evidence are recorded, and stale selections reject. Queries advance
+zero simulation cycles through the existing lease/arm-checked command channel.
+This is generic visible geometry, not object height, contact or a grasp guarantee;
+H1 and geometry-v2 remain unchanged. See the [surface observation contract](docs/robo-surface-observation.md).

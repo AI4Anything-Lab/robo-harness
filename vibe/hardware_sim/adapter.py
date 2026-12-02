@@ -13,7 +13,7 @@ from typing import Any, Literal
 from uuid import uuid4
 import zlib
 
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
 
 from vibe.core.hardware import (
     ActionCapability,
@@ -50,6 +50,7 @@ from vibe.hardware_sim._pickplace import (
 )
 from vibe.hardware_sim._pickplace_all import SortingEvaluator, goals, region_cloud
 from vibe.hardware_sim._presentation import SceneRecorder
+from vibe.hardware_sim._surface import DESCRIPTION as SURFACE_DESCRIPTION
 from vibe.hardware_sim._target_motion import run_target_motion
 from vibe.hardware_sim._viewer import ViewerProcess
 from vibe.hardware_sim.models import (
@@ -58,6 +59,8 @@ from vibe.hardware_sim.models import (
     SceneInitializationReport,
     SimulatorTask,
     SortVerifyParameters,
+    SurfaceFrameEvidence,
+    SurfaceInspectParameters,
     TargetMoveParameters,
     TargetMoveReport,
 )
@@ -83,7 +86,7 @@ class RobosuiteSimulatorError(RuntimeError):
 
 
 class RobosuiteSimulatorAdapter:
-    def __init__(  # noqa: PLR0913 - explicit simulator boundary settings
+    def __init__(  # noqa: PLR0913, PLR0915 - explicit simulator boundary settings
         self,
         *,
         adapter_id: str = "robosuite",
@@ -138,6 +141,9 @@ class RobosuiteSimulatorAdapter:
         self._seed = seed
         self._perception_sequence = -1
         self._perception: dict[str, Any] = {}
+        self._surface_frame: tuple[Any, Any, Any] | None = None
+        self._surface_source: SurfaceFrameEvidence | None = None
+        self._sensor_epoch = uuid4().hex
         self._adapter_id = adapter_id
         self._show_viewer = show_viewer
         self._control_frequency = control_frequency
@@ -237,6 +243,20 @@ class RobosuiteSimulatorAdapter:
                         name="gripper_close", description="Close the Panda gripper"
                     ),
                 ]
+                + (
+                    [
+                        ActionCapability(
+                            name="inspect_surface",
+                            destructive=False,
+                            description=SURFACE_DESCRIPTION,
+                            parameters_schema=SurfaceInspectParameters.model_json_schema()[
+                                "properties"
+                            ],
+                        )
+                    ]
+                    if self._observation_mode == "rgbd"
+                    else []
+                )
                 + (
                     [
                         ActionCapability(
@@ -527,8 +547,26 @@ class RobosuiteSimulatorAdapter:
         if not self._armed:
             raise RobosuiteSimulatorError("MuJoCo Panda is not armed")
         started_at = datetime.now(UTC)
-        result = await self._apply_action(command.action, command.parameters)
-        self._sequence += 1
+        try:
+            result = await self._apply_action(command.action, command.parameters)
+        except (ValueError, RobosuiteSimulatorError) as exc:
+            if command.action != "inspect_surface":
+                raise
+            return CommandReceipt(
+                command_id=command.command_id,
+                device_id=command.device_id,
+                status=CommandStatus.FAILED,
+                started_at=started_at,
+                completed_at=datetime.now(UTC),
+                result={},
+                error="Invalid inspect_surface parameters"
+                if isinstance(exc, ValidationError)
+                else str(exc),
+            )
+        # Surface queries preserve the observed state and cached RGB-D frame.
+        # Command IDs/traces still distinguish and count every query.
+        if command.action != "inspect_surface":
+            self._sequence += 1
         failed = (
             command.action == "move_to"
             and self._last_target_move is not None
@@ -621,6 +659,7 @@ class RobosuiteSimulatorAdapter:
             hard_reset=False,
         )
         self._environment = environment
+        self._sensor_epoch = uuid4().hex
         self._scene_initialized = False
         self._initialization_report = None
         self._observation = environment.reset()
@@ -655,10 +694,38 @@ class RobosuiteSimulatorAdapter:
         self._perception_sequence = -1
         self._scene_initialized = True
 
-    async def _apply_action(
+    async def _inspect_surface(
+        self, parameters: dict[str, JsonValue]
+    ) -> dict[str, JsonValue]:
+        request = SurfaceInspectParameters.model_validate(parameters)
+        if request.sequence != self._sequence:
+            raise RobosuiteSimulatorError(
+                "Stale RGB selection; call robo_observe and select from the current image"
+            )
+        from vibe.hardware_sim._surface import inspect_frame
+
+        self._camera_perception()
+        if self._surface_frame is None or self._surface_source is None:
+            raise RobosuiteSimulatorError("No calibrated RGB-D frame available")
+        epoch = self._sensor_epoch
+        report = await asyncio.to_thread(
+            inspect_frame, self._surface_frame, self._surface_source, request
+        )
+        if (
+            self._stopped
+            or not self._connected
+            or self._sensor_epoch != epoch
+            or self._sequence != request.sequence
+        ):
+            raise asyncio.CancelledError
+        return {"surface": report.model_dump(mode="json")}
+
+    async def _apply_action(  # noqa: PLR0915 - existing guarded device action dispatch
         self, action_name: str, parameters: dict[str, JsonValue]
     ) -> dict[str, JsonValue]:
         match action_name:
+            case "inspect_surface" if self._observation_mode == "rgbd":
+                return await self._inspect_surface(parameters)
             case "preview_motion" if self._task in _NUT_TASKS:
                 from vibe.hardware_sim._motion_preview import preview_motion
 
@@ -694,6 +761,7 @@ class RobosuiteSimulatorAdapter:
                 )
                 return {"motion": report.model_dump(mode="json")}
             case "home":
+                self._sensor_epoch = uuid4().hex
                 self._scene_initialized = False
                 self._initialization_report = None
                 self._observation = self._require_environment().reset()
@@ -1155,6 +1223,23 @@ class RobosuiteSimulatorAdapter:
             result["rgbd_uri"] = path.resolve().as_uri()
             if self._task == "Stack":
                 self._support_perception["rgbd_uri"] = result["rgbd_uri"]
+        from vibe.hardware_sim._surface import frame_evidence
+
+        self._surface_source = frame_evidence(
+            rgb=rgb,
+            depth=depth,
+            intrinsics=intrinsic,
+            pose=pose,
+            epoch=self._sensor_epoch,
+            camera=self._camera,
+            sequence=self._sequence,
+            simulation_time_s=float(simulation.data.time),
+            control_cycles_used=self._control_cycles_used,
+            reported_at=result["observed_at"],
+            rgbd_uri=result.get("rgbd_uri"),
+        )
+        self._surface_frame = (depth.copy(), intrinsic.copy(), pose.copy())
+        result["surface_frame"] = self._surface_source.model_dump(mode="json")
         self._perception = result
         self._perception_sequence = self._sequence
         return result
@@ -1253,6 +1338,8 @@ class RobosuiteSimulatorAdapter:
         self._initialization_report = None
         self._perception_sequence = -1
         self._perception = {}
+        self._surface_frame = None
+        self._surface_source = None
         self._support_perception = {}
         self._pickplace_stability.reset()
         self._stack_stable_cycles = 0

@@ -7,6 +7,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from vibe.core.hardware.surface_observation.models import SurfaceMeasurement
+
 Coordinate = Annotated[float, Field(ge=-2, le=2, allow_inf_nan=False)]
 Tolerance = Annotated[float, Field(ge=0.0001, le=0.05, allow_inf_nan=False)]
 SimulatorTask = Literal[
@@ -71,6 +73,60 @@ class RegionInspectParameters(BaseModel):
         Annotated[int, Field(ge=0, le=512, strict=True)],
     ]
     sequence: int = Field(ge=0, strict=True)
+
+
+PixelBox = tuple[
+    Annotated[int, Field(ge=0, le=512, strict=True)],
+    Annotated[int, Field(ge=0, le=512, strict=True)],
+    Annotated[int, Field(ge=0, le=512, strict=True)],
+    Annotated[int, Field(ge=0, le=512, strict=True)],
+]
+
+
+class SurfaceInspectParameters(RegionInspectParameters):
+    reference_bbox_xyxy: PixelBox | None = None
+
+
+class SurfaceFrameEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    frame_id: str
+    sequence: int
+    simulation_time_s: float
+    control_cycles_used: int
+    reported_at: str
+    camera: str
+    image_size_wh: tuple[int, int]
+    image_origin: Literal["top-left"] = "top-left"
+    depth_convention: Literal["optical-z-meters"] = "optical-z-meters"
+    calibration_version: Literal["mujoco-optical-z-up-v1"] = "mujoco-optical-z-up-v1"
+    calibration_sha256: str
+    rgbd_sha256: str
+    intrinsics: tuple[tuple[float, ...], ...]
+    camera_to_world: tuple[tuple[float, ...], ...]
+    rgbd_uri: str | None = None
+
+
+class SurfaceRegionSamples(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    bbox_xyxy: PixelBox
+    selector: Literal["caller"] = "caller"
+    pixel_count: int
+    valid_pixel_count: int
+    sampled_count: int
+    preprocessing_version: Literal["unfiltered-metric-roi-v1"] = (
+        "unfiltered-metric-roi-v1"
+    )
+
+
+class SurfaceInspectionResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    measurement: SurfaceMeasurement
+    source: SurfaceFrameEvidence
+    region: SurfaceRegionSamples
+    reference_region: SurfaceRegionSamples | None = None
 
 
 class MotionPreviewParameters(BaseModel):
