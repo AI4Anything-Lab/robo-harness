@@ -219,10 +219,11 @@ STREAMING_EVENT_TYPES = {
 class AnthropicAdapter(APIAdapter):
     endpoint: ClassVar[str] = "/v1/messages"
     API_VERSION = "2023-06-01"
+    # Prompt caching is stable; its retired beta flag is rejected by Bedrock
+    # gateways. Keep cache_control in the payload without that header flag.
     BETA_FEATURES = (
         "interleaved-thinking-2025-05-14,"
         "fine-grained-tool-streaming-2025-05-14,"
-        "prompt-caching-2024-07-31,"
         "context-1m-2025-08-07"
     )
     DEFAULT_ADAPTIVE_MAX_TOKENS: ClassVar[int] = 32_768

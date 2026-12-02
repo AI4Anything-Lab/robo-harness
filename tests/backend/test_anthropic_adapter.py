@@ -353,7 +353,11 @@ class TestAdapterPrepareRequest:
             enable_streaming=False,
             provider=provider,
         )
-        assert "prompt-caching-2024-07-31" in req.headers["anthropic-beta"]
+        assert "prompt-caching-2024-07-31" not in req.headers["anthropic-beta"]
+        payload = json.loads(req.body)
+        assert payload["messages"][-1]["content"][-1]["cache_control"] == {
+            "type": "ephemeral"
+        }
         assert "interleaved-thinking-2025-05-14" in req.headers["anthropic-beta"]
         assert "fine-grained-tool-streaming-2025-05-14" in req.headers["anthropic-beta"]
 

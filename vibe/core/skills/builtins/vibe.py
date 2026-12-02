@@ -251,6 +251,14 @@ emits_finish_reason = false  # set false for OpenAI-compatible endpoints that en
                              # "incomplete stream" errors and retries (default true)
 ```
 
+For Claude gateways that support the native Messages API, use `backend = "generic"`
+and `api_style = "anthropic"`. Set `api_base` to the host/base **without** `/v1`;
+the adapter appends `/v1/messages`. It marks the system prompt and latest user/tool
+result for ephemeral prefix caching. OpenAI-compatible routes may discard these
+cache directives; measure returned cache usage before assuming caching works.
+Credentials stay in the existing environment/keyring. A protocol switch needs a
+fresh tool/image/streaming acceptance run; a cache hit alone is not task success.
+
 ### Models
 
 ```toml
