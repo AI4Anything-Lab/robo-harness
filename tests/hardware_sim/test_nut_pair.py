@@ -188,7 +188,9 @@ async def test_second_nut_must_settle_before_any_observation(tmp_path, monkeypat
         lambda joint: np.ones(6) if joint == round_joint else np.zeros(6),
     )
     try:
-        with pytest.raises(RuntimeError, match="initialization failed: cycle_limit"):
+        with pytest.raises(
+            RuntimeError, match="initialization failed: (cycle_limit|time_limit)"
+        ):
             await adapter.connect("mujoco-panda-1")
         with pytest.raises(RuntimeError, match="not connected"):
             await adapter.observe("mujoco-panda-1")

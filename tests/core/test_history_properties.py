@@ -230,7 +230,8 @@ def _disk_lines(state: FileState) -> list[str]:
     return (state.data or b"").decode("utf-8").splitlines()
 
 
-def test_manual_edits_during_review_stay_projectable() -> None:
+@pytest.mark.parametrize("seed", range(400))
+def test_manual_edits_during_review_stay_projectable(seed: int) -> None:
     """A review session that interleaves decisions (persisted, like the manager's
     decide-then-write flow) with genuine manual disk edits.
 
@@ -240,32 +241,31 @@ def test_manual_edits_during_review_stay_projectable() -> None:
     manual edit survives projection, never silently dropped nor conflated with the
     decisions already baked into disk. Reverting every hunk then bottoms out at v0.
     """
-    for seed in range(400):
-        rng = random.Random(seed)
-        v0, current, chain = gen_chain(rng, rng.randint(2, 6))
-        cp = build(chain)
-        disk = st(current)
+    rng = random.Random(seed)
+    v0, current, chain = gen_chain(rng, rng.randint(2, 6))
+    cp = build(chain)
+    disk = st(current)
 
-        for step in range(rng.randint(4, 12)):
-            cp.reconcile(P, disk)  # render boundary: seal any manual edit
-            pend = pending(cp, disk)
-            if pend and rng.random() < 0.6:
-                rid = rng.choice(pend)
-                decision = rng.choice([Decision.KEEP, Decision.REVERT])
-                cp.decide_region(P, rid, decision)
-                disk = cp.view({P: disk}).content(P)  # persist the projection
-            else:
-                disk = st(to_text(perturb(_disk_lines(disk), rng, f"M{step}")))
-            cp.reconcile(P, disk)
-            assert cp.view({P: disk}).content(P) == disk, (
-                f"seed={seed}: on-disk content is not a fixed point after step {step}"
-            )
+    for step in range(rng.randint(4, 12)):
+        cp.reconcile(P, disk)  # render boundary: seal any manual edit
+        pend = pending(cp, disk)
+        if pend and rng.random() < 0.6:
+            rid = rng.choice(pend)
+            decision = rng.choice([Decision.KEEP, Decision.REVERT])
+            cp.decide_region(P, rid, decision)
+            disk = cp.view({P: disk}).content(P)  # persist the projection
+        else:
+            disk = st(to_text(perturb(_disk_lines(disk), rng, f"M{step}")))
+        cp.reconcile(P, disk)
+        assert cp.view({P: disk}).content(P) == disk, (
+            f"seed={seed}: on-disk content is not a fixed point after step {step}"
+        )
 
-        # Reverting every hunk (turns + captured manual edits) empties the applied
-        # set, so the file bottoms out at the pristine original.
-        for region_id in region_ids(cp, disk):
-            cp.decide_region(P, region_id, Decision.REVERT)
-        assert cp.view({P: disk}).content(P) == st(v0), f"seed={seed}: revert-all != v0"
+    # Reverting every hunk (turns + captured manual edits) empties the applied
+    # set, so the file bottoms out at the pristine original.
+    for region_id in region_ids(cp, disk):
+        cp.decide_region(P, region_id, Decision.REVERT)
+    assert cp.view({P: disk}).content(P) == st(v0), f"seed={seed}: revert-all != v0"
 
 
 def test_revert_cascades_to_dependents() -> None:

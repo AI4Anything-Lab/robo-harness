@@ -8,6 +8,7 @@ from typing import Literal
 import numpy as np
 import pytest
 
+from tests.hardware_sim._env import simulator_rendering_env
 from vibe.core.hardware import (
     HardwarePolicyRunner,
     HardwareRuntime,
@@ -105,6 +106,7 @@ async def test_cross_task_h1_through_real_mcp(
         command=[sys.executable, "-m", "vibe.hardware_sim.entrypoint"],
         pool=pool,
         env={
+            **simulator_rendering_env(),
             "ROBO_SIM_TASK": task,
             "ROBO_SIM_HEADLESS": "1",
             "ROBO_SIM_SEED": "2301",

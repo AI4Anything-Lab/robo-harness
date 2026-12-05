@@ -7,6 +7,7 @@ from typing import Any, cast
 import numpy as np
 import pytest
 
+from tests.hardware_sim._env import simulator_rendering_env
 from vibe.core.hardware import HardwareCommand
 from vibe.hardware_sim.adapter import RobosuiteSimulatorAdapter
 from vibe.hardware_sim.models import SceneInitializationReport
@@ -284,6 +285,7 @@ async def test_settled_first_observation_through_real_mcp_and_policy(tmp_path):
         startup_timeout_sec=20,
         tool_timeout_sec=20,
         env={
+            **simulator_rendering_env(),
             "ROBO_SIM_TASK": "NutAssemblySquare",
             "ROBO_SIM_SEED": "2822",
             "ROBO_SIM_HEADLESS": "1",

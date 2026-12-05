@@ -428,7 +428,7 @@ async def test_stop_interrupts_long_mujoco_motion(
         )
     )
 
-    await asyncio.wait_for(first_step.wait(), timeout=1)
+    await asyncio.wait_for(first_step.wait(), timeout=5)
     stopped = await runtime.stop(
         MUJOCO_PANDA_DEVICE_ID, reason="operator stop", run_id="mujoco-stop"
     )

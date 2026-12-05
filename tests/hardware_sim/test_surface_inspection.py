@@ -8,6 +8,7 @@ from typing import Any, cast
 
 import pytest
 
+from tests.hardware_sim._env import simulator_rendering_env
 from vibe.core.hardware import (
     HardwareCommand,
     HardwarePolicyRunner,
@@ -206,6 +207,7 @@ async def test_surface_query_crosses_stdio_mcp_and_refreshes_after_motion(tmp_pa
         command=[sys.executable, "-m", "vibe.hardware_sim.entrypoint"],
         pool=pool,
         env={
+            **simulator_rendering_env(),
             "ROBO_SIM_HEADLESS": "1",
             "ROBO_SIM_GEOMETRY_LIBRARY": "off",
             "ROBO_SIM_OBSERVATION_MODE": "rgbd",

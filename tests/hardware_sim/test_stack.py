@@ -9,6 +9,7 @@ import numpy as np
 from pydantic import ValidationError
 import pytest
 
+from tests.hardware_sim._env import simulator_rendering_env
 from vibe.core.hardware import HardwareRuntime
 from vibe.hardware_sim._perception import green_point_cloud, red_point_cloud
 from vibe.hardware_sim.adapter import RobosuiteSimulatorAdapter
@@ -132,6 +133,7 @@ async def test_stack_task_and_cleanup_through_real_mcp(tmp_path: Path) -> None:
         command=[sys.executable, "-m", "vibe.hardware_sim.entrypoint"],
         pool=pool,
         env={
+            **simulator_rendering_env(),
             "ROBO_SIM_TASK": "Stack",
             "ROBO_SIM_HEADLESS": "1",
             "ROBO_SIM_OBSERVATION_MODE": "rgbd",

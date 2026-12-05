@@ -227,6 +227,10 @@ async def test_successful_resume_replaces_stale_turn_presentation(
     vibe_app: VibeApp,
 ) -> None:
     async with vibe_app.run_test():
+        await vibe_app._startup_command_availability_ready.wait()
+        for worker in list(vibe_app.workers):
+            if worker.name == "_complete_post_ready_startup":
+                await worker.wait()
         await vibe_app._ensure_loading_widget()
         stale_loading = vibe_app._loading_widget
         assert isinstance(stale_loading, LoadingWidget)
@@ -259,6 +263,10 @@ async def test_failed_resume_preserves_current_turn_presentation(
     vibe_app: VibeApp,
 ) -> None:
     async with vibe_app.run_test():
+        await vibe_app._startup_command_availability_ready.wait()
+        for worker in list(vibe_app.workers):
+            if worker.name == "_complete_post_ready_startup":
+                await worker.wait()
         await vibe_app._ensure_loading_widget()
         loading = vibe_app._loading_widget
         assert isinstance(loading, LoadingWidget)

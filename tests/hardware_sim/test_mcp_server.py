@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+from tests.hardware_sim._env import simulator_rendering_env
 from vibe.core.hardware import HardwareCommand, HardwareRuntime, MCPStdioDeviceAdapter
 from vibe.core.tools.mcp.pool import MCPConnectionPool
 from vibe.hardware_sim import MUJOCO_PANDA_DEVICE_ID
@@ -26,6 +27,7 @@ async def test_runtime_controls_mujoco_through_stdio_mcp(tmp_path: Path) -> None
         command=[sys.executable, "-m", "vibe.hardware_sim.entrypoint"],
         pool=pool,
         env={
+            **simulator_rendering_env(),
             "ROBO_SIM_HEADLESS": "1",
             "ROBO_EVIDENCE_DIR": str(evidence_dir),
             "ROBO_RECORDING_DIR": str(recording_dir),
@@ -97,6 +99,7 @@ async def test_rgbd_h1_is_available_through_mcp_and_bounded_policy(
         command=[sys.executable, "-m", "vibe.hardware_sim.entrypoint"],
         pool=pool,
         env={
+            **simulator_rendering_env(),
             "ROBO_SIM_HEADLESS": "1",
             "ROBO_SIM_OBSERVATION_MODE": "rgbd",
             "ROBO_SIM_GEOMETRY_LIBRARY": "h1-v8-v9",

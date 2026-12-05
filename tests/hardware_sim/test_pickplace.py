@@ -8,6 +8,7 @@ from typing import Any, cast
 import numpy as np
 import pytest
 
+from tests.hardware_sim._env import simulator_rendering_env
 from vibe.core.hardware import HardwareCommand, HardwareRuntime, MCPStdioDeviceAdapter
 from vibe.core.tools.mcp.pool import MCPConnectionPool
 from vibe.hardware_sim._pickplace import pickplace_goal
@@ -141,6 +142,7 @@ async def test_pickplace_manifest_and_cleanup_through_real_mcp(tmp_path):
         command=[sys.executable, "-m", "vibe.hardware_sim.entrypoint"],
         pool=pool,
         env={
+            **simulator_rendering_env(),
             "ROBO_SIM_TASK": "PickPlace",
             "ROBO_SIM_HEADLESS": "1",
             "ROBO_SIM_OBSERVATION_MODE": "rgbd",

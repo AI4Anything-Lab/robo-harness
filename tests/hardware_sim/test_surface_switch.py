@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.hardware_sim._env import simulator_rendering_env
 from vibe.core.hardware import (
     HardwarePolicyError,
     HardwarePolicyRunner,
@@ -127,6 +128,7 @@ async def test_disabled_surface_setting_crosses_real_stdio_mcp(tmp_path):
         command=[sys.executable, "-m", "vibe.hardware_sim.entrypoint"],
         pool=pool,
         env={
+            **simulator_rendering_env(),
             "ROBO_SIM_HEADLESS": "true",
             "ROBO_SIM_OBSERVATION_MODE": "rgbd",
             "ROBO_SIM_GEOMETRY_LIBRARY": "h1-v8-v9",
