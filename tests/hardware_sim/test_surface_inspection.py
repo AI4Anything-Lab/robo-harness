@@ -59,6 +59,8 @@ async def test_policy_reads_table_without_motion_and_keeps_frame_provenance(
         assert all(r.status == "completed" for r in result.receipts)
         report = cast(dict[str, Any], result.receipts[0].result["surface"])
         assert report["measurement"]["surface"]["status"] == "measured"
+        assert report["region"]["feedback"]["next_step"] == "review_measured_patch"
+        assert report["reference_region"]["feedback"]["valid_pixel_fraction"] == 1
         assert report["measurement"]["relative_height_m"] == pytest.approx(0, abs=1e-8)
         assert report["measurement"]["surface"]["plane"]["centroid_xyz"][
             2
@@ -229,6 +231,9 @@ async def test_surface_query_crosses_stdio_mcp_and_refreshes_after_motion(tmp_pa
         )
         receipt = await runtime.execute(query, run_id="mcp-surfaces")
         assert receipt.status == "completed"
+        feedback = cast(dict[str, Any], receipt.result["surface"])["region"]["feedback"]
+        assert feedback["version"] == "surface-selection-v1"
+        assert len(feedback["subregions"]) <= 4
         source = cast(dict[str, Any], receipt.result["surface"])["source"]
         assert (
             source == cast(dict[str, Any], before.state["perception"])["surface_frame"]

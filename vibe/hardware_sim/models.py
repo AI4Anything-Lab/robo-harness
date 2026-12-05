@@ -107,6 +107,34 @@ class SurfaceFrameEvidence(BaseModel):
     rgbd_uri: str | None = None
 
 
+class SurfaceSubregion(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    bbox_xyxy: PixelBox
+    status: Literal["measured", "insufficient", "degenerate", "mixed_or_nonplanar"]
+    sampled_count: int = Field(ge=0, le=128)
+
+
+class SurfaceSelectionFeedback(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
+
+    version: Literal["surface-selection-v1"] = "surface-selection-v1"
+    valid_pixel_fraction: float = Field(ge=0, le=1)
+    depth_range_m: tuple[float, float] | None = None
+    max_neighbor_depth_jump_m: float | None = None
+    neighbor_pairs: int = Field(ge=0)
+    depth_jump_pairs: int = Field(ge=0)
+    depth_jump_threshold_m: float = 0.01
+    next_step: Literal[
+        "review_measured_patch",
+        "review_subregions",
+        "select_larger_patch",
+        "reobserve_or_reselect",
+    ] = "reobserve_or_reselect"
+    subregion_method: Literal["four-axis-halves-v1"] = "four-axis-halves-v1"
+    subregions: tuple[SurfaceSubregion, ...] = Field(default=(), max_length=4)
+
+
 class SurfaceRegionSamples(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -115,6 +143,7 @@ class SurfaceRegionSamples(BaseModel):
     pixel_count: int
     valid_pixel_count: int
     sampled_count: int
+    feedback: SurfaceSelectionFeedback | None = None
     preprocessing_version: Literal["unfiltered-metric-roi-v1"] = (
         "unfiltered-metric-roi-v1"
     )
@@ -162,6 +191,7 @@ class SimulatorSettings(BaseModel):
     task: SimulatorTask = "Lift"
     observation_mode: Literal["privileged", "rgbd"] = "rgbd"
     geometry_library: Literal["off", "h1-v8-v9"] = "h1-v8-v9"
+    surface_inspection: bool = True
     posture_control: Literal["legacy", "joint_aware"] = "legacy"
     presentation: Literal["classic", "industrial"] = "classic"
     seed: int | None = None
@@ -175,6 +205,7 @@ class SimulatorSettings(BaseModel):
             "task": os.environ.get("ROBO_SIM_TASK", "Lift"),
             "observation_mode": os.environ.get("ROBO_SIM_OBSERVATION_MODE", "rgbd"),
             "geometry_library": os.environ.get("ROBO_SIM_GEOMETRY_LIBRARY", "h1-v8-v9"),
+            "surface_inspection": os.environ.get("ROBO_SIM_SURFACE_INSPECTION", True),
             "posture_control": os.environ.get("ROBO_SIM_POSTURE_CONTROL", "legacy"),
             "presentation": os.environ.get("ROBO_SIM_PRESENTATION", "classic"),
             "seed": os.environ.get("ROBO_SIM_SEED") or None,

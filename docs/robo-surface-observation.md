@@ -1,7 +1,12 @@
 # Generic read-only surface observation
 
 `inspect_surface` is a manifest-discovered device action for every simulator task
-using RGB-D, independently of H1. It measures local visible surfaces from a caller's
+using RGB-D, independently of H1. The simulator setting
+`ROBO_SIM_SURFACE_INSPECTION` defaults to `true`. Set it to `false` and reconnect
+to remove the action and its description from the Manifest and reject calls at
+the adapter boundary. This independent switch leaves RGB-D frame metadata,
+perception, H1, controller and verification unchanged; use it for capability
+ablations instead of toggling H1. No new Vibe/managed-config schema field is needed. It measures local visible surfaces from a caller's
 pixel selection. No task/object identifiers, hidden object poses, contact state,
 CAD dimensions, segmentation IDs or workcell-height constants enter the algorithm.
 H1's frozen bundle/default and the offline `geometry-v2-candidate1` are unchanged.
@@ -45,6 +50,22 @@ from RGB, not pre-existing policy variables. The direct call and
 runs outside the restricted policy interpreter; no import/file/eval capability is
 added to policies. The new action is advertised only for RGB-D connections.
 
+## Frame access and failure recovery
+
+`robo_observe` wraps the DeviceSnapshot in `result.snapshot`; policy `observe()`
+returns the DeviceSnapshot directly. Use `s["sequence"]` for an `inspect_surface`
+query, and `s["state"]["perception"]["surface_frame"]` for frame metadata.
+There is no `state.surface_frame` alias. The frame description is also in the
+Manifest and the model-visible tool descriptions; no image/point-cloud duplication
+or simulator truth has been added.
+
+A policy runtime failure requests stop, revokes the current lease and disarms.
+Inspect current state/trace, confirm the stop ACK (request stop again if unknown),
+acquire a new lease, arm, then reobserve before continuing unfinished work.
+Do not reuse the old lease or replay executed actions. Pre-execution AST rejection
+alone does not run this stop path; check actual state instead of assuming a stop.
+These are existing safety semantics, now documented explicitly.
+
 ## Output contract
 
 - `measurement.surface.status`: `measured`, `insufficient`, `degenerate` or
@@ -65,10 +86,47 @@ added to policies. The new action is advertised only for RGB-D connections.
   association or validity of extrapolation.
 - `complete_top` and `support_contact` remain `unknown`; `single_object` is
   `unverified`. These fields cannot become the geometry-v2 caller assertions.
+- Optional `region.feedback` and `reference_region.feedback`, version
+  `surface-selection-v1`, give the fraction of valid pixels, valid optical-depth
+  range in meters, maximum adjacent-pixel depth jump, valid neighbor pair count,
+  and the number of those pairs exceeding the reported 10 mm diagnostic threshold.
+  Pairs are horizontal/vertical within that box and require both pixels to pass
+  the existing depth/world-coordinate filters. Missing pairs/ranges return null;
+  no NaN/Infinity enters the receipt. A large jump may reflect an edge, noise or
+  a steep surface, not a semantic object boundary. This diagnostic threshold does
+  not change plane acceptance tolerances.
+- Feedback `next_step` is `review_measured_patch`, `review_subregions`,
+  `select_larger_patch` or `reobserve_or_reselect`. Insufficient/degenerate patches
+  should not be blindly shrunk. A mixed/nonplanar box is checked in at most four
+  deterministic halves (top, bottom, left, right; `four-axis-halves-v1`). Each
+  subregion reports only its pixel box, fit status and sampled count using the
+  unchanged fitter. No search leaves the caller's box and no recursive splitting
+  occurs. Review RGB to decide whether a candidate depicts the intended surface,
+  then explicitly query it with the same sequence to obtain its plane. A measured
+  candidate can be table/background, a side face, multiple objects or a hole;
+  it is not a top-face label, grasp point or task decision. The parent rejection
+  and unknown relative height stay unchanged even when a subregion is measurable.
+  Older receipts may omit feedback; measurement/provenance fields remain usable.
 
 A centroid can fall in a hole or between disconnected parts. No returned point
 is a guaranteed grasp target. Plane fit residual is not a sensor error bound,
 calibrated confidence, whole-object height, hidden-bottom clearance or task score.
+
+## Handling an unavailable measurement
+
+`CommandReceipt.status=completed` means the read-only query ran successfully,
+not that its patch has a valid plane. Check **both** `status == "measured"` and
+`plane != None` before accessing `centroid_xyz`, normals, offsets or using them
+in actions. Keep every dependent calculation and action inside the valid branch.
+The executable example in `robo_run_policy` is tested through the actual policy
+interpreter, including all unavailable statuses and contradictory status/plane
+pairs. Reference planes and relative heights require separate checks.
+
+An unresolved measurement is normal data, not a dispatch error. Report its
+status/feedback and return control for RGB-based reselection. Keep `plane=null`;
+never substitute zero, a cached target or an invented coordinate. A valid query
+returning unknown does not stop the device or revoke its lease. Existing stale
+frame, command failure and cancellation safety behavior remains unchanged.
 
 ## Sampling and provenance
 
@@ -85,6 +143,11 @@ dominant plane. It fits arbitrary orientations; at most 256 deterministic random
 hypotheses handle sparse outliers. These are fixed local computation bounds and
 engineering tolerances, not new model/task token/time/action quotas. Coplanar
 multiple objects and holes can pass. Nonplanar curved surfaces may return unknown.
+Quality feedback adds at most four extra bounded fits per rejected mixed region
+(query/reference independently), with at most 128 samples per fit. It advances
+no physical cycles and does not consume an extra policy action. Actual explicit
+requeries still consume ordinary command/action counts. No output-token limits,
+motion limits, model settings, H1 bundle or measurement thresholds change.
 
 `source` records sequence, physical `simulation_time_s`, `control_cycles_used`,
 camera and image size, metric-depth convention, intrinsic/extrinsic calibration,
@@ -116,9 +179,17 @@ MCP test checks transmission and invalidation after actual physics advances.
 uv run --no-sync pytest tests/core/hardware/test_surface_observation.py tests/hardware_sim/test_surface_inspection.py -q -n 0
 ```
 
-This establishes API behavior, not autonomous model ROI selection or improved task
-success. Model selection of regions under clutter/occlusion is the next separate
-gate before task comparisons. There are no new VibeConfig/Settings Manager/Le Chat
+The December 1 CLI recheck established autonomous selection in three fixed
+read-only scenes (seven measured regions) with same-frame reuse and actor cleanup.
+The December 4 three-task paired smoke kept H1 on in both groups: five of six
+trials passed; Stack with surfaces ended on an upstream stream interruption.
+Four surface queries produced one measured target plane; these data do not show
+an operation-success benefit. Selection feedback was added after replaying the
+same saved RGB-D: three rejected boxes crossed depth edges, and deterministic
+halves exposed measurable patches without changing parent outcomes. Replay is
+diagnostic evidence, not autonomous task success or semantic region validation.
+These development cases do not establish exhaustive clutter/occlusion robustness
+or improved manipulation success. There are no new VibeConfig/Settings Manager/Le Chat
 fields and no changed controller, AST restrictions, verifier or H1 default.
 
 The 2026-11-30 acceptance used three fixed analyst-selected boxes through the real

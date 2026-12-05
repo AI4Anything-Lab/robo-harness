@@ -98,6 +98,7 @@ def run_server(settings: SimulatorSettings) -> None:
         show_viewer=not settings.headless,
         observation_mode=settings.observation_mode,
         geometry_library=settings.geometry_library,
+        surface_inspection=settings.surface_inspection,
         posture_control=settings.posture_control,
         presentation=settings.presentation,
         seed=settings.seed,

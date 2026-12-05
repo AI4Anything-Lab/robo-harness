@@ -94,6 +94,7 @@ class RobosuiteSimulatorAdapter:
         control_frequency: int = 20,
         observation_mode: Literal["privileged", "rgbd"] = "privileged",
         geometry_library: Literal["off", "h1-v8-v9"] = "off",
+        surface_inspection: bool = True,
         posture_control: Literal["legacy", "joint_aware"] = "legacy",
         presentation: Literal["classic", "industrial"] = "classic",
         seed: int | None = None,
@@ -134,6 +135,7 @@ class RobosuiteSimulatorAdapter:
             raise ValueError("H1 requires RGB-D observation mode")
         self._observation_mode = observation_mode
         self._geometry_library = geometry_library
+        self._surface_inspection = surface_inspection
         self._posture_control: Literal["legacy", "joint_aware"] = posture_control
         self._presentation = presentation
         self._scene_recorder: SceneRecorder | None = None
@@ -254,7 +256,7 @@ class RobosuiteSimulatorAdapter:
                             ],
                         )
                     ]
-                    if self._observation_mode == "rgbd"
+                    if self._observation_mode == "rgbd" and self._surface_inspection
                     else []
                 )
                 + (
@@ -331,6 +333,8 @@ class RobosuiteSimulatorAdapter:
                     "is_physical": False,
                     "observation_mode": self._observation_mode,
                     "geometry_library": self._geometry_library,
+                    "surface_inspection": self._surface_inspection
+                    and self._observation_mode == "rgbd",
                     "geometry_notes": self._geometry_notes(),
                     "control_cycle_limit": self._max_control_cycles,
                     "control_cycle_budget": "All motion/gripper cycles share this session limit; stop cleanup is separate. home/connect/arm do not refill it.",
@@ -697,6 +701,8 @@ class RobosuiteSimulatorAdapter:
     async def _inspect_surface(
         self, parameters: dict[str, JsonValue]
     ) -> dict[str, JsonValue]:
+        if not self._surface_inspection:
+            raise RobosuiteSimulatorError("Surface inspection is disabled")
         request = SurfaceInspectParameters.model_validate(parameters)
         if request.sequence != self._sequence:
             raise RobosuiteSimulatorError(

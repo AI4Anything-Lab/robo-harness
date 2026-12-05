@@ -479,12 +479,29 @@ conditional height/base estimates with explicit priors and unknown results.
 It is not registered in the policy AST and is not a selectable simulator library.
 See docs/robo-general-geometry-candidate.md for its contract and offline audit.
 
-All RGB-D simulator tasks also advertise read-only `inspect_surface`, independently
-of H1. Select bbox_xyxy and optional reference_bbox_xyxy from the current RGB image,
-passing snapshot.sequence. Table pixels are retained. Read
+RGB-D simulator tasks advertise read-only `inspect_surface` by default, independently
+of H1. `ROBO_SIM_SURFACE_INSPECTION=false` hides this action and its Manifest
+description and rejects dispatch; `true` enables it. Reconnect the simulator after
+changing it. RGB-D observations, H1 and motion controls are unchanged. Select bbox_xyxy and optional reference_bbox_xyxy from the current RGB image,
+passing snapshot.sequence. In policy code `s = observe()` returns the snapshot directly;
+frame metadata is `s["state"]["perception"]["surface_frame"]`, not
+`s["state"]["surface_frame"]`. Pass `s["sequence"]` to the query.
+Table pixels are retained. Read
 receipt['result']['surface']['measurement'] for surface.status/plane and optional
-relative_height_m/reason; source and region contain frame/calibration/selection
+relative_height_m/reason. A completed query receipt does not imply a measured plane:
+branch on patch.status == "measured" and patch.plane != None before accessing
+coordinates or executing dependent motion. Unavailable measurement keeps its null
+plane and the existing lease; report status and reselect from RGB, never substitute
+default coordinates. Check reference/relative-height availability independently.
+Source and region contain frame/calibration/selection
 evidence. Relative height assumes a continued near-horizontal reference plane,
+and region.feedback (also on reference_region) adds valid-pixel/depth-jump
+diagnostics and next_step. Mixed/nonplanar boxes get at most four same-frame
+half-box candidates with bbox_xyxy/status. Review their RGB location and explicitly
+query the chosen region; a measured candidate can be background or another face.
+For insufficient/degenerate patches, select a larger patch within one visible face
+instead of blindly shrinking. Feedback may be absent on older simulators.
+Relative height is
 not full object height, contact or a grasp target. Coplanar mixed objects/holes
 can pass. Surface queries preserve snapshot.sequence and the cached RGB-D frame;
 reuse the observed sequence for multiple regions, including across policies.
@@ -502,7 +519,10 @@ The real agent loop rejects truncated generations before tool dispatch.
 For normal robot use, `[generation] enabled=true, enforce_limits=false` keeps audit/cleanup
 without task request/time/action/token quotas. Policy statement/iteration/action/time caps
 are absent by default; pure computation remains cancellable. Tool errors return to the
-actor for correction, while the failed policy stops safely. Full trace_uri JSONL retains
+actor for correction, while the failed policy stops safely. A runtime-failure stop
+revokes the old lease and disarms: confirm stop ACK, acquire a new lease, arm and
+reobserve before continuing unfinished work. Pre-execution AST rejection alone
+does not stop/revoke; inspect actual state. Full trace_uri JSONL retains
 all policy steps; responses keep recent records and cumulative counts.
 Explicit evaluation uses `enforce_limits=true` to apply configured task quotas;
 `limit_tokens=false` removes harness input/output token quotas and implicit output caps,
