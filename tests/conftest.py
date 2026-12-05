@@ -293,6 +293,19 @@ def _mock_update_commands(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _isolate_background_managed_config(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Fake model credentials must not start live Mistral account requests when
+    # a test opens a session. Admin-layer tests override this seam explicitly;
+    # HTTP parsing/retry tests still exercise the real core fetch function.
+    from vibe.core.config.admin_config import ManagedConfig, ManagedConfigResult
+
+    async def disabled(_base_url: str, _api_key: str) -> ManagedConfigResult:
+        return ManagedConfigResult(config=ManagedConfig(state="disabled"))
+
+    monkeypatch.setattr("vibe.app_server._admin_config.fetch_managed_config", disabled)
+
+
+@pytest.fixture(autouse=True)
 def _disable_feedback_bar(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("vibe.core.feedback.FEEDBACK_PROBABILITY", 0)
 

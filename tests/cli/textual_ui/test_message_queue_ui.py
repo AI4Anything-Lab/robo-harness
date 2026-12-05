@@ -1278,6 +1278,11 @@ async def test_unified_steer_uses_atomic_rpc_and_history_event() -> None:
         chat_input.post_message(ChatInputContainer.Submitted("queued"))
         await _wait_for_queued(pilot, app, ["queued"])
 
+        # This test injects a history event directly, outside the ordered event
+        # stream. Drain the earlier enqueue notifications before that injection
+        # so a delayed old queue snapshot cannot artificially follow it.
+        await pilot.pause()
+
         app.app_server.state.session.harness = "unified"
         queue_item_id = app.app_server.turn_queue.items[0].id
         active_turn = app.app_server.state.latest_turn

@@ -47,13 +47,14 @@ def _install_fresh_wheel(tmp_path: Path, wheel_path: Path) -> Path:
     )
 
     python_path = _venv_executable(venv_path, "python")
+    # The environment is new, but downloaded wheels can use uv's cache. Forcing
+    # refresh here tests network throughput instead of installation isolation.
     subprocess.run(
         [
             "uv",
             "pip",
             "install",
             "--no-config",
-            "--refresh",
             "--exclude-newer-package",
             "mistralai-vibe-local-harness=false",
             "--python",
