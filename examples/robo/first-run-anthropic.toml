@@ -1,0 +1,50 @@
+# Fresh-checkout template; replace the model ID before making requests.
+# Credentials are read from ANTHROPIC_API_KEY, never stored here.
+active_model = "robot-vision"
+enable_update_checks = false
+enable_telemetry = false
+
+[[providers]]
+name = "robot-anthropic"
+api_base = "https://api.anthropic.com"
+api_key_env_var = "ANTHROPIC_API_KEY"
+backend = "generic"
+api_style = "anthropic"
+
+[[models]]
+name = "YOUR_VISION_MODEL_ID"
+alias = "robot-vision"
+provider = "robot-anthropic"
+supports_images = true
+temperature = 1.0
+thinking = "off"
+# Match your provider's supported per-response allowance; not a task quota.
+max_output_tokens = 128000
+
+[generation]
+enabled = true
+enforce_limits = false
+limit_tokens = false
+recover_once = false
+
+[session_logging]
+enabled = true
+generate_titles = false
+
+[[mcp_servers]]
+name = "robo-mujoco"
+transport = "stdio"
+command = "uv"
+args = ["run", "--no-sync", "robo-sim-mcp"]
+sampling_enabled = false
+startup_timeout_sec = 60.0
+tool_timeout_sec = 120.0
+disabled_tools = ["robo_devices", "robo_connect", "robo_arm", "robo_disarm", "robo_observe", "robo_verify", "robo_execute", "robo_stop", "robo_disconnect"]
+
+[mcp_servers.env]
+ROBO_SIM_TASK = "Lift"
+ROBO_SIM_SEED = "4701"
+ROBO_SIM_OBSERVATION_MODE = "rgbd"
+ROBO_SIM_GEOMETRY_LIBRARY = "h1-v8-v9"
+ROBO_SIM_SURFACE_INSPECTION = "true"
+ROBO_SIM_HEADLESS = "false"

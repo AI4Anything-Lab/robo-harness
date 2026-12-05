@@ -6,9 +6,17 @@ selection, model, H1 bundle, controller, AST rules or action limits.
 
 ## Setup and task
 
-Merge `examples/robo/dual-nut-assembly-rgbd-h1.toml` into the project's existing
-MCP configuration, preserving model/provider settings. Restart the simulator
-connection and launch `uv run --no-sync robo --legacy-harness --workdir .`.
+Merge `examples/robo/dual-nut-assembly-rgbd-h1.toml` into the active
+MCP configuration (`~/.robo/config.toml` for the [first-run guide](getting-started.md)),
+preserving model/provider settings and replacing the existing robo-mujoco block.
+Quit Robo and its simulator MCP process, then start a fresh process:
+
+```sh
+VIBE_HOME="$HOME/.robo" uv run --no-sync robo --legacy-harness --workdir .
+```
+
+Existing `~/.vibe` profile users can omit the `VIBE_HOME` override. Reconnect in
+the new process; reconnecting inside the old process does not reload its environment.
 The environment is selected on the robot's simulator connection, not through a
 new user-facing task picker. No VibeConfig, Settings Manager or Le Chat schema
 change is needed: only the simulator's existing task enum is extended.

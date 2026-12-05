@@ -2,7 +2,9 @@
 
 `inspect_surface` is a manifest-discovered device action for every simulator task
 using RGB-D, independently of H1. The simulator setting
-`ROBO_SIM_SURFACE_INSPECTION` defaults to `true`. Set it to `false` and reconnect
+`ROBO_SIM_SURFACE_INSPECTION` defaults to `true`. Set it to `false`, restart the
+simulator MCP process (device reconnect alone does not reload its environment),
+then reconnect and check the Manifest
 to remove the action and its description from the Manifest and reject calls at
 the adapter boundary. This independent switch leaves RGB-D frame metadata,
 perception, H1, controller and verification unchanged; use it for capability
@@ -10,6 +12,9 @@ ablations instead of toggling H1. No new Vibe/managed-config schema field is nee
 pixel selection. No task/object identifiers, hidden object poses, contact state,
 CAD dimensions, segmentation IDs or workcell-height constants enter the algorithm.
 H1's frozen bundle/default and the offline `geometry-v2-candidate1` are unchanged.
+
+Current development comparisons and their limits are summarized in the
+[public evidence ledger](release/evidence.md).
 
 ## Calling from a policy
 

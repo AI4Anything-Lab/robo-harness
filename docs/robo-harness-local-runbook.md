@@ -1,5 +1,8 @@
 # Robo 硬件 Harness 本地运行手册
 
+首次安装请先使用 [公开安装与首次任务指南](getting-started.md)。本页保留详细协议、
+设备适配和历史环境探测说明；规范源码入口是 `AI4Anything-Lab/robo-harness` 的 `main`。
+
 ## 当前已经能做什么
 
 Robo 现在包含一条可在 Apple Silicon Mac 上运行的硬件开发闭环：
@@ -31,10 +34,10 @@ Mac 本地可以完整验证协议、Agent 多轮修复和确定性设备行为�
 
 ### 选择机器人，再下达任务
 
-已有环境可直接运行：
+先完成首次指南的 Robo 用户配置后运行（已有 `~/.vibe` 配置的用户可省略 `VIBE_HOME`）：
 
 ```bash
-uv run robo --legacy-harness --workdir .
+VIBE_HOME="$HOME/.robo" uv run --no-sync robo --legacy-harness --workdir .
 ```
 
 空闲时输入 `/robot`，选择已配置并发现的机器人，点击「连接并读取」。面板显示
@@ -63,11 +66,12 @@ uv run robo --legacy-harness --workdir .
 在仓库根目录执行：
 
 ```bash
-uv sync --all-extras
-uv run robo --workdir .
+uv sync --locked --extra simulator --no-dev
+VIBE_HOME="$HOME/.robo" uv run --no-sync robo --legacy-harness --workdir .
 ```
 
-可以从一个可验证的小任务开始：
+下面是内部确定性协议模拟器示例，不是可视化机械臂或真实折衣能力。
+可视化 Panda 的首次任务使用 [Lift 指南](getting-started.md)。协议检查可使用：
 
 ```text
 列出可用 Robo 设备，连接 sim-arm-1，获取租约并显式武装，
@@ -97,7 +101,8 @@ report = verify("cloth_folded", cloth="shirt")
 print(report["status"])
 ```
 
-允许变量、下标、算术/比较、`if` 和有界循环；禁止 import、属性访问、函数/
+允许变量、下标、算术/比较、`if` 和循环；默认策略持续执行，支持用户取消。
+语句、循环、动作及总时间额度是可选评测限制，正常模式不设这些总额度。禁止 import、属性访问、函数/
 类定义、文件、网络和进程访问。整棵 AST 会在任何动作前完成校验。运行错误、
 取消或超时会请求停止设备，并向模型返回错误码、源码 URI 和行列，让模型先按
 当前物理状态重新观察，再生成修正版策略。
@@ -120,17 +125,18 @@ Unified backend 目前还没有 Python `HardwareRuntime`，因此会明确返回
 安装可选的 Robosuite 仿真依赖：
 
 ```bash
-uv sync --extra simulator
+uv sync --locked --extra simulator --no-dev
 ```
 
-在项目 `.vibe/config.toml` 中加入：
+在实际使用的配置文件中合并以下内容（首次指南使用 `~/.robo/config.toml`；
+已信任的项目也可用 `.vibe/config.toml` 覆盖）。保留模型设置及其他 MCP 服务：
 
 ```toml
 [[mcp_servers]]
 name = "robo-mujoco"
 transport = "stdio"
 command = "uv"
-args = ["run", "--extra", "simulator", "robo-sim-mcp"]
+args = ["run", "--no-sync", "robo-sim-mcp"]
 sampling_enabled = false
 startup_timeout_sec = 60.0
 tool_timeout_sec = 120.0
@@ -274,7 +280,7 @@ CaP-X 客户端需要发送 `Authorization: Bearer <token>`。
 - `robo_stop`
 - `robo_disconnect`
 
-在项目 `.vibe/config.toml` 中配置：
+在实际使用的用户配置或已信任的项目 `.vibe/config.toml` 中合并以下配置：
 
 ```toml
 [[mcp_servers]]

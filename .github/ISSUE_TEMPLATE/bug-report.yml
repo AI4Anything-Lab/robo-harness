@@ -1,5 +1,5 @@
 name: Bug Report
-description: Tell us about a defect in Mistral Vibe
+description: Tell us about a defect in Robo Harness
 title: "bug: "
 labels: ["bug"]
 body:
@@ -13,11 +13,13 @@ body:
     id: component
     attributes:
       label: Component
-      description: Which part of Mistral Vibe is affected?
+      description: Which part of Robo Harness is affected?
       options:
         - CLI
         - ACP
-        - VS Code extension
+        - Simulator / Viewer
+        - Policy / verification
+        - Model / gateway
         - Other
     validations:
       required: true
@@ -47,7 +49,7 @@ body:
       description: >
         Include the version for the affected component, uv or pip when
         relevant and OS.
-      placeholder: "mistral-vibe 1.2.0 or Mistral Vibe VS Code 1.1.0, uv 0.9.0 on macOS 15.7"
+      placeholder: "Robo Git commit/tag, uv version, macOS version, model/API style, task and seed"
     validations:
       required: true
 

@@ -252,7 +252,7 @@ emits_finish_reason = false  # set false for OpenAI-compatible endpoints that en
 ```
 
 For Claude gateways that support the native Messages API, use `backend = "generic"`
-and `api_style = "anthropic"`. Set `api_base` to the host/base **without** `/v1`;
+and `api_style = "anthropic"`. Set `api_base` to the host/base without a version suffix;
 the adapter appends `/v1/messages`. It marks the system prompt and latest user/tool
 result for ephemeral prefix caching. OpenAI-compatible routes may discard these
 cache directives; measure returned cache usage before assuming caching works.
@@ -472,8 +472,9 @@ deadlines and cycle limits apply. Local control gains do not imply task success.
 
 Lift, Stack and PickPlace expose `ROBO_SIM_GEOMETRY_LIBRARY=h1-v8-v9` by default.
 Set it to `off` to disable H1 while retaining the same RGB-D perception.
-Explicit privileged observation requires H1 off. Restart the simulator connection
-when changing MCP environment; existing explicit off settings remain off.
+Explicit privileged observation requires H1 off. Restart the simulator MCP process
+when changing its environment, then reconnect; device reconnect alone does not
+reload environment variables. Existing explicit off settings remain off.
 An offline geometry-v2-candidate1 package separates visible samples from
 conditional height/base estimates with explicit priors and unknown results.
 It is not registered in the policy AST and is not a selectable simulator library.
@@ -481,8 +482,9 @@ See docs/robo-general-geometry-candidate.md for its contract and offline audit.
 
 RGB-D simulator tasks advertise read-only `inspect_surface` by default, independently
 of H1. `ROBO_SIM_SURFACE_INSPECTION=false` hides this action and its Manifest
-description and rejects dispatch; `true` enables it. Reconnect the simulator after
-changing it. RGB-D observations, H1 and motion controls are unchanged. Select bbox_xyxy and optional reference_bbox_xyxy from the current RGB image,
+description and rejects dispatch; `true` enables it. Restart the simulator MCP
+process after changing it, then reconnect and check its Manifest. RGB-D
+observations, H1 and motion controls are unchanged. Select bbox_xyxy and optional reference_bbox_xyxy from the current RGB image,
 passing snapshot.sequence. In policy code `s = observe()` returns the snapshot directly;
 frame metadata is `s["state"]["perception"]["surface_frame"]`, not
 `s["state"]["surface_frame"]`. Pass `s["sequence"]` to the query.

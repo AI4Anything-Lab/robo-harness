@@ -1,0 +1,31 @@
+s = observe()
+p = s["state"]["perception"]
+if not p["ok"]:
+    print("perception not ok")
+    stop()
+g = resting_geometry(p["points"])
+print("geom", g)
+if not g["ok"]:
+    print("geometry not ok")
+    stop()
+gp = g["grasp"]
+cx = gp[0]
+cy = gp[1]
+gz = gp[2]
+ztop = g["z_top"]
+print("grasp", cx, cy, gz, "top", ztop)
+gripper_open()
+r = move_to(target_xyz=[cx, cy, ztop + 0.12], target_yaw_rad=0.0, max_steps=200)
+print("above", r["result"]["motion"]["reached"], r["result"]["motion"]["error_max_m"])
+r = move_to(target_xyz=[cx, cy, gz], target_yaw_rad=0.0, max_steps=200)
+print("down", r["result"]["motion"]["reached"], r["result"]["motion"]["error_max_m"])
+gripper_close()
+s2 = observe()
+print("gripper", s2["state"]["gripper_positions"], "ee", s2["state"]["end_effector_position"])
+r = move_to(target_xyz=[cx, cy, gz + 0.15], target_yaw_rad=0.0, max_steps=200)
+print("lift", r["result"]["motion"]["reached"], r["result"]["motion"]["error_max_m"])
+s3 = observe()
+p3 = s3["state"]["perception"]
+print("after ee", s3["state"]["end_effector_position"], "cube ok", p3["ok"], p3["count"], "centroid", p3["centroid"])
+v = verify("lift_object")
+print("verify", v["status"])

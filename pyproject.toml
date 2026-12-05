@@ -1,11 +1,12 @@
 [project]
 name = "mistral-vibe"
 version = "2.25.4"
-description = "Minimal CLI coding agent by Mistral"
+description = "Robo: embodied-agent policies, simulation and independent verification"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Mistral AI" }]
+maintainers = [{ name = "AI4Anything-Lab" }]
 keywords = [
     "ai",
     "cli",
@@ -15,7 +16,7 @@ keywords = [
     "developer-tools",
 ]
 classifiers = [
-    "Development Status :: 5 - Production/Stable",
+    "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: Apache Software License",
     "Operating System :: OS Independent",
@@ -136,10 +137,10 @@ simulator = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/mistralai/mistral-vibe"
-Repository = "https://github.com/mistralai/mistral-vibe"
-Issues = "https://github.com/mistralai/mistral-vibe/issues"
-Documentation = "https://github.com/mistralai/mistral-vibe#readme"
+Homepage = "https://ai4anything-lab.github.io/robo-showcase/"
+Repository = "https://github.com/AI4Anything-Lab/robo-harness"
+Issues = "https://github.com/AI4Anything-Lab/robo-harness/issues"
+Documentation = "https://github.com/AI4Anything-Lab/robo-harness#readme"
 
 [build-system]
 requires = ["hatchling==1.31.0", "hatch-vcs==0.5.0", "editables==0.6"]

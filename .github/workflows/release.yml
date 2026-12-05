@@ -1,4 +1,4 @@
-name: Release to PyPI
+name: Upstream PyPI release (disabled for Robo)
 
 on:
   release:
@@ -7,6 +7,7 @@ on:
 
 jobs:
   release-pypy:
+    if: github.repository == 'mistralai/mistral-vibe'
     name: Release to Pypi
     runs-on: ubuntu-latest
     environment:

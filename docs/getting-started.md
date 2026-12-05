@@ -1,0 +1,153 @@
+# First run: a visual robot on your Mac
+
+This is the canonical first-run path for the Robo developer preview. Use an Apple
+Silicon Mac, Python 3.12 or newer, Git, [uv](https://docs.astral.sh/uv/), and a
+vision-capable model API account. The robot is simulated; do not attach physical
+hardware to this walkthrough.
+
+## 1. Install this repository
+
+```sh
+git clone https://github.com/AI4Anything-Lab/robo-harness.git
+cd robo-harness
+uv sync --locked --extra simulator --no-dev
+uv run --no-sync robo --help
+```
+
+Use this repository's main branch, or a published Robo release tag. The older
+personal repository and upstream mistral-vibe package are different installation
+targets. Do not use an upstream package updater for this checkout. Preserve local
+changes before updating Git. `--no-sync` keeps the installed simulator extra.
+
+### Slow package downloads
+
+The first install includes large MuJoCo/Robosuite and native-harness wheels.
+A slow package CDN is separate from model or robot startup. Inspect the package
+name in uv's download output before retrying. Use a package mirror only if you
+trust it; do not disable TLS or change dependency versions to bypass downloads.
+
+For an environment that uses a trusted mirror or a predownloaded wheel cache,
+this equivalent runtime-only installation keeps the exported lockfile hashes:
+
+```sh
+uv venv
+uv export --locked --no-dev --extra simulator --no-emit-project > .venv/runtime-requirements.txt
+uv pip install --require-hashes -r .venv/runtime-requirements.txt
+uv pip install --no-deps -e .
+```
+
+`UV_INDEX` can select your trusted mirror while retaining PyPI as a fallback;
+`UV_FIND_LINKS` can point to locally downloaded official wheels. For any separately
+installed wheel, check its full SHA-256 against `uv.lock` first. Do not reuse an
+old virtual environment as evidence of a fresh install. The release acceptance
+used a new environment, cached/hash-verified official wheels and a mirror because
+the local PyPI route was slow. Dependencies and model access are not bundled.
+
+## 2. Configure a vision model and simulator
+
+Use a separate Robo user profile so credentials and model selection are available
+before workspace trust is granted. This does not overwrite an existing Vibe profile.
+Copy the complete template **only if the Robo profile does not already exist**:
+
+```sh
+mkdir -p "$HOME/.robo"
+if [ ! -e "$HOME/.robo/config.toml" ]; then
+  cp examples/robo/first-run-anthropic.toml "$HOME/.robo/config.toml"
+fi
+```
+
+Edit `~/.robo/config.toml`: replace `YOUR_VISION_MODEL_ID` with a vision/tool-capable
+model ID enabled in your account. The template uses the native Anthropic Messages
+API. Set `ANTHROPIC_API_KEY` in your shell environment or secret manager; never put
+a real key in the TOML file, a policy, or Git.
+
+For a compatible gateway, edit the provider's `api_base` and `api_key_env_var`.
+The native Anthropic adapter appends `/v1/messages`: its base URL must not already
+end in `/v1`. An OpenAI-compatible gateway is a different API style; do not label
+it `anthropic` unless it actually implements Messages.
+
+The historical Opus demo uses the provider-reported ID `claude-opus-5-5` through
+the maintainer's gateway. Access to that service is not bundled. Public model IDs,
+per-response allowances and availability depend on your provider; using another
+model creates a new baseline, not a reproduction of its success rate.
+
+The template retains the recorded configuration's 128,000 per-response output
+allowance. If your chosen model rejects it, use that model's supported allowance
+and record the change. This is distinct from a task-wide token quota. Output
+completeness checks remain active at every allowance.
+
+Already configured? You may keep your existing user profile instead of using
+`~/.robo`; omit the `VIBE_HOME` override for the default `~/.vibe` profile.
+Merge the simulator block from
+[lift-rgbd-h1.toml](../examples/robo/lift-rgbd-h1.toml) and retain your existing
+provider. Do not overwrite configuration or create two robo-mujoco servers.
+The built-in Mistral setup wizard is also available with
+`VIBE_HOME="$HOME/.robo" uv run --no-sync robo --setup`; select an image-capable model and add the same
+simulator configuration afterwards.
+
+## 3. Start and connect
+
+```sh
+VIBE_HOME="$HOME/.robo" uv run --no-sync robo --legacy-harness --workdir .
+```
+
+Trust the checkout when prompted. Type `/robot`, select the simulated Panda
+(`mujoco-panda-1`), and choose **Connect and read**. Confirm the panel shows the
+robot and an RGB observation, then return to the task. Connecting alone does not
+acquire a lease, arm, or move the robot. The Unified backend does not yet support
+this robot path; keep `--legacy-harness`.
+
+Ask in natural language, without supplying policy code:
+
+> Connect to the simulated Panda, acquire a lease and arm it. Use the available
+> RGB-D observations to grasp and lift the red cube. Independently verify
+> lift_object, then stop, confirm the stop ACK, disarm and release the lease.
+> Report task verification and cleanup separately.
+
+Review and approve requested policies. The interactive default asks permission;
+the published unattended simulation experiments separately record when they used
+automatic approval. Do not equate a policy exiting normally with a successful lift.
+
+## 4. See the result
+
+The task panel shows progress, policies, verification and stop status. `/log`
+shows the session location. The session's `hardware-runs/` contains:
+
+```text
+policies/                         model-written source
+*.jsonl                           observation/action/verification events
+recordings/robo-mujoco/*.mp4        simulation recording
+evidence/robo-mujoco/               observation evidence
+```
+
+The Viewer is a separate process. Closing its window does not stop the robot.
+Use **Ctrl+Shift+X** for the independent stop path, and check the stop ACK. A task
+can fail while cleanup succeeds; record both. Exiting Robo should reclaim its
+simulator and Viewer processes. Logs and videos remain for inspection.
+
+## Changing the simulated environment
+
+The `/robot` menu selects devices; it is not a task selector. Use a matching
+[configuration example](../examples/robo/) to change the simulator task. H1 is
+enabled by default, while surface inspection has its own independent switch.
+After changing the MCP environment, quit Robo and restart it so a new simulator
+MCP process receives the settings. Device reconnect alone is insufficient.
+
+Keep models, observations, controller and initial seeds fixed when comparing
+capabilities. RGB-D actor inputs must not be replaced with simulator object truth.
+Fixture specifications and privileged independent scoring are documented separately.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Missing MuJoCo/Robosuite | Run `uv sync --locked --extra simulator --no-dev`, then launch with `--no-sync`. |
+| No robot / unsupported backend | Use `--legacy-harness`; check the MCP configuration and startup error. |
+| No model response | Check the model ID, API style, credential environment name and upstream error. Never paste a key into an issue. |
+| Output interrupted/filtered | Retain the error and logs. Incomplete calls are not dispatched; filtering is an upstream decision. |
+| Window closed, task still running | Viewer closure is not cancellation; request stop and inspect ACK. |
+| Query completed but `plane=null` | Completed does not mean measured. Guard status/null before consuming coordinates. |
+| A setting seems unchanged | Restart the simulator MCP subprocess, then inspect its Manifest. |
+
+See [the detailed runbook](robo-harness-local-runbook.md),
+[CLI reference](cli-reference.md), and [project issues](https://github.com/AI4Anything-Lab/robo-harness/issues).

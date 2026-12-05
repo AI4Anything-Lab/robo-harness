@@ -1,0 +1,83 @@
+{
+  "task": "Lift",
+  "seed": 4701,
+  "requests": 9,
+  "input_tokens": 456167,
+  "output_tokens": 2668,
+  "cache_read_tokens": 359769,
+  "cache_reported_records": 9,
+  "usage_records": 9,
+  "token_hit_rate": 0.7886782691426605,
+  "cache_creation_tokens": null,
+  "cache_creation_tokens_reported": false,
+  "response_errors": [],
+  "task_passed": true,
+  "policy_verification_passed": true,
+  "actor_stop_ack": true,
+  "actor_disarm": true,
+  "actor_release": true,
+  "policies": 1,
+  "action_receipts": 5,
+  "helper_calls": {
+    "resting_geometry": 1
+  },
+  "autonomous_success": true,
+  "model": "claude-opus-5-5",
+  "temperature": 1,
+  "thinking": "off",
+  "max_output_tokens": 128000,
+  "task_quotas": "continuous; no new task-wide quotas",
+  "api_style": "anthropic",
+  "H1": "h1-v8-v9",
+  "surface_enabled": true,
+  "wall_seconds": 67.39986085891724,
+  "video": {
+    "programs": [],
+    "stream_groups": [],
+    "streams": [
+      {
+        "width": 384,
+        "height": 384,
+        "nb_frames": "156"
+      }
+    ],
+    "format": {
+      "duration": "7.800000"
+    }
+  },
+  "verification": {
+    "verification_id": "b8d25a723aff4d3dbeaf5c4f025f1cd3",
+    "device_id": "mujoco-panda-1",
+    "criterion": "lift_object",
+    "status": "passed",
+    "observed_at": "2026-12-05T14:47:19.085267Z",
+    "snapshot_sequence": 7,
+    "checks": [
+      {
+        "name": "object_grasped",
+        "status": "passed",
+        "observed": true,
+        "expected": "true"
+      },
+      {
+        "name": "object_lifted",
+        "status": "passed",
+        "observed": true,
+        "expected": "cube at least 0.04 m above the table"
+      }
+    ],
+    "summary": "The cube is grasped and lifted."
+  },
+  "cleanup_note": "Actor ACK/disarm/release occurred before routine bounded post-turn cleanup, which also ran. Actor success is not inferred from fallback.",
+  "trial_count": 1,
+  "claims": "Packaging and autonomous lifecycle acceptance only; no success-rate estimate. No upstream retry was triggered.",
+  "source_base": "53a9360",
+  "source_manifest_sha256": "f6b9c1ff0895667e7bdf1f2793334b7f1e57b5b306d828d93696bfb8d7763fc8",
+  "artifacts": {
+    "lift-4701-verification.png": "0b983d03e3fae1b8d12063a901470518e9d2f65f8d2d1cbf1c43d081d56f129e",
+    "lift-4701-policy.py.txt": "bb865f8266d99079a24d72626b9b924a579fa4bfc82c9de8db76f344fe30bfa5",
+    "lift-4701.mp4": "d1b8d13db7f43ba6d0bbdb4f325a3cf5b4f47bf212fc987b747b3cdc2aafdaf7",
+    "runtime-sha256.json": "a6008e840dded2579fb10c3c7968ce10e5e8c0023d281de68de5fcebfb492833"
+  },
+  "source_runtime_manifest": "runtime-sha256.json"
+}

@@ -9,6 +9,8 @@ on:
 
 jobs:
   configure:
+    # Robo preview distributes source; these unsigned upstream binaries are not a Robo release.
+    if: github.repository == 'mistralai/mistral-vibe'
     runs-on: ubuntu-latest
     permissions:
       contents: read

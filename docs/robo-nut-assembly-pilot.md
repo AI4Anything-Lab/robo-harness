@@ -5,9 +5,16 @@ experimental simulation task, not physical hardware acceptance.
 
 ## Select the device environment
 
-Merge `examples/robo/nut-assembly-rgbd-h1.toml` into the existing project MCP
-configuration, preserving the model/provider. Restart the simulator connection.
-Then run `uv run --no-sync robo --legacy-harness --workdir .`.
+Merge `examples/robo/nut-assembly-rgbd-h1.toml` into the active MCP
+configuration (`~/.robo/config.toml` for the [first-run guide](getting-started.md)),
+preserving model/provider settings and replacing the existing robo-mujoco block.
+Quit Robo and its simulator MCP process, then launch and reconnect:
+
+```sh
+VIBE_HOME="$HOME/.robo" uv run --no-sync robo --legacy-harness --workdir .
+```
+
+Existing `~/.vibe` profile users can omit the `VIBE_HOME` override.
 The simulator default remains Lift; H1 and controller defaults are unchanged.
 Only the simulator's existing task enum is extended; no managed model-config
 field or Le Chat allowlist change is needed.
