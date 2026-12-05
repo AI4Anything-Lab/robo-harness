@@ -70,8 +70,12 @@ async def test_robot_picker_only_connects_on_click_and_shows_evidence(tmp_path):
         await pilot.pause()
         setup.assert_awaited_with("panda", connect=True)
         assert not screen.query_one("#robot-image", Button).disabled
-        assert "序号 2" in str(screen.query_one("#robot-observation", Static).render())
-        assert "未发请求验证" in str(screen.query_one("#robot-status", Static).render())
+        assert "Sequence 2" in str(
+            screen.query_one("#robot-observation", Static).render()
+        )
+        assert "API connectivity not tested" in str(
+            screen.query_one("#robot-status", Static).render()
+        )
         app.save_screenshot("robot-picker.svg", path=str(tmp_path))
         await pilot.click("#robot-close")
         assert not isinstance(app.screen, RobotScreen)
@@ -85,7 +89,7 @@ async def test_empty_or_failed_discovery_does_not_enable_connect():
         await app.push_screen(RobotScreen(setup))
         await pilot.pause()
         assert app.screen.query_one("#robot-connect", Button).disabled
-        assert "未发现机器人" in str(
+        assert "No robots found" in str(
             app.screen.query_one("#robot-status", Static).render()
         )
         await pilot.press("escape")

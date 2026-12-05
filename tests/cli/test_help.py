@@ -32,8 +32,8 @@ def test_help_shows_check_upgrade_flag(
     assert exc_info.value.code == 0
     output = capsys.readouterr().out
     assert "--check-upgrade" in output
-    assert "Check for a Vibe update now" in output
-    assert "update         Check for a Vibe update now" in output
+    assert "Show Robo source update instructions" in output
+    assert "update         Show Robo source update instructions" in output
 
 
 # def test_auto_approve_conflicts_with_agent(

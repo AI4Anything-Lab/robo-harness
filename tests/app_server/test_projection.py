@@ -155,6 +155,7 @@ def test_snapshot_session_cost_discounts_cached_tokens() -> None:
         session_completion_tokens=0,
         session_cached_tokens=400_000,
         input_price_per_million=1.0,
+        output_price_per_million=0.0,
         cached_input_price_per_million=0.1,
     )
     # 600k * $1/M + 400k * $0.1/M = $0.64
@@ -167,6 +168,7 @@ def test_snapshot_session_cost_bills_cached_at_input_rate_when_unset() -> None:
         session_completion_tokens=0,
         session_cached_tokens=400_000,
         input_price_per_million=1.0,
+        output_price_per_million=0.0,
     )
     assert snapshot.session_cost == pytest.approx(1.0)
 
@@ -177,6 +179,7 @@ def test_snapshot_session_cost_never_negative_when_cached_exceeds_prompt() -> No
         session_completion_tokens=0,
         session_cached_tokens=190_000,
         input_price_per_million=1.0,
+        output_price_per_million=0.0,
         cached_input_price_per_million=0.1,
     )
     assert snapshot.session_cost == pytest.approx(0.01)

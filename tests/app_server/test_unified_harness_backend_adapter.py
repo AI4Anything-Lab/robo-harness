@@ -7896,7 +7896,7 @@ def _usage_state(
 
 def test_unified_runtime_snapshot_prices_the_active_model() -> None:
     active = build_test_vibe_config().get_active_model()
-    assert active.input_price > 0
+    assert active.input_price is not None and active.input_price > 0
 
     stats = _priced_runtime().stats
 

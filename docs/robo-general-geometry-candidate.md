@@ -71,3 +71,12 @@ uv run --no-sync ruff check --no-force-exclude vibe/core/hardware/capabilities/g
 uv run --no-sync ruff format --check --no-force-exclude vibe/core/hardware/capabilities/geometry_v2
 uv run --no-sync pyright vibe/core/hardware/capabilities/geometry_v2 tests/core/hardware/test_surface_geometry.py scripts/robo_geometry_audit.py
 ```
+
+## Runtime clarification, 2026-12-06
+
+The frozen H1 bundle and algorithm remain unchanged. Runtime descriptions now
+prefix its historical notes with `h1-runtime-scope-v1`, qualifying arbitrary-shape,
+thin-part and partial/mixed-cloud applicability. The version is in the device
+manifest, successful policy results and failed-execution evidence. These notes
+do not promote geometry-v2 or prove improved success; fresh experiments must
+record this description change as part of their protocol.

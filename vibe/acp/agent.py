@@ -1600,7 +1600,7 @@ class VibeAcpAgent(AcpAgent):
             stats = runtime.stats
             cost = (
                 Cost(amount=stats.session_cost, currency="USD")
-                if stats.session_cost > 0
+                if stats.session_cost is not None
                 else None
             )
             await self.client.session_update(

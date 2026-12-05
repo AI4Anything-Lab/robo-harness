@@ -364,6 +364,7 @@ class HardwarePolicyStepOutput(ProtocolModel):
 
 class HardwarePolicyOutput(ProtocolModel):
     geometry_library: str = "off"
+    geometry_notes_version: str | None = None
     policy_id: str
     source: str
     source_sha256: str

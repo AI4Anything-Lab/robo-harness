@@ -94,18 +94,18 @@ def verification(status="passed"):
 def test_motion_success_is_not_task_success_or_cleanup():
     summary = HardwareProgress()
     summary.update(effect("move", {"receipt": motion(True)}, action="move_to"))
-    assert "已到位" in summary.control
+    assert "Reached" in summary.control
     assert "2.0 mm" in summary.control
-    assert "40 周期" in summary.control
-    assert "待重新验证" in summary.task
-    assert summary.stop == "未确认"
-    assert summary.lease == "未确认释放"
+    assert "40 cycles" in summary.control
+    assert "Reverification required" in summary.task
+    assert summary.stop == "Not confirmed"
+    assert summary.lease == "Release not confirmed"
 
 
 def test_completed_receipt_with_timeout_is_not_reached():
     summary = HardwareProgress()
     summary.update(effect("move", {"receipt": motion(False)}, action="move_to"))
-    assert "未到位" in summary.control
+    assert "Not reached" in summary.control
     assert "timeout" in summary.failure
 
 
@@ -131,14 +131,14 @@ def test_verification_invalidation_cleanup_and_duplicate_events():
             },
         )
     )
-    assert summary.stop == "已确认 ACK"
-    assert summary.lease != "已释放"
+    assert summary.stop == "ACK confirmed"
+    assert summary.lease != "Released"
     summary.update(effect("release", {"released": True}, action="release"))
     assert "passed" in summary.task
-    assert summary.lease == "已释放"
+    assert summary.lease == "Released"
     summary.update(effect("new-policy", state={"status": "running"}, code="observe()"))
     assert "passed" not in summary.task
-    assert summary.stop == "未确认"
+    assert summary.stop == "Not confirmed"
 
 
 def test_other_device_does_not_inherit_task_success():
@@ -166,10 +166,10 @@ def test_cancel_failure_and_malformed_output_are_visible():
     summary.update(
         effect("cancel", state={"status": "cancelled", "reason": "user cancelled"})
     )
-    assert summary.phase == "已取消"
-    assert summary.stop == "未确认"
+    assert summary.phase == "Cancelled"
+    assert summary.stop == "Not confirmed"
     summary.update(effect("malformed", {"unexpected": True}))
-    assert "无法解析" in summary.failure
+    assert "Cannot parse" in summary.failure
 
 
 @pytest.mark.parametrize(
@@ -227,7 +227,7 @@ async def test_panel_live_updates_buttons_and_turn_reset(tmp_path):
         )
         panel.handle_event(HistoryEntryUpdated(previous=running, entry=done, patch=[]))
         assert not panel.query_one("#hardware-video", Button).disabled
-        assert "未到位" in panel.progress.control
+        assert "Not reached" in panel.progress.control
         await pilot.pause()
         assert panel.query_one("#hardware-details", Button).content_region.height >= 1
         await pilot.click("#hardware-details")
@@ -243,7 +243,7 @@ async def test_panel_live_updates_buttons_and_turn_reset(tmp_path):
                 )
             )
         )
-        assert "本轮已结束" in panel.progress.phase
+        assert "Turn ended" in panel.progress.phase
         assert "passed" not in panel.progress.task
         panel.handle_event(
             TurnStarted(
@@ -302,6 +302,7 @@ def test_policy_with_geometry_metadata_keeps_structured_results():
 
     policy = {
         "geometry_library": "off",
+        "geometry_notes_version": "h1-runtime-scope-v1",
         "policy_id": "policy",
         "source": "observe()",
         "source_sha256": "a" * 64,
@@ -393,10 +394,12 @@ async def test_recorded_failure_replay_in_real_cli(tmp_path, reason):
         panel = app.query_one(HardwareProgressPanel)
         await pilot.pause()
         summary = str(panel.query_one(".hardware-summary", Static).render())
-        assert "系统兜底" in summary and "已确认 ACK" in summary
-        assert "无租约，无需释放" in summary
-        assert panel.progress.stop == "未确认"  # Actor never stopped.
-        assert panel.progress.task == "未独立验证"  # Fallback isn't actor success.
+        assert "Fallback" in summary and "ACK confirmed" in summary
+        assert "No lease to release" in summary
+        assert panel.progress.stop == "Not confirmed"  # Actor never stopped.
+        assert (
+            panel.progress.task == "Not independently verified"
+        )  # Fallback isn't actor success.
         await pilot.click("#hardware-details")
         await pilot.pause()
         detail = str(panel.query_one(".hardware-details", Static).render())
@@ -406,8 +409,8 @@ async def test_recorded_failure_replay_in_real_cli(tmp_path, reason):
         if reason == "content_filter":
             assert "unrecognized_finish_reason" not in detail
             assert "provider or gateway logs" in detail
-        assert "兜底独立验证" in detail and "stack_objects：failed" in detail
-        assert "暂无已记录失败" not in detail
+        assert "Fallback verification" in detail and "stack_objects：failed" in detail
+        assert "No recorded failures" not in detail
         assert panel.region.bottom <= app.size.height
         app.save_screenshot("recorded-failure.svg", path=str(tmp_path))
         (tmp_path / "replay-result.json").write_text(
@@ -476,7 +479,7 @@ async def test_cleanup_failure_and_multiple_devices_do_not_invent_success():
         panel.handle_event(TurnCompleted(turn))
         detail = str(panel.query_one(".hardware-details", Static).render())
         assert "cleanup_timeout" in detail and "TimeoutError" in detail
-        assert "未确认 ACK" in detail and "未确认释放" in detail
-        assert "已确认 ACK" not in detail and "已释放" not in detail
+        assert "ACK not confirmed" in detail and "Release not confirmed" in detail
+        assert "ACK confirmed" not in detail and "Released" not in detail
         assert "panda" in detail and "other" in detail
-        assert panel.progress.task == "未独立验证"
+        assert panel.progress.task == "Not independently verified"

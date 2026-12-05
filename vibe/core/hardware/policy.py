@@ -182,18 +182,11 @@ class HardwarePolicyRunner:
             verification.name for verification in manifest.verifications
         }
         geometry_library = manifest.metadata.get("geometry_library", "off")
+        notes_version = manifest.metadata.get("geometry_notes_version")
+        notes_version = notes_version if isinstance(notes_version, str) else None
         capability_calls = (
             {"resting_geometry"} if geometry_library == "h1-v8-v9" else set()
         )
-        try:
-            module = _parse_policy(
-                source,
-                action_names=action_names,
-                verification_names=verification_names,
-                capability_calls=capability_calls,
-            )
-        except HardwarePolicyError as exc:
-            raise exc.with_source(source_uri) from exc
         interpreter = _PolicyInterpreter(
             runtime=self._runtime,
             policy_id=policy_id,
@@ -209,19 +202,35 @@ class HardwarePolicyRunner:
             max_loop_iterations=self._max_loop_iterations,
         )
         try:
+            module = _parse_policy(
+                source,
+                action_names=action_names,
+                verification_names=verification_names,
+                capability_calls=capability_calls,
+            )
+        except HardwarePolicyError as exc:
+            self._persist_failure(
+                policy_id, interpreter, exc.code, str(geometry_library), notes_version
+            )
+            raise exc.with_source(source_uri) from exc
+        try:
             async with asyncio.timeout(self._timeout_seconds):
                 await interpreter.execute(module)
                 snapshot = await self._runtime.observe(device_id, run_id=run_id)
                 pending = await self._runtime.pending_verification_revisions()
         except asyncio.CancelledError:
             self._persist_failure(
-                policy_id, interpreter, "cancelled", str(geometry_library)
+                policy_id,
+                interpreter,
+                "cancelled",
+                str(geometry_library),
+                notes_version,
             )
             await self._stop_after_failure(device_id, run_id, "policy cancelled")
             raise
         except TimeoutError as exc:
             self._persist_failure(
-                policy_id, interpreter, "timeout", str(geometry_library)
+                policy_id, interpreter, "timeout", str(geometry_library), notes_version
             )
             await self._stop_after_failure(device_id, run_id, "policy timed out")
             raise HardwarePolicyError(
@@ -231,16 +240,26 @@ class HardwarePolicyRunner:
             ) from exc
         except HardwarePolicyError as exc:
             self._persist_failure(
-                policy_id, interpreter, exc.code, str(geometry_library)
+                policy_id, interpreter, exc.code, str(geometry_library), notes_version
             )
             await self._stop_after_failure(device_id, run_id, "policy failed")
             raise exc.with_source(source_uri) from exc
         except HardwareRuntimeError as exc:
+            self._persist_failure(
+                policy_id, interpreter, exc.code, str(geometry_library), notes_version
+            )
             await self._stop_after_failure(device_id, run_id, "policy hardware error")
             raise HardwarePolicyError(
                 str(exc), code=exc.code, source_uri=source_uri
             ) from exc
         except Exception as exc:
+            self._persist_failure(
+                policy_id,
+                interpreter,
+                "policy_internal",
+                str(geometry_library),
+                notes_version,
+            )
             await self._stop_after_failure(device_id, run_id, "policy internal error")
             raise HardwarePolicyError(
                 "Hardware policy execution failed",
@@ -274,6 +293,7 @@ class HardwarePolicyRunner:
             report=report,
             task_outcome=outcome,
             geometry_library=str(geometry_library),
+            geometry_notes_version=notes_version,
         )
         try:
             await asyncio.to_thread(
@@ -292,7 +312,12 @@ class HardwarePolicyRunner:
         return result
 
     def _persist_failure(
-        self, policy_id: str, interpreter: _PolicyInterpreter, error: str, library: str
+        self,
+        policy_id: str,
+        interpreter: _PolicyInterpreter,
+        error: str,
+        library: str,
+        notes_version: str | None = None,
     ) -> None:
         # Evidence persistence must never prevent the failure-stop path.
         try:
@@ -301,11 +326,14 @@ class HardwarePolicyRunner:
                     {
                         "policy_id": policy_id,
                         "error": error,
-                        "trace_uri": interpreter.trace_path.resolve().as_uri(),
+                        "trace_uri": interpreter.trace_path.resolve().as_uri()
+                        if interpreter.trace_path.exists()
+                        else None,
                         "statement_count": interpreter._statement_count,
                         "action_count": interpreter._action_count,
                         "loop_iterations": interpreter._loop_iterations,
                         "geometry_library": library,
+                        "geometry_notes_version": notes_version,
                         "steps": [
                             step.model_dump(mode="json") for step in interpreter.steps
                         ],

@@ -42,7 +42,7 @@ def parse_arguments() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Commands:\n"
-            "  update         Check for a Vibe update now (same as --check-upgrade).\n"
+            "  update         Show Robo source update instructions (same as --check-upgrade).\n"
             "  mcp            Manage MCP server configuration (vibe mcp --help).\n\n"
             "Environment variables:\n"
             "  VIBE_HOME       Override the Vibe home directory (default: ~/.vibe)\n"
@@ -148,7 +148,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--check-upgrade",
         action="store_true",
-        help="Check for a Vibe update now, prompt to install it, and exit",
+        help="Show Robo source update instructions without installing packages",
     )
     parser.add_argument(
         "--workdir",

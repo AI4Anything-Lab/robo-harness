@@ -851,15 +851,15 @@ The cost of that conservatism is that a worktree whose app-server was killed out
 
 ### Update Settings
 
-Upstream Vibe checks PyPI at most once per day during a session. When a newer version is found, the next launch can offer an upstream package update. For this Robo source branch, keep `enable_update_checks = false` and update the intended Git branch explicitly after preserving local work; a PyPI/Homebrew Vibe upgrade is not an update of this Robo branch.
+Robo source previews do not check or install upstream package updates, including
+when an existing profile enables the legacy setting. `robo update` and
+`--check-upgrade` print the [source release guide](getting-started.md).
+Choose an accepted Robo tag in a separate checkout and preserve local edits and
+configuration. The old shell installer also prints this guide without installing
+anything; a PyPI/Homebrew Vibe upgrade does not update Robo.
 
-Run `vibe --check-upgrade` to check PyPI immediately, prompt to install a newer version if one exists, and exit.
-
-To disable the daily check entirely, add this to your `config.toml`:
-
-```toml
-enable_update_checks = false
-```
+The legacy `vibe --check-upgrade` alias shows the same Robo source guide.
+No package update runs for either value of `enable_update_checks`.
 
 ### Notification Settings
 

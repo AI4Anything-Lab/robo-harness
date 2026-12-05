@@ -36,4 +36,7 @@ async def test_log_command_shows_persisted_session_directory(tmp_path: Path) -> 
     assert handled is True
     assert len(log_messages) == 1
     assert str(tmp_path) in log_messages[0]
-    assert "You can send this directory to share your interaction." in log_messages[0]
+    assert (
+        "Review and redact private data before sharing selected files from this directory."
+        in log_messages[0]
+    )

@@ -9,7 +9,12 @@ from vibe.core.hardware import (
     HardwarePolicyRunner,
     HardwareRuntime,
 )
-from vibe.core.hardware._geometry import H1_VERSION, checked_h1, resting_geometry
+from vibe.core.hardware._geometry import (
+    H1_NOTES_VERSION,
+    H1_VERSION,
+    checked_h1,
+    resting_geometry,
+)
 from vibe.core.hardware.simulator import DeterministicSimulatorAdapter
 
 
@@ -55,6 +60,7 @@ async def test_helper_requires_manifest_and_is_recorded_without_task_success(tmp
             manifests = await super().discover()
             if self.enabled:
                 manifests[0].metadata["geometry_library"] = H1_VERSION
+                manifests[0].metadata["geometry_notes_version"] = H1_NOTES_VERSION
             return manifests
 
     adapter = GeometrySimulator()
@@ -74,9 +80,71 @@ async def test_helper_requires_manifest_and_is_recorded_without_task_success(tmp
             code, device_id="sim-arm-1", lease_id=lease.lease_id, run_id="geometry"
         )
         assert result.geometry_library == H1_VERSION
+        assert result.geometry_notes_version == H1_NOTES_VERSION
         assert result.steps[0].kind == "capability"
         assert result.task_outcome == "not_verified"
         assert not result.receipts
         assert (tmp_path / "policies" / f"{result.policy_id}.json").exists()
+    finally:
+        await runtime.aclose()
+
+
+def test_runtime_scope_notes_are_versioned_without_rewriting_h1():
+    from vibe.core.hardware._geometry import H1_NOTES_VERSION, h1_description
+
+    original = checked_h1()["CAPABILITY.md"]
+    notes = h1_description()
+    assert H1_NOTES_VERSION in notes
+    assert original in notes
+    assert "not valid for arbitrary shapes" in notes
+    assert "thin parts" in notes
+    assert "ok" in notes
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", ["syntax", "runtime", "unexpected"])
+async def test_h1_notes_version_is_preserved_on_all_execution_failures(
+    tmp_path, failure
+):
+    from unittest.mock import AsyncMock
+
+    from vibe.core.hardware.runtime import HardwareRuntimeError
+
+    class GeometrySimulator(DeterministicSimulatorAdapter):
+        async def discover(self):
+            manifests = await super().discover()
+            manifests[0].metadata.update(
+                geometry_library=H1_VERSION, geometry_notes_version=H1_NOTES_VERSION
+            )
+            return manifests
+
+    runtime = HardwareRuntime(adapters=[GeometrySimulator()], trace_dir=tmp_path)
+    try:
+        await runtime.connect("sim-arm-1", run_id="notes-failure")
+        lease = await runtime.acquire_lease(
+            "sim-arm-1", owner="test", run_id="notes-failure"
+        )
+        await runtime.arm("sim-arm-1", lease_id=lease.lease_id, run_id="notes-failure")
+        if failure != "syntax":
+            error = (
+                HardwareRuntimeError("test", code="test_runtime")
+                if failure == "runtime"
+                else ValueError("test")
+            )
+            runtime.observe = AsyncMock(side_effect=error)
+        runner = HardwarePolicyRunner(runtime, artifact_dir=tmp_path / "policies")
+        with pytest.raises(HardwarePolicyError):
+            await runner.run(
+                "import os" if failure == "syntax" else "pass",
+                device_id="sim-arm-1",
+                lease_id=lease.lease_id,
+                run_id="notes-failure",
+            )
+        summaries = list((tmp_path / "policies").glob("*.json"))
+        assert len(summaries) == 1
+        assert (
+            json.loads(summaries[0].read_text())["geometry_notes_version"]
+            == H1_NOTES_VERSION
+        )
     finally:
         await runtime.aclose()

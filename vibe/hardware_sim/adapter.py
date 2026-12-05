@@ -336,6 +336,7 @@ class RobosuiteSimulatorAdapter:
                     "surface_inspection": self._surface_inspection
                     and self._observation_mode == "rgbd",
                     "geometry_notes": self._geometry_notes(),
+                    "geometry_notes_version": self._geometry_notes_version(),
                     "control_cycle_limit": self._max_control_cycles,
                     "control_cycle_budget": "All motion/gripper cycles share this session limit; stop cleanup is separate. home/connect/arm do not refill it.",
                     "perception_contract": NUT_PAIR_CONTRACT
@@ -1165,6 +1166,11 @@ class RobosuiteSimulatorAdapter:
                 else None
             )
         return state
+
+    def _geometry_notes_version(self) -> str | None:
+        from vibe.core.hardware._geometry import H1_NOTES_VERSION
+
+        return None if self._geometry_library == "off" else H1_NOTES_VERSION
 
     def _geometry_notes(self) -> str | None:
         if self._geometry_library == "off":

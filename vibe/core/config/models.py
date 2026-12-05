@@ -435,8 +435,8 @@ class ModelConfig(BaseModel):
     alias: str
     display_name: str | None = None
     temperature: float = 0.2
-    input_price: float = 0.0  # Price per million input tokens
-    output_price: float = 0.0  # Price per million output tokens
+    input_price: float | None = None  # Price per million input tokens
+    output_price: float | None = None  # Price per million output tokens
     cached_input_price: float | None = (
         None  # Price per million cached input tokens; None bills them at input_price
     )

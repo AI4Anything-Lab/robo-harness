@@ -9,6 +9,11 @@ import re
 import time
 from typing import Any, Literal, cast
 
+from vibe.core.agent_loop._generation import (
+    ContentFilterError,
+    IncompleteGenerationError,
+    validate_generation,
+)
 from vibe.core.config import build_default_orchestrator, load_dotenv_values
 from vibe.core.config.harness_files import init_harness_files_manager
 from vibe.core.hardware import (
@@ -16,10 +21,15 @@ from vibe.core.hardware import (
     HardwarePolicyRunner,
     HardwareRuntime,
 )
-from vibe.core.hardware._geometry import H1_BUNDLE_SHA256, H1_VERSION
+from vibe.core.hardware._geometry import H1_BUNDLE_SHA256, H1_NOTES_VERSION, H1_VERSION
 from vibe.core.llm.backend.factory import create_backend
 from vibe.core.types import LLMMessage, Role
 from vibe.hardware_sim.adapter import MUJOCO_PANDA_DEVICE_ID, RobosuiteSimulatorAdapter
+
+_POLICY_LIMITS = dict(
+    max_statements=200, max_actions=50, max_loop_iterations=50, timeout_seconds=120
+)
+_PROTOCOL_VERSION = "paired-lift-smoke/2"
 
 _SYSTEM = """Generate only a fenced Python policy for Robo Lift. The operator has connected,
 leased and armed the SIMULATOR. Do not import, define functions, use attributes, slices,
@@ -83,8 +93,10 @@ async def _trial(  # noqa: PLR0914, PLR0915
     device = MUJOCO_PANDA_DEVICE_ID
     run_id = f"lift-{seed}-{library}"
     row: dict[str, Any] = {
+        "protocol_version": _PROTOCOL_VERSION,
         "seed": seed,
         "library": library,
+        "geometry_notes_version": H1_NOTES_VERSION if library != "off" else None,
         "status": "error",
         "requests": 0,
         "helper_calls": 0,
@@ -137,6 +149,16 @@ async def _trial(  # noqa: PLR0914, PLR0915
         row["usage"] = response.usage.model_dump() if response.usage else None
         content = response.message.content or ""
         (directory / "response.txt").write_text(content)
+        try:
+            validate_generation(response, require_reason=True)
+        except (IncompleteGenerationError, ContentFilterError) as error:
+            row["status"] = "generation_rejected"
+            row["error_code"] = (
+                "content_filter"
+                if isinstance(error, ContentFilterError)
+                else str(error)
+            )
+            return row
         match = re.fullmatch(
             r"\s*```(?:python)?\s*\n(.*?)\n```\s*", content, flags=re.DOTALL
         )
@@ -146,7 +168,9 @@ async def _trial(  # noqa: PLR0914, PLR0915
             device, owner="paired-lift-smoke", run_id=run_id
         )
         await runtime.arm(device, lease_id=lease.lease_id, run_id=run_id)
-        runner = HardwarePolicyRunner(runtime, artifact_dir=directory / "policies")
+        runner = HardwarePolicyRunner(
+            runtime, artifact_dir=directory / "policies", **_POLICY_LIMITS
+        )
         try:
             result = await runner.run(
                 source, device_id=device, lease_id=lease.lease_id, run_id=run_id
@@ -196,18 +220,20 @@ async def run(args: argparse.Namespace) -> None:
     _save(
         root / "protocol.json",
         {
+            "protocol_version": _PROTOCOL_VERSION,
             "scope": "engineering smoke; not statistical replication",
             "seeds": seeds,
             "model": config.get_active_model().name,
             "temperature": 0,
             "max_output_tokens": 4096,
             "requests_per_trial": 1,
-            "max_statements": 200,
-            "max_actions": 50,
-            "max_loop_iterations": 50,
-            "policy_timeout_seconds": 120,
+            "max_statements": _POLICY_LIMITS["max_statements"],
+            "max_actions": _POLICY_LIMITS["max_actions"],
+            "max_loop_iterations": _POLICY_LIMITS["max_loop_iterations"],
+            "policy_timeout_seconds": _POLICY_LIMITS["timeout_seconds"],
             "preprocessing": "red-rgbd-v1",
             "bundle_sha256": H1_BUNDLE_SHA256,
+            "geometry_notes_version": H1_NOTES_VERSION,
             "controller": "OSC_POSE; same prompt; model-generated code may differ",
             "viewer": args.viewer,
             "prompt_version": args.prompt_version,

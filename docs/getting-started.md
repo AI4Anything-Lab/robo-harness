@@ -8,13 +8,14 @@ hardware to this walkthrough.
 ## 1. Install this repository
 
 ```sh
-git clone https://github.com/AI4Anything-Lab/robo-harness.git
+git clone --branch robo-v0.1.1 https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
 uv sync --locked --extra simulator --no-dev
 uv run --no-sync robo --help
 ```
 
-Use this repository's main branch, or a published Robo release tag. The older
+The command above pins the reviewed source preview. Use `main` explicitly only
+for development; `uv sync --locked` pins dependencies, not the source revision. The older
 personal repository and upstream mistral-vibe package are different installation
 targets. Do not use an upstream package updater for this checkout. Preserve local
 changes before updating Git. `--no-sync` keeps the installed simulator extra.
@@ -85,11 +86,28 @@ The built-in Mistral setup wizard is also available with
 `VIBE_HOME="$HOME/.robo" uv run --no-sync robo --setup`; select an image-capable model and add the same
 simulator configuration afterwards.
 
+### Usage and price reporting
+
+`/status` reports tokens and a cost estimate only when both `input_price` and
+`output_price` are configured (USD per million tokens in the model entry).
+Omitted rates mean **Unknown**, not free. Explicit zero rates are allowed;
+`cached_input_price` is optional and otherwise uses the input rate. Estimates use
+current configured rates and are not the provider bill, especially after model
+changes. Consult your provider's pricing before adding rates. Normal execution
+has no task-wide quota; request cancellation when you want to stop.
+
+`robo update` prints source-update instructions. It does not install or upgrade
+upstream packages, even if an existing profile enables update checks. Choose a
+new release tag in a separate directory; preserve your profile and local edits.
+
 ## 3. Start and connect
 
 ```sh
 VIBE_HOME="$HOME/.robo" uv run --no-sync robo --legacy-harness --workdir .
 ```
+
+A lease means exclusive control; arming permits motion; a stop ACK confirms the
+stop request.
 
 Trust the checkout when prompted. Type `/robot`, select the simulated Panda
 (`mujoco-panda-1`), and choose **Connect and read**. Confirm the panel shows the
@@ -110,7 +128,10 @@ automatic approval. Do not equate a policy exiting normally with a successful li
 
 ## 4. See the result
 
-The task panel shows progress, policies, verification and stop status. `/log`
+The task panel shows progress, policies, verification and stop status. Use
+**Open video**, **Policy source** and **Result / failure** to inspect the result.
+If a recording is still writing, wait for task completion and try again. The
+fallback cleanup status is separate from actor-initiated cleanup. `/log`
 shows the session location. The session's `hardware-runs/` contains:
 
 ```text
@@ -151,3 +172,8 @@ Fixture specifications and privileged independent scoring are documented separat
 
 See [the detailed runbook](robo-harness-local-runbook.md),
 [CLI reference](cli-reference.md), and [project issues](https://github.com/AI4Anything-Lab/robo-harness/issues).
+
+When reporting a problem, open **Result / failure**, note the source tag/commit,
+model/API style and task/seed, and share only reviewed error excerpts through
+[project issues](https://github.com/AI4Anything-Lab/robo-harness/issues).
+Do not upload a complete session directory without reviewing it for private data.

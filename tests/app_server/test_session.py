@@ -3945,3 +3945,35 @@ class _InterruptClient:
         if isinstance(self._result, Exception):
             raise self._result
         return self._result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("price", [None, 0.0, 2.0])
+async def test_resume_reprices_legacy_zero_stats_using_restored_model(price):
+    config = build_test_vibe_config(
+        models=[
+            ModelConfig(
+                name="custom",
+                provider="mistral",
+                alias="custom",
+                input_price=price,
+                output_price=price,
+            )
+        ]
+    )
+    replacement = build_test_agent_loop(config=config)
+    try:
+        _apply_stored_stats(
+            replacement,
+            {
+                "stats": {
+                    "session_prompt_tokens": 1000000,
+                    "input_price_per_million": 0.0,
+                    "output_price_per_million": 0.0,
+                }
+            },
+        )
+        assert replacement.stats.session_cost == price
+        assert replacement.stats.session_prompt_tokens == 1000000
+    finally:
+        await replacement.aclose()

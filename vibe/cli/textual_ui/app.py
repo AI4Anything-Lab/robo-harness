@@ -240,7 +240,6 @@ from vibe.cli.textual_ui.windowing import (
 from vibe.cli.textual_ui.word_selection import WordSelectScreen
 from vibe.cli.theme import resolve_auto_theme, resolve_theme, resolve_theme_name
 from vibe.cli.update_notifier import (
-    PyPIUpdateGateway,
     UpdateCacheRepository,
     UpdateError,
     UpdateGateway,
@@ -3854,6 +3853,12 @@ class VibeApp(App):  # noqa: PLR0904
         last_turn_cached = cache_note(
             stats.last_turn_cached_tokens, stats.last_turn_cached_tokens_reported
         )
+        cost = stats.session_cost
+        cost_label = (
+            "Unknown (pricing not configured)"
+            if cost is None
+            else f"${cost:.4f} (estimate at configured rates; not a provider bill)"
+        )
         status_text = f"""## Agent Statistics
 
 - **Steps**: {stats.steps:,}
@@ -3861,7 +3866,7 @@ class VibeApp(App):  # noqa: PLR0904
 - **Session Completion Tokens**: {stats.session_completion_tokens:,}
 - **Session Total LLM Tokens**: {stats.session_total_llm_tokens:,}
 - **Last Turn Tokens**: {stats.last_turn_total_tokens:,}{last_turn_cached}
-- **Cost**: ${stats.session_cost:.4f}
+- **Cost**: {cost_label}
 """
         await self._mount_and_scroll(UserCommandMessage(status_text))
 
@@ -4583,7 +4588,7 @@ class VibeApp(App):  # noqa: PLR0904
             UserCommandMessage(
                 "## Current Log Directory\n\n"
                 f"`{session_log.path}`\n\n"
-                "You can send this directory to share your interaction."
+                "Review and redact private data before sharing selected files from this directory."
             )
         )
 
@@ -6188,7 +6193,7 @@ def run_textual_ui(
     async def run() -> SessionExitSummary | None:
         app_server = await start_app_server()
         effective_startup = startup or StartupOptions()
-        update_notifier = PyPIUpdateGateway(project_name="mistral-vibe")
+        update_notifier = None  # Robo source previews have no package updater.
         vscode_extension_promo_repository = FileSystemVscodeExtensionPromoRepository()
         vscode_extension_promo = VscodeExtensionPromo(
             repository=vscode_extension_promo_repository,

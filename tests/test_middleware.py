@@ -644,3 +644,16 @@ class TestTokenLimitMiddleware:
 
         assert result.action == MiddlewareAction.CONTINUE
         assert result.reason is None
+
+
+@pytest.mark.asyncio
+async def test_explicit_price_limit_refuses_unknown_pricing(ctx):
+    from vibe.core.middleware import PriceLimitMiddleware
+
+    result = await PriceLimitMiddleware(1).before_turn(ctx)
+    assert result.action == MiddlewareAction.STOP
+    assert result.reason is not None
+    assert "pricing is unknown" in result.reason
+    ctx.stats.update_pricing(0, 0)
+    result = await PriceLimitMiddleware(1).before_turn(ctx)
+    assert result.action == MiddlewareAction.CONTINUE

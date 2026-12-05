@@ -82,13 +82,12 @@ press. `Ctrl+Z` suspends on POSIX (resume with `fg`).
 
 ### Update
 
-Robo never updates silently. With `enable_update_checks = true` (default), it
-polls PyPI for `mistral-vibe` daily and prompts on the next launch when a
-newer release exists; accepting runs `uv tool upgrade mistral-vibe`, then
-`brew upgrade mistral-vibe` as a fallback. Disable via `enable_update_checks
-= false`. Run `vibe update` (equivalent to `vibe --check-upgrade`) to check
-immediately, prompt to install a newer version if one exists, and exit. Initial
-install: `uv tool install mistral-vibe`.
+Robo is a source developer preview. `robo update` / `--check-upgrade`
+prints the Robo release and source-update guide; it never installs a package.
+Legacy automatic update checks are inactive in this fork, even for existing
+profiles. Select an accepted Robo tag, clone into a separate directory and
+preserve your configuration and local edits. The upstream PyPI/Homebrew
+`mistral-vibe` package is not an update of Robo.
 
 ### Version
 
@@ -187,7 +186,7 @@ worktree_limit = 15                # Maximum recent managed worktrees retained b
 system_prompt_id = "cli"          # System prompt: "cli", "lean", or custom .md filename
 compaction_prompt_id = "compact"  # Compaction prompt: built-in "compact" or custom .md filename
 enable_telemetry = true
-enable_update_checks = true       # Daily PyPI check; prompts on next launch when a newer release exists
+enable_update_checks = false      # Legacy setting; source previews do not run package update checks
 enable_notifications = true
 experimental_enable_tab_status = true  # Experimental: update the terminal tab title with state indicators (>> running, ? waiting)
 enable_system_trust_store = false  # Use OS trust store for outbound HTTPS

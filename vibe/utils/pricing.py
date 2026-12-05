@@ -6,10 +6,10 @@ def session_token_cost(
     prompt_tokens: int,
     completion_tokens: int,
     cached_tokens: int,
-    input_price_per_million: float,
-    output_price_per_million: float,
+    input_price_per_million: float | None,
+    output_price_per_million: float | None,
     cached_input_price_per_million: float | None,
-) -> float:
+) -> float | None:
     """Session cost in dollars, discounting cached prompt tokens.
 
     Cached tokens are billed at cached_input_price_per_million when set, otherwise
@@ -17,6 +17,8 @@ def session_token_cost(
     required to keep cached a subset of prompt, and an over-count must not yield a
     negative cost.
     """
+    if input_price_per_million is None or output_price_per_million is None:
+        return None
     cached = min(cached_tokens, prompt_tokens)
     cached_price = (
         input_price_per_million

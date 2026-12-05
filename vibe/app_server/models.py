@@ -421,8 +421,8 @@ class AgentStatsSnapshot(ProtocolModel):
     session_completion_tokens: int = 0
     session_cached_tokens: int = 0
     session_cached_tokens_reported: bool = False
-    input_price_per_million: float = 0.0
-    output_price_per_million: float = 0.0
+    input_price_per_million: float | None = None
+    output_price_per_million: float | None = None
     cached_input_price_per_million: float | None = None
     tool_calls_agreed: int = 0
     tool_calls_rejected: int = 0
@@ -445,7 +445,7 @@ class AgentStatsSnapshot(ProtocolModel):
         return self.last_turn_prompt_tokens + self.last_turn_completion_tokens
 
     @property
-    def session_cost(self) -> float:
+    def session_cost(self) -> float | None:
         return session_token_cost(
             prompt_tokens=self.session_prompt_tokens,
             completion_tokens=self.session_completion_tokens,

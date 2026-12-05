@@ -6,6 +6,23 @@ from pathlib import Path
 from typing import Any
 
 H1_VERSION = "h1-v8-v9"
+H1_NOTES_VERSION = "h1-runtime-scope-v1"
+_H1_SCOPE = """Runtime applicability notes (h1-runtime-scope-v1)
+These restrictions qualify the historical notes below; the frozen algorithm is unchanged.
+Without an independently justified known_height, height/base/clearance/grasp height
+are shape-dependent heuristics, not valid for arbitrary shapes. In particular,
+thin parts, holes, elongated objects, partial/occluded top faces and mixed-object
+point clouds can produce misleading heights. Do not infer support contact or a
+successful grasp from these values. ok only means the helper produced a result;
+it does not certify visibility, shape assumptions, grasp quality or task success.
+Use one object's metric world-z-up points. Reobserve after movement. A known_height
+must come from an allowed declared specification, never privileged scoring truth.
+If required geometry is not justified, acquire additional observations or report
+it unavailable; do not invent a height. Visible surface measurements describe only
+observed surfaces, not hidden bases or contact. Use independent task verification.
+
+Original immutable historical notes (subject to the restrictions above):
+"""
 H1_BUNDLE_SHA256 = "5ff54ea07319e6e6a069a1274abd4c2f9c7a35ceb795c49f69ddcaaf8675bee8"
 _ASSETS = Path(__file__).parent / "capabilities" / "h1_v8"
 MAX_POINTS = 128
@@ -27,7 +44,7 @@ def checked_h1() -> dict[str, str]:
 
 
 def h1_description() -> str:
-    return checked_h1()["CAPABILITY.md"]
+    return _H1_SCOPE + checked_h1()["CAPABILITY.md"]
 
 
 def resting_geometry(points: Any, **kwargs: Any) -> dict[str, Any]:
@@ -79,6 +96,7 @@ def resting_geometry(points: Any, **kwargs: Any) -> dict[str, Any]:
 
 __all__ = [
     "H1_BUNDLE_SHA256",
+    "H1_NOTES_VERSION",
     "H1_VERSION",
     "checked_h1",
     "h1_description",

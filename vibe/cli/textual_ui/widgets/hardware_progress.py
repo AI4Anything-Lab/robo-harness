@@ -47,11 +47,11 @@ class HardwareProgress:
     """A presentation-only summary derived from public effects, scoped to a turn."""
 
     effects: dict[str, PublicEffectEntry] = field(default_factory=dict)
-    phase: str = "等待设备事件"
-    control: str = "尚无动作回执"
-    task: str = "未独立验证"
-    stop: str = "未确认"
-    lease: str = "未确认释放"
+    phase: str = "Waiting for device events"
+    control: str = "No action receipt yet"
+    task: str = "Not independently verified"
+    stop: str = "Not confirmed"
+    lease: str = "Release not confirmed"
     failure: str = ""
     verification: str = ""
     artifacts: dict[str, str] = field(default_factory=dict)
@@ -73,10 +73,10 @@ class HardwareProgress:
         if args and args.device_id:
             if self.device and self.device != args.device_id:
                 # Do not combine verification/cleanup from different devices.
-                self.task = "未独立验证"
-                self.stop = "未确认"
-                self.lease = "未确认释放"
-                self.control = "尚无动作回执"
+                self.task = "Not independently verified"
+                self.stop = "Not confirmed"
+                self.lease = "Release not confirmed"
+                self.control = "No action receipt yet"
             self.device = args.device_id
         state = entry.state
         if args and (
@@ -84,39 +84,41 @@ class HardwareProgress:
             or args.actions
             or args.action in {"move_to", "move_cartesian", "gripper", "home", "arm"}
         ):
-            self.task = "动作后待重新验证"
-            self.stop = "未确认"
+            self.task = "Reverification required after motion"
+            self.stop = "Not confirmed"
         if isinstance(state, BlockedEffectState):
-            self.phase = "等待操作确认"
+            self.phase = "Awaiting approval"
         elif isinstance(state, CancelledEffectState | SkippedEffectState):
             self.phase = (
-                "已取消" if isinstance(state, CancelledEffectState) else "已跳过"
+                "Cancelled" if isinstance(state, CancelledEffectState) else "Skipped"
             )
             self.failure = state.reason
         elif isinstance(state, FailedEffectState):
-            self.phase = "工具失败"
+            self.phase = "Tool failed"
             self.failure = f"{entry.detail.display.summary}: {state.error.message}"
             if source := re.search(r"source_uri=(file://[^\s,]+)", state.error.message):
                 self.artifacts["source"] = source.group(1)
         elif isinstance(state, CompletedEffectState):
-            self.phase = "模型正在生成下一步"
+            self.phase = "Model generating next step"
             try:
                 output = HardwareEffectOutput.model_validate(state.output)
             except ValidationError:
-                self.failure = "无法解析设备回执；请展开原始工具结果"
+                self.failure = (
+                    "Cannot parse device receipt; inspect the raw tool result"
+                )
                 return
             self._output(output)
         else:
-            self.phase = f"执行中：{entry.detail.display.summary}"
+            self.phase = f"Executing: {entry.detail.display.summary}"
             text = getattr(state, "output_text", "")
             if text:
                 self.phase = _live_phase(text.strip().splitlines()[-1])
 
     def _output(self, output: HardwareEffectOutput) -> None:
         if output.lease:
-            self.lease = "已持有，待释放"
+            self.lease = "Held; release pending"
         if output.released is True:
-            self.lease = "已释放"
+            self.lease = "Released"
         self._snapshot(output.snapshot)
         for receipt in output.receipts or []:
             self._receipt(receipt)
@@ -132,22 +134,22 @@ class HardwareProgress:
                             isinstance(step.output, dict)
                             and step.output.get("command_id") == receipt.command_id
                         ):
-                            self.failure += f" · 策略第 {step.line} 行 ({step.name})"
+                            self.failure += f" · Policy line {step.line} ({step.name})"
                             break
             self._snapshot(policy.snapshot)
             for step in policy.steps:
                 if step.kind == "stop" and isinstance(step.output, dict):
                     self.stop = (
-                        "已确认 ACK"
+                        "ACK confirmed"
                         if step.output.get("acknowledged") is True
-                        else "未确认"
+                        else "Not confirmed"
                     )
             if policy.report and policy.task_outcome == "passed":
                 self._report(policy.report)
             elif policy.report:
                 self._report(policy.report)
                 if policy.task_outcome != "passed" and policy.report.status == "passed":
-                    self.task = "验证已过期，需重新验证"
+                    self.task = "Verification stale; reverify"
         if output.report:
             self._report(output.report)
 
@@ -163,30 +165,32 @@ class HardwareProgress:
         self, receipt: HardwareCommandReceiptOutput | HardwareStopReceiptOutput
     ) -> None:
         if isinstance(receipt, HardwareStopReceiptOutput):
-            self.stop = "已确认 ACK" if receipt.acknowledged else "未确认"
+            self.stop = "ACK confirmed" if receipt.acknowledged else "Not confirmed"
             return
-        self.task = "动作后待重新验证"
-        self.stop = "未确认"
+        self.task = "Reverification required after motion"
+        self.stop = "Not confirmed"
         motion = receipt.result.get("motion")
         if isinstance(motion, dict):
             reached = motion.get("reached") is True
-            status = "已到位" if reached else "未到位"
+            status = "Reached" if reached else "Not reached"
             reason = motion.get("reason", "unknown")
             error = motion.get("error_max_m")
             error_text = (
-                f"{error * 1000:.1f} mm" if isinstance(error, (int, float)) else "未知"
+                f"{error * 1000:.1f} mm"
+                if isinstance(error, (int, float))
+                else "Unknown"
             )
-            self.control = f"{status} · {reason} · 误差 {error_text} · {motion.get('cycles', '?')} 周期"
+            self.control = f"{status} · {reason} · Error {error_text} · {motion.get('cycles', '?')} cycles"
             if not reached:
-                self.failure = f"移动未到位：{reason}（{receipt.command_id}）"
+                self.failure = f"Move did not reach: {reason}（{receipt.command_id}）"
             uri = motion.get("trace_uri")
             if isinstance(uri, str):
                 self.artifacts["trace"] = uri
         else:
-            self.control = f"动作回执 {receipt.status}（未提供到位判定）"
+            self.control = f"Action receipt {receipt.status} (convergence not reported)"
         if receipt.status != "completed":
             self.failure = (
-                receipt.error or f"动作 {receipt.status}：{receipt.command_id}"
+                receipt.error or f"Action {receipt.status}：{receipt.command_id}"
             )
 
     def _report(self, report: HardwareVerificationOutput) -> None:
@@ -197,13 +201,13 @@ class HardwareProgress:
         )
         self.verification = f"{report.summary}\n{checks}"
         if report.status != "passed":
-            self.failure = f"独立验证未通过：{report.criterion} · {report.summary}"
+            self.failure = f"Independent verification failed: {report.criterion} · {report.summary}"
 
     def summary(self) -> str:
         return (
-            f"Robo · {self.device or '设备发现'} · {self.phase}\n"
-            f"控制：{self.control}\n任务：{self.task}\n"
-            f"自主收尾（工具回执）：停止 {self.stop} · 租约 {self.lease}"
+            f"Robo · {self.device or 'Device discovery'} · {self.phase}\n"
+            f"Control: {self.control}\nTask: {self.task}\n"
+            f"Actor cleanup (tool receipts): stop {self.stop} · Lease {self.lease}"
         )
 
 
@@ -211,13 +215,13 @@ def _live_phase(message: str) -> str:
     # These are presentation labels for the existing text stream, not inferred
     # approach/lift intent or additional device state.
     labels = {
-        "device_observed": "观察已更新",
-        "command_completed": "动作回执已返回，继续执行策略",
-        "command_failed": "动作失败",
-        "command_cancelled": "动作已取消",
-        "task_verification_completed": "独立验证已返回",
-        "stop_requested": "正在停止，等待 ACK",
-        "stop_acknowledged": "停止已确认 ACK",
+        "device_observed": "Observation updated",
+        "command_completed": "Action receipt received; policy continuing",
+        "command_failed": "Action failed",
+        "command_cancelled": "Action cancelled",
+        "task_verification_completed": "Independent verification returned",
+        "stop_requested": "Stopping; awaiting ACK",
+        "stop_acknowledged": "Stop ACK confirmed",
     }
     for kind, label in labels.items():
         if kind in message:
@@ -225,14 +229,14 @@ def _live_phase(message: str) -> str:
     if "command_started" in message:
         action = message.rsplit(" · ", 1)[-1]
         label = {
-            "move_to": "移动到目标",
-            "move_cartesian": "增量移动",
-            "gripper_close": "闭爪抓取（尚未验证抓住）",
-            "gripper_open": "打开夹爪",
-            "home": "复位",
+            "move_to": "Move to target",
+            "move_cartesian": "Incremental move",
+            "gripper_close": "Close gripper (grasp not verified)",
+            "gripper_open": "Open gripper",
+            "home": "Home",
         }.get(action, action)
-        return f"正在执行：{label} ({action})"
-    return f"执行中：{message}"
+        return f"Executing: {label} ({action})"
+    return f"Executing: {message}"
 
 
 def local_artifact_path(uri: str) -> Path | None:
@@ -272,11 +276,13 @@ class HardwareProgressPanel(Vertical):
     def compose(self) -> ComposeResult:
         yield Static("", classes="hardware-summary", markup=False)
         with Horizontal():
-            yield Button("验证 / 失败详情", id="hardware-details", compact=True)
-            yield Button("打开录像", id="hardware-video", disabled=True, compact=True)
-            yield Button("策略源码", id="hardware-source", disabled=True, compact=True)
+            yield Button("Result / failure", id="hardware-details", compact=True)
+            yield Button("Open video", id="hardware-video", disabled=True, compact=True)
             yield Button(
-                "最近运动轨迹", id="hardware-trace", disabled=True, compact=True
+                "Policy source", id="hardware-source", disabled=True, compact=True
+            )
+            yield Button(
+                "Motion trace", id="hardware-trace", disabled=True, compact=True
             )
         yield Static("", classes="hardware-details", markup=False)
 
@@ -313,7 +319,7 @@ class HardwareProgressPanel(Vertical):
                     effect.state.status in {"running", "pending", "blocked"}
                     for effect in self.progress.effects.values()
                 ):
-                    self.progress.phase = "模型正在生成下一步"
+                    self.progress.phase = "Model generating next step"
         elif isinstance(event, TurnCompleted) and event.turn.id == self.turn_id:
             self._finish(event.turn)
         self._refresh_summary()
@@ -334,9 +340,9 @@ class HardwareProgressPanel(Vertical):
             self.display = True
         if status is not PublicTurnStatus.IN_PROGRESS:
             self.progress.phase = {
-                PublicTurnStatus.COMPLETED: "本轮已结束（结果见下方）",
-                PublicTurnStatus.INTERRUPTED: "本轮已中断",
-                PublicTurnStatus.FAILED: "本轮失败",
+                PublicTurnStatus.COMPLETED: "Turn ended (see results below)",
+                PublicTurnStatus.INTERRUPTED: "Turn interrupted",
+                PublicTurnStatus.FAILED: "Turn failed",
             }.get(status, str(status))
 
     def _cleanup_text(self) -> tuple[str, str]:
@@ -346,19 +352,21 @@ class HardwareProgressPanel(Vertical):
         reports: list[str] = []
         for device in self.cleanup.devices:
             stop = (
-                "已确认 ACK"
+                "ACK confirmed"
                 if device.stop and device.stop.acknowledged
-                else "未确认 ACK"
+                else "ACK not confirmed"
             )
             release = {
-                "released": "已释放",
-                "no_lease": "无租约，无需释放",
-                "unconfirmed": "未确认释放",
+                "released": "Released",
+                "no_lease": "No lease to release",
+                "unconfirmed": "Release not confirmed",
             }[device.release]
-            lines.append(f"系统兜底 · {device.device_id}：停止 {stop} · 租约 {release}")
+            lines.append(
+                f"Fallback · {device.device_id}: Stop {stop} · Lease {release}"
+            )
             if report := device.verification:
                 reports.append(
-                    f"兜底独立验证 · {device.device_id}：{report.criterion}：{report.status}\n"
+                    f"Fallback verification · {device.device_id}：{report.criterion}：{report.status}\n"
                     f"{report.summary}\n"
                     + "\n".join(
                         f"{check.name}: {check.status} · {check.observed}"
@@ -366,18 +374,18 @@ class HardwareProgressPanel(Vertical):
                     )
                 )
             reports.extend(
-                f"兜底失败 · {device.device_id} · {operation}：{error}"
+                f"Fallback failure · {device.device_id} · {operation}：{error}"
                 for operation, error in device.errors.items()
             )
         if self.cleanup.error:
-            reports.append(f"系统兜底未完成：{self.cleanup.error}")
+            reports.append(f"Fallback incomplete: {self.cleanup.error}")
         summary = (
             lines[0]
             if len(lines) == 1
-            else (f"系统兜底：{len(lines)} 台设备，见详情" if lines else "")
+            else (f"Fallback: {len(lines)} devices; see details" if lines else "")
         )
         if self.cleanup.error:
-            summary = "系统兜底未完成，见详情"
+            summary = "Fallback incomplete; see details"
         return summary, "\n".join([*lines, *reports])
 
     def _refresh_summary(self) -> None:
@@ -390,11 +398,11 @@ class HardwareProgressPanel(Vertical):
         self.query_one(".hardware-summary", Static).update(Content(summary))
         failures = []
         if self.turn_error:
-            failures.append(f"本轮错误：{self.turn_error}")
+            failures.append(f"Turn error: {self.turn_error}")
         if self.progress.failure:
-            failures.append(f"工具失败：{self.progress.failure}")
-        detail = "\n".join(failures or ["暂无已记录失败"])
-        detail += f"\n自主验证：{self.progress.verification or '尚无独立验证报告'}"
+            failures.append(f"Tool failure: {self.progress.failure}")
+        detail = "\n".join(failures or ["No recorded failures"])
+        detail += f"\nActor verification: {self.progress.verification or 'No independent verification report'}"
         if cleanup_detail:
             detail += f"\n{cleanup_detail}"
         self.query_one(".hardware-details", Static).update(Content(detail))
@@ -422,7 +430,8 @@ class HardwareProgressPanel(Vertical):
         path = local_artifact_path(uri)
         if path is None or not await asyncio.to_thread(path.is_file):
             self.notify(
-                "文件尚未生成或不在本机。录像可能仍在写入。", severity="warning"
+                "File is not ready or is not local. The recording may still be writing.",
+                severity="warning",
             )
             return
         if sys.platform == "darwin":
@@ -444,6 +453,6 @@ class HardwareProgressPanel(Vertical):
             )
             await process.wait()
             if process.returncode:
-                self.notify(f"无法打开：{path}", severity="warning")
+                self.notify(f"Cannot open: {path}", severity="warning")
         except OSError:
-            self.notify(f"无法打开：{path}", severity="warning")
+            self.notify(f"Cannot open: {path}", severity="warning")

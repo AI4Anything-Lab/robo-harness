@@ -67,10 +67,16 @@ class PriceLimitMiddleware:
         self.max_price = max_price
 
     async def before_turn(self, context: ConversationContext) -> MiddlewareResult:
-        if context.stats.session_cost > self.max_price:
+        cost = context.stats.session_cost
+        if cost is None:
             return MiddlewareResult(
                 action=MiddlewareAction.STOP,
-                reason=f"Price limit exceeded: ${context.stats.session_cost:.4f} > ${self.max_price:.2f}",
+                reason="Cannot enforce the requested price limit: model pricing is unknown",
+            )
+        if cost > self.max_price:
+            return MiddlewareResult(
+                action=MiddlewareAction.STOP,
+                reason=f"Price limit exceeded: ${cost:.4f} > ${self.max_price:.2f}",
             )
         return MiddlewareResult()
 

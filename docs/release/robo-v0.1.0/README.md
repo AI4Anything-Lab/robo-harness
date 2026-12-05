@@ -64,7 +64,9 @@ H1 geometry but did not exercise surface inspection in this run.
 ## Install and rollback
 
 Follow [getting started](../../getting-started.md). For an exact release, clone
-this repository at `robo-v0.1.0` once its prerelease tag is published. Update by
+with `git clone --branch robo-v0.1.0 https://github.com/AI4Anything-Lab/robo-harness.git`.
+This page preserves the original v0.1.0 acceptance; use the current first-run guide
+for the latest source preview. Update by
 cloning a new tag in a separate directory and preserving your existing profile.
 Rollback uses a separate checkout of the previously accepted commit/tag and its
 locked dependencies. Do not reset or clean a working directory containing edits.

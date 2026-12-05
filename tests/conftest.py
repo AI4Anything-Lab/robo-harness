@@ -288,11 +288,6 @@ def _mock_platform(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _mock_update_commands(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("vibe.cli.update_notifier.update.UPDATE_COMMANDS", ["true"])
-
-
-@pytest.fixture(autouse=True)
 def _isolate_background_managed_config(monkeypatch: pytest.MonkeyPatch) -> None:
     # Fake model credentials must not start live Mistral account requests when
     # a test opens a session. Admin-layer tests override this seam explicitly;

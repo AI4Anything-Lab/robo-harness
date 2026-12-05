@@ -755,6 +755,7 @@ class TestStatsEdgeCases:
 
         cost_after = agent.stats.session_cost
 
+        assert cost_after is not None and cost_before is not None
         assert cost_after > cost_before
 
     @pytest.mark.asyncio

@@ -104,3 +104,15 @@ usage 与实际 helper 调用数。输出目录必须全新，旧版本不覆盖
 - main 的截断恢复尚未迁入 Vibe。smoke 记录 finish_reason 并保留失败源码；
   不执行残缺代码、不通过增加预算或无限重试掩盖问题。
 - L1/L2、pick/place、IK、双臂与自动 RSI 都未纳入本轮。
+
+## Current source-preview corrections (2026-12-06)
+
+The historical protocol above remains evidence of its time. Current `lift_smoke`
+uses protocol `paired-lift-smoke/2`: complete generation is required before
+lease/arm/dispatch, including when a truncated prefix is valid Python. The
+explicit 200-statement / 50-action / 50-loop / 120-second policy limits are passed
+to the runner and recorded from the same configuration. This is a separate
+experimental protocol, not the normal CLI's continuous mode or a rerun of the
+historical scores. H1's original bundle is unchanged; the additional runtime
+notes version `h1-runtime-scope-v1` is recorded separately. Description changes
+are part of the treatment and must not be conflated with the original H1 package.

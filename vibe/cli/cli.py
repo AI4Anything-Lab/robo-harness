@@ -14,13 +14,8 @@ from vibe.cli.session_exit import print_session_resume_message
 from vibe.cli.terminal_detect import detect_terminal
 from vibe.cli.update_notifier import (
     FileSystemUpdateCacheRepository,
-    PyPIUpdateGateway,
     UpdateCacheRepository,
-    UpdateError,
     UpdateGateway,
-    get_pending_update_from_cache,
-    get_update_if_available,
-    mark_update_as_dismissed,
 )
 from vibe.core.config import MissingAPIKeyError, VibeConfigSchema, load_dotenv_values
 from vibe.core.config.default_orchestrator import build_default_orchestrator
@@ -29,7 +24,6 @@ from vibe.core.config.orchestrator import ConfigOrchestrator
 from vibe.core.paths import HISTORY_FILE
 from vibe.core.telemetry.build_metadata import build_launch_context
 from vibe.core.telemetry.types import LaunchContext
-from vibe.observability.logging import logger
 from vibe.observability.sentry import init_sentry
 
 # The TUI app, onboarding, update prompt, and programmatic runner are each
@@ -38,7 +32,6 @@ from vibe.observability.sentry import init_sentry
 
 if TYPE_CHECKING:
     from vibe.app_server.local import LocalSessionIntent
-    from vibe.setup.update_prompt import UpdatePromptMode
 
 
 def _build_cli_launch_context() -> LaunchContext:
@@ -314,73 +307,10 @@ def _run_interactive_mode(
     print_session_resume_message(summary)
 
 
-def _show_update_prompt(
-    repository: UpdateCacheRepository,
-    latest_version: str,
-    *,
-    theme: str | None,
-    dismiss_on_continue: bool,
-    prompt_mode: UpdatePromptMode,
-) -> None:
-    from vibe.setup.update_prompt import UpdatePromptResult, ask_update_prompt
-
-    result = ask_update_prompt(
-        __version__, latest_version, theme=theme, prompt_mode=prompt_mode
-    )
-
-    match result:
-        case UpdatePromptResult.CONTINUE:
-            if dismiss_on_continue:
-                try:
-                    asyncio.run(mark_update_as_dismissed(repository, latest_version))
-                except OSError as exc:
-                    logger.debug("Failed to persist dismissed update", exc_info=exc)
-            return
-        case UpdatePromptResult.QUIT:
-            sys.exit(0)
-        case UpdatePromptResult.UPDATED:
-            rprint(
-                f"[green]✔ Vibe was updated from {__version__} to "
-                f"{latest_version}.[/]\n  Run [bold]vibe[/] to start using the "
-                "new version."
-            )
-            sys.exit(0)
-        case UpdatePromptResult.UPDATE_FAILED:
-            rprint(
-                "[yellow]Vibe could not update automatically.[/]\n"
-                "  Update manually with your package manager (for example "
-                "[bold]uv tool upgrade mistral-vibe[/]), or keep using "
-                f"the current version ({__version__}) for now."
-            )
-            sys.exit(1)
-
-
 def _maybe_run_startup_update_prompt(
     config: VibeConfigSchema, repository: UpdateCacheRepository
 ) -> None:
-    if not config.enable_update_checks:
-        return
-
-    try:
-        latest_version = asyncio.run(
-            get_pending_update_from_cache(repository, __version__)
-        )
-    except OSError as exc:
-        logger.debug("Failed to read pending update from cache", exc_info=exc)
-        return
-
-    if latest_version is None:
-        return
-
-    from vibe.setup.update_prompt import UpdatePromptMode
-
-    _show_update_prompt(
-        repository,
-        latest_version,
-        theme=config.theme,
-        dismiss_on_continue=True,
-        prompt_mode=UpdatePromptMode.STARTUP,
-    )
+    """Source previews never consume the upstream package update cache."""
 
 
 def _run_check_upgrade(
@@ -389,37 +319,9 @@ def _run_check_upgrade(
     update_notifier: UpdateGateway | None = None,
     theme: str | None = None,
 ) -> None:
-    from vibe.setup.update_prompt import UpdatePromptMode
+    from vibe.cli.update_notifier.source_preview import SOURCE_UPDATE_GUIDE
 
-    notifier = update_notifier or PyPIUpdateGateway(project_name="mistral-vibe")
-    try:
-        update = asyncio.run(
-            get_update_if_available(
-                update_notifier=notifier,
-                current_version=__version__,
-                update_cache_repository=repository,
-                force_check=True,
-            )
-        )
-    except UpdateError as exc:
-        rprint(f"[red]✗ Update check failed:[/] {exc.message}")
-        sys.exit(1)
-    except OSError as exc:
-        logger.debug("Failed to persist forced update check", exc_info=exc)
-        rprint("[red]✗ Update check failed while writing the update cache.[/]")
-        sys.exit(1)
-
-    if update is None:
-        rprint(f"[green]Vibe is already up to date ({__version__}).[/]")
-        return
-
-    _show_update_prompt(
-        repository,
-        update.latest_version,
-        theme=theme,
-        dismiss_on_continue=False,
-        prompt_mode=UpdatePromptMode.CHECK_UPGRADE,
-    )
+    rprint(SOURCE_UPDATE_GUIDE)
 
 
 def run_cli(args: argparse.Namespace) -> None:

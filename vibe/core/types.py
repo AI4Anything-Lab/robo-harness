@@ -71,8 +71,8 @@ class AgentStats(BaseModel):
     last_turn_duration: float = 0.0
     tokens_per_second: float = 0.0
 
-    input_price_per_million: float = 0.0
-    output_price_per_million: float = 0.0
+    input_price_per_million: float | None = None
+    output_price_per_million: float | None = None
     cached_input_price_per_million: float | None = None
 
     _listeners: dict[str, Callable[[AgentStats], None]] = PrivateAttr(
@@ -111,7 +111,7 @@ class AgentStats(BaseModel):
 
     @computed_field
     @property
-    def session_cost(self) -> float:
+    def session_cost(self) -> float | None:
         """Total session cost in dollars from token usage and pricing.
 
         If the model changes mid-session, this uses current pricing for all tokens.
@@ -127,8 +127,8 @@ class AgentStats(BaseModel):
 
     def update_pricing(
         self,
-        input_price: float,
-        output_price: float,
+        input_price: float | None,
+        output_price: float | None,
         cached_input_price: float | None = None,
     ) -> None:
         """Update pricing info when model changes.

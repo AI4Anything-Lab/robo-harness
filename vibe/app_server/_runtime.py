@@ -2497,13 +2497,16 @@ def _build_stats(loop: AgentLoop, metadata: dict[str, object]) -> AgentStats | N
     if not isinstance(raw_stats := metadata.get("stats"), dict):
         return None
     stats = AgentStats.model_validate(raw_stats)
-    if stats.cached_input_price_per_million is None:
-        try:
-            stats.cached_input_price_per_million = (
-                loop.config.get_active_model().cached_input_price
-            )
-        except ValueError:
-            pass
+    # Session cost is an estimate at the currently configured model rates.
+    # Old snapshots serialized omitted rates as zero; do not revive that false
+    # "free" estimate when the restored model has no configured prices.
+    try:
+        model = loop.config.get_active_model()
+        stats.update_pricing(
+            model.input_price, model.output_price, model.cached_input_price
+        )
+    except ValueError:
+        stats.update_pricing(None, None)
     return stats
 
 

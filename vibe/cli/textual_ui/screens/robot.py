@@ -23,12 +23,12 @@ from vibe.app_server.protocol import HardwareSetupCancelResponse, HardwareSetupR
 def robot_label(device: HardwareDeviceOutput) -> str:
     physical = device.metadata.get("is_physical")
     kind = (
-        "真实设备"
+        "Physical device"
         if physical is True
         else (
-            "模拟设备"
+            "Simulator"
             if physical is False or device.transport == "simulator"
-            else "设备类型未声明"
+            else "Device type unspecified"
         )
     )
     return f"{device.model} · {device.device_id} · {kind}"
@@ -37,7 +37,7 @@ def robot_label(device: HardwareDeviceOutput) -> str:
 class RobotScreen(ModalScreen[None]):
     """Idle-only operator setup via public server APIs; never executes policies."""
 
-    BINDINGS: ClassVar = [Binding("escape", "close", "关闭")]
+    BINDINGS: ClassVar = [Binding("escape", "close", "Close")]
     DEFAULT_CSS = """
     RobotScreen { align: center middle; background: $background 85%; }
     #robot-content { width: 92%; max-width: 110; height: auto; max-height: 90%; border: solid $primary; padding: 1 2; }
@@ -66,20 +66,30 @@ class RobotScreen(ModalScreen[None]):
 
     def compose(self) -> ComposeResult:
         with VerticalScroll(id="robot-content"):
-            yield Static("选择机器人 → 连接 → 查看能力与当前观测", markup=False)
-            yield Static("检查模型配置与机器人连接…", id="robot-status", markup=False)
-            yield Select([], prompt="选择机器人", id="robot-device")
-            yield Static("", id="robot-capabilities", markup=False)
-            yield Static("尚未读取观测。", id="robot-observation", markup=False)
-            with Horizontal(id="robot-actions"):
-                yield Button("刷新列表", id="robot-refresh")
-                yield Button(
-                    "连接并读取", id="robot-connect", variant="primary", disabled=True
-                )
-                yield Button("打开画面", id="robot-image", disabled=True)
-                yield Button("返回任务", id="robot-close")
             yield Static(
-                "连接不会自动取得租约、武装或运动。选择会用于之后的自然语言任务。",
+                "Choose robot → Connect → Inspect capabilities and observation",
+                markup=False,
+            )
+            yield Static(
+                "Checking model configuration and robot connection…",
+                id="robot-status",
+                markup=False,
+            )
+            yield Select([], prompt="Choose robot", id="robot-device")
+            yield Static("", id="robot-capabilities", markup=False)
+            yield Static("No observation yet.", id="robot-observation", markup=False)
+            with Horizontal(id="robot-actions"):
+                yield Button("Refresh", id="robot-refresh")
+                yield Button(
+                    "Connect and read",
+                    id="robot-connect",
+                    variant="primary",
+                    disabled=True,
+                )
+                yield Button("Open image", id="robot-image", disabled=True)
+                yield Button("Back to task", id="robot-close")
+            yield Static(
+                "Connecting does not acquire a lease, arm, or move the robot. This selection applies to subsequent tasks.",
                 markup=False,
             )
 
@@ -102,7 +112,7 @@ class RobotScreen(ModalScreen[None]):
         self.scroll_to_widget(target, animate=False, immediate=True)
 
     async def on_mount(self) -> None:
-        self.query_one("#robot-content").border_title = "Robo · 机器人"
+        self.query_one("#robot-content").border_title = "Robo · Robot"
         self.run_worker(self._load())
 
     async def _load(self, *, connect: bool = False) -> None:
@@ -115,10 +125,12 @@ class RobotScreen(ModalScreen[None]):
         self._busy = True
         for button in self.query(Button):
             button.disabled = button.id != "robot-close"
-        self.query_one("#robot-close", Button).label = "取消并返回"
+        self.query_one("#robot-close", Button).label = "Cancel and return"
         self.query_one(Select).disabled = True
         self.query_one("#robot-status", Static).update(
-            "正在连接并读取观测…" if connect else "正在检查模型配置并发现机器人…"
+            "Connecting and reading observation…"
+            if connect
+            else "Checking model configuration and discovering robots…"
         )
         try:
             self._response = await self._setup(
@@ -135,20 +147,22 @@ class RobotScreen(ModalScreen[None]):
             if choice in ids:
                 picker.value = choice
             model_status = (
-                "配置可用，未发请求验证连通性"
+                "Configured; API connectivity not tested"
                 if self._response.model_configured
-                else "配置待修复"
+                else "Configuration needs attention"
             )
-            status = f"模型：{self._response.model_name or '未选择'} · {model_status}"
+            status = (
+                f"Model: {self._response.model_name or 'Not selected'} · {model_status}"
+            )
             if self._response.selected_device_id:
                 label = (
-                    "当前任务机器人"
+                    "Current task robot"
                     if self._response.selection_confirmed
-                    else "上次选择（本次未确认）"
+                    else "Previous selection (not confirmed this time)"
                 )
                 status += f"\n{label}：{self._response.selected_device_id}"
             if not ids:
-                status += "\n未发现机器人。请在 /mcp 中检查设备连接配置。"
+                status += "\nNo robots found. Check device connections in /mcp."
             if self._response.issues:
                 status += "\n" + "\n".join(self._response.issues)
             self.query_one("#robot-status", Static).update(status)
@@ -156,13 +170,13 @@ class RobotScreen(ModalScreen[None]):
         except Exception as exc:
             self._response = HardwareSetupResponse()
             self.query_one("#robot-status", Static).update(
-                f"机器人设置不可用（{type(exc).__name__}）。请检查连接，或使用 --legacy-harness 启动。"
+                f"Robot setup unavailable（{type(exc).__name__}）。Check the connection or start with --legacy-harness."
             )
             self._show_observation()
         finally:
             self._busy = False
             if self.is_mounted and self.query("#robot-close"):
-                self.query_one("#robot-close", Button).label = "返回任务"
+                self.query_one("#robot-close", Button).label = "Back to task"
                 self.query_one(Select).disabled = False
                 self.query_one("#robot-refresh", Button).disabled = False
                 self.query_one("#robot-close", Button).disabled = False
@@ -182,40 +196,42 @@ class RobotScreen(ModalScreen[None]):
         self.query_one("#robot-connect", Button).disabled = self._busy or device is None
         if device is None:
             self.query_one("#robot-capabilities", Static).update(
-                "选择设备后查看它声明的能力。"
+                "Choose a device to inspect its declared capabilities."
             )
             return
-        env = device.metadata.get("environment", "未声明；以当前观测为准")
+        env = device.metadata.get(
+            "environment", "Unspecified; inspect the current observation"
+        )
         viewer = device.metadata.get("has_viewer")
         recording = device.metadata.get("records_video")
         state = lambda value: (
-            "已配置开启"
+            "Enabled in configuration"
             if value is True
-            else ("未开启" if value is False else "未声明")
+            else ("Disabled" if value is False else "Unspecified")
         )
         text = (
-            f"{robot_label(device)}\n当前环境：{env}\n"
-            f"可用动作：{', '.join(a.name for a in device.actions) or '无'}\n"
-            f"独立验证：{', '.join(v.name for v in device.verifications) or '未声明'}\n"
-            f"Viewer：{state(viewer)} · 录像：{state(recording)}"
+            f"{robot_label(device)}\nEnvironment: {env}\n"
+            f"Actions: {', '.join(a.name for a in device.actions) or 'None'}\n"
+            f"Independent verification: {', '.join(v.name for v in device.verifications) or 'Unspecified'}\n"
+            f"Viewer：{state(viewer)} · Recording: {state(recording)}"
         )
         self.query_one("#robot-capabilities", Static).update(text)
 
     def _show_observation(self) -> None:
         snapshot = self._response.snapshot
         self._image_uri = None
-        text = "尚未读取所选机器人的观测。"
+        text = "No observation for the selected robot yet."
         if snapshot and snapshot.device_id == self.query_one(Select).value:
-            text = f"最新观测：{snapshot.observed_at or '时间未声明'} · 序号 {snapshot.sequence}\n设备状态：{snapshot.status}"
+            text = f"Latest observation: {snapshot.observed_at or 'Time unspecified'} · Sequence {snapshot.sequence}\nDevice status: {snapshot.status}"
             position = snapshot.state.get("end_effector_position")
             if isinstance(position, list):
-                text += f"\n末端位置（机器人自身状态）：{position}"
+                text += f"\nEnd-effector position (proprioception): {position}"
             for evidence in snapshot.evidence:
                 if evidence.modality == "rgb" and self._local_image(evidence.uri):
                     self._image_uri = evidence.uri
                     break
             if self._image_uri is None:
-                text += "\n设备未提供可在本机打开的 RGB 画面。"
+                text += "\nThe device has no locally available RGB image."
         self.query_one("#robot-observation", Static).update(text)
         self.query_one("#robot-image", Button).disabled = (
             self._busy or self._image_uri is None
@@ -245,7 +261,9 @@ class RobotScreen(ModalScreen[None]):
         elif event.button.id == "robot-image" and self._image_uri:
             path = self._local_image(self._image_uri)
             if path is None or not await asyncio.to_thread(path.is_file):
-                self.notify("画面文件不存在或不在本机。", severity="warning")
+                self.notify(
+                    "The image is missing or is not stored locally.", severity="warning"
+                )
                 return
             try:
                 process = await asyncio.create_subprocess_exec(
@@ -256,9 +274,9 @@ class RobotScreen(ModalScreen[None]):
                 )
                 await process.wait()
                 if process.returncode:
-                    self.notify("无法打开当前画面。", severity="warning")
+                    self.notify("Cannot open the current image.", severity="warning")
             except OSError:
-                self.notify("无法打开当前画面。", severity="warning")
+                self.notify("Cannot open the current image.", severity="warning")
 
     def action_close(self) -> None:
         if self._closing:
@@ -272,7 +290,7 @@ class RobotScreen(ModalScreen[None]):
     async def _cancel_and_close(self) -> None:
         try:
             self.query_one("#robot-status", Static).update(
-                "正在取消，等待后台连接检查结束…"
+                "Cancelling; waiting for the connection check to finish…"
             )
             task = self._load_task
             if self._cancel and self._operation_id:
@@ -287,7 +305,7 @@ class RobotScreen(ModalScreen[None]):
             self.dismiss(None)
         except Exception as exc:
             self.query_one("#robot-status", Static).update(
-                f"取消尚未确认（{type(exc).__name__}），请重试；后台结束前不会显示已取消。"
+                f"Cancellation not confirmed（{type(exc).__name__}），Retry; cancellation is only confirmed after the background check ends."
             )
         finally:
             self._closing = False
