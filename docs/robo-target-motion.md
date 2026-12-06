@@ -1,5 +1,10 @@
 # Bounded target motion
 
+The controller contract below remains current. Budget/default statements in the
+original November 18 experiment applied only to that historical protocol.
+For current defaults, use [the first-run guide](getting-started.md) and
+[README configuration](../README.md#capabilities-and-configuration).
+
 The MuJoCo Manifest now provides `move_to` independently of H1. It tracks a
 fixed `target_xyz` in world-frame meters using fresh end-effector proprioception
 at each control period. The existing `move_cartesian(delta_xyz, steps)` still
@@ -55,11 +60,12 @@ control cycle, so shutdown latency can include one control period/render.
 both movement APIs and gripper actions. It is an operator setting, not a model
 action argument. Existing callers without it keep their previous aggregate
 budget. `home`, reconnect and rearming do not replenish the same adapter's cap.
-The stop ACK's zero-control cycle uses a separate cleanup allowance. Current
-experiments explicitly set the cap; per-policy statement/action/time and CLI
-request/token/task-time limits still apply. SimulatorSettings is local to the
+The stop ACK's zero-control cycle uses a separate cleanup allowance. The original November 18 experiments explicitly set the cap and also used
+per-policy and CLI evaluation limits. Current normal CLI execution is continuous,
+without task-wide request/token/time/action quotas; per-motion bounds remain. SimulatorSettings is local to the
 simulator process; this adds no Vibe config or Settings Manager/Le Chat field.
 
 Control success never implies a successful Lift: require the existing independent
 `lift_object` verifier and report model-requested cleanup separately from fallback
-cleanup. H1 and generation recovery remain off by default.
+cleanup. H1 is now enabled by default; generation recovery remains off. Both were off
+in the original November 18 protocol.

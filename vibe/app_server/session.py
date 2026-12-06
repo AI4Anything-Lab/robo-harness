@@ -144,6 +144,7 @@ class AppServerTurnError(RuntimeError):
 class SessionExitSummary:
     session_id: str | None
     usage: TokenUsage
+    experimental_harness: bool | None = None
 
 
 class AppServerSession:  # noqa: PLR0904
@@ -316,7 +317,9 @@ class AppServerSession:  # noqa: PLR0904
             else None
         )
         return SessionExitSummary(
-            session_id=session_id, usage=self._state.usage_since_baseline()
+            session_id=session_id,
+            usage=self._state.usage_since_baseline(),
+            experimental_harness=self.resources.runtime.experimental_harness,
         )
 
     async def connect(self) -> None:

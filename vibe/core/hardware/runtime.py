@@ -116,6 +116,9 @@ class HardwareRuntime:
         self._stop_required: set[str] = set()
         self._stopping: dict[str, int] = {}
         self._close_failures: dict[str, str] = {}
+        self._closing = False
+        self._closed = False
+        self._close_lock = asyncio.Lock()
         self._lock = asyncio.Lock()
         self._discovery_lock = asyncio.Lock()
         self._trace_lock = asyncio.Lock()
@@ -159,8 +162,10 @@ class HardwareRuntime:
 
     async def connect(self, device_id: str, *, run_id: str) -> DeviceSnapshot:
         self._validate_run_id(run_id)
+        self._require_open()
         adapter = await self._adapter_for(device_id)
         async with self._lock:
+            self._require_open()
             if device_id in self._connecting:
                 raise HardwareRuntimeError(
                     f"Device {device_id} is already connecting", code="device_busy"
@@ -308,17 +313,26 @@ class HardwareRuntime:
             snapshot = await task
         except asyncio.CancelledError:
             current = asyncio.current_task()
-            if current is not None and current.cancelling():
-                await asyncio.shield(
-                    self.stop(
-                        device_id, reason="arming cancelled by caller", run_id=run_id
+            try:
+                if (
+                    current is not None and current.cancelling()
+                ) or device_id in self._leases:
+                    await asyncio.shield(
+                        self._stop_uncertain_control(
+                            device_id, run_id=run_id, reason="arming outcome uncertain"
+                        )
                     )
-                )
-            await self._clear_arm_task(device_id, task)
+            finally:
+                await self._clear_arm_task(device_id, task)
             await self._record(run_id, "arm_cancelled", device_id=device_id)
             raise
         except BaseException:
-            await self._clear_arm_task(device_id, task)
+            try:
+                await self._stop_uncertain_control(
+                    device_id, run_id=run_id, reason="arming outcome uncertain"
+                )
+            finally:
+                await self._clear_arm_task(device_id, task)
             raise
         return await self._finish_arm(
             device_id=device_id,
@@ -401,6 +415,7 @@ class HardwareRuntime:
             )
         now = datetime.now(UTC)
         async with self._lock:
+            self._require_open()
             if device_id in self._stop_required:
                 raise HardwareRuntimeError(
                     f"Device {device_id} requires confirmed stop before acquiring a lease",
@@ -496,6 +511,7 @@ class HardwareRuntime:
                 payload={"reason": rejection},
             )
             messages = {
+                "runtime_closed": "Hardware runtime is closing or closed",
                 "stop_required": f"Device {command.device_id} requires confirmed stop",
                 "not_connected": f"Device {command.device_id} is not connected",
                 "lease_required": (
@@ -540,14 +556,14 @@ class HardwareRuntime:
         try:
             receipt = await task
             if receipt.status is CommandStatus.UNKNOWN:
-                await self._stop_uncertain_execution(command.device_id, run_id=run_id)
+                await self._stop_uncertain_control(command.device_id, run_id=run_id)
         except asyncio.CancelledError:
             current = asyncio.current_task()
             if (
                 current is not None and current.cancelling()
             ) or command.device_id in self._leases:
                 await asyncio.shield(
-                    self._stop_uncertain_execution(command.device_id, run_id=run_id)
+                    self._stop_uncertain_control(command.device_id, run_id=run_id)
                 )
             await self._record(
                 run_id,
@@ -557,7 +573,7 @@ class HardwareRuntime:
             )
             raise
         except Exception as exc:
-            await self._stop_uncertain_execution(command.device_id, run_id=run_id)
+            await self._stop_uncertain_control(command.device_id, run_id=run_id)
             await self._record(
                 run_id,
                 "command_failed",
@@ -612,14 +628,14 @@ class HardwareRuntime:
                 code="adapter_contract",
             )
 
-    async def _stop_uncertain_execution(self, device_id: str, *, run_id: str) -> None:
+    async def _stop_uncertain_control(
+        self, device_id: str, *, run_id: str, reason: str = "command outcome uncertain"
+    ) -> None:
         # Once dispatched, a transport error cannot establish that motion ended.
         # stop revokes the lease/arming before I/O and retains its interlock on
         # NACK, failure or cancellation. Preserve the original command outcome.
         try:
-            await self._stop_with_timeout(
-                device_id, reason="command outcome uncertain", run_id=run_id
-            )
+            await self._stop_with_timeout(device_id, reason=reason, run_id=run_id)
 
         except HardwareRuntimeError:
             pass
@@ -1104,6 +1120,20 @@ class HardwareRuntime:
         return results
 
     async def aclose(self) -> None:
+        async with self._close_lock:
+            if self._closed:
+                return
+            # Seal control before any driver I/O, including reserved work that
+            # has not yet reached dispatch. Cancellation never reopens control.
+            async with self._lock:
+                self._closing = True
+                self._armed.clear()
+                self._leases.clear()
+                self._busy.clear()
+            await self._close_resources()
+            self._closed = True
+
+    async def _close_resources(self) -> None:
         self._close_failures.clear()
         async with self._lock:
             connected = set(self._connected)
@@ -1247,10 +1277,17 @@ class HardwareRuntime:
                 )
             self._busy.add(device_id)
 
+    def _require_open(self) -> None:
+        if self._closing:
+            raise HardwareRuntimeError(
+                "Hardware runtime is closing or closed", code="runtime_closed"
+            )
+
     async def _start_arm(
         self, adapter: DeviceAdapter, *, device_id: str
     ) -> asyncio.Task[DeviceSnapshot]:
         async with self._lock:
+            self._require_open()
             if device_id not in self._busy:
                 raise HardwareRuntimeError(
                     f"Device {device_id} stopped before arming",
@@ -1304,6 +1341,8 @@ class HardwareRuntime:
         )
 
     def _control_rejection(self, device_id: str, *, lease_id: str) -> str | None:
+        if self._closing:
+            return "runtime_closed"
         if device_id in self._stop_required:
             return "stop_required"
         if device_id not in self._connected:

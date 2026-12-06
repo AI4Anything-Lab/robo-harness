@@ -100,8 +100,9 @@ preserve your configuration and local edits. The upstream PyPI/Homebrew
 - `vibe --resume [SESSION_ID]`: specific session; without an id, opens a picker.
 - In-session: `/resume` (alias `/continue`).
 - `/branch` - Fork the current conversation into a new resumable session,
-  leaving this session unchanged. Resume the copy in another terminal with
-  `vibe --resume <id>` (the id is printed when the branch is created).
+  leaving this session unchanged. Open `/resume` and select the printed copy ID.
+  Exit hints include the current profile, working directory, installation and
+  explicitly selected harness mode; keep that command when resuming from a new shell.
 
 #### Session titles
 
@@ -527,7 +528,12 @@ actor for correction, while the failed policy stops safely. A runtime-failure st
 revokes the old lease and disarms: confirm stop ACK, acquire a new lease, arm and
 reobserve before continuing unfinished work. Pre-execution AST rejection alone
 does not stop/revoke; inspect actual state. Full trace_uri JSONL retains
-all policy steps; responses keep recent records and cumulative counts.
+all policy steps. `robo-policy-feedback-v1` model feedback keeps the latest
+snapshot, full action receipts, stdout and independent report. In steps, only
+exact duplicate outputs use an `output_ref` JSON Pointer to the same feedback
+(e.g. `#/policy/receipts/0`). Unique older outputs, capability results and stop
+ACKs remain inline; source URI/hash replaces already supplied code.
+Full typed results remain in session/UI evidence.
 Explicit evaluation uses `enforce_limits=true` to apply configured task quotas;
 `limit_tokens=false` removes harness input/output token quotas and implicit output caps,
 while preserving request/time/action limits, audit and safety cleanup. With no explicit

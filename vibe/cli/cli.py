@@ -307,7 +307,12 @@ def _run_interactive_mode(
     except AppServerResponseError as exc:
         rprint(f"[red]Error:[/] {exc.error.message}")
         sys.exit(1)
-    print_session_resume_message(summary)
+    print_session_resume_message(
+        summary,
+        workdir=Path.cwd(),
+        legacy_harness=args.legacy_harness,
+        experimental_harness=args.experimental_harness,
+    )
 
 
 def _maybe_run_startup_update_prompt(

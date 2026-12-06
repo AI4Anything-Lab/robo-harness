@@ -109,7 +109,7 @@ async def test_branch_forks_latest_and_shows_resume_hint(tmp_path: Path) -> None
         assert len(branch_messages) == 1
         content = branch_messages[0].get_content()
         assert "new-bran" in content
-        assert "vibe --resume new-bran" in content
+        assert "open /resume and select new-bran" in content
         # The current session is left unchanged (no rebind, no widget teardown).
         assert app.app_server.session_id == old_session_id
 

@@ -33,9 +33,13 @@ this equivalent runtime-only installation keeps the exported lockfile hashes:
 ```sh
 uv venv
 uv export --locked --no-dev --extra simulator --no-emit-project > .venv/runtime-requirements.txt
-uv pip install --require-hashes -r .venv/runtime-requirements.txt
+uv --no-config pip install --require-hashes -r .venv/runtime-requirements.txt
 uv pip install --no-deps -e .
 ```
+
+`--no-config` prevents project dependency overrides from replacing the exported
+exact pins during hash verification. The requirements file still supplies all
+locked versions and hashes.
 
 `UV_INDEX` can select your trusted mirror while retaining PyPI as a fallback;
 `UV_FIND_LINKS` can point to locally downloaded official wheels. For any separately

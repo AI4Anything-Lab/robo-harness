@@ -64,7 +64,7 @@ async def test_clear_history_shows_resume_hint_when_session_persisted(
         mounted = vibe_app._mount_and_scroll.call_args_list
         assert any(
             isinstance(args.args[0], UserCommandMessage)
-            and "vibe --resume" in args.args[0]._content
+            and "/resume" in args.args[0]._content
             for args in mounted
         ), "Expected resume hint in mounted UserCommandMessage"
         vibe_app._handle_user_message.assert_not_called()
@@ -86,7 +86,7 @@ async def test_clear_history_omits_resume_hint_when_logging_disabled(
         mounted = vibe_app._mount_and_scroll.call_args_list
         for args in mounted:
             if isinstance(args.args[0], UserCommandMessage):
-                assert "vibe --resume" not in args.args[0]._content
+                assert "/resume" not in args.args[0]._content
         vibe_app._handle_user_message.assert_not_called()
 
 

@@ -55,3 +55,9 @@ print(motion["reached"], motion["reason"], motion["error_max_m"], motion["cycles
 它最多接受 128 个米制 XYZ 点，输出 `ok` 只表示几何估计有效，不表示任务成功。
 库关闭时此函数不在 AST 白名单。使用当前 `state.perception` 的相机点云，
 动作仍走原有 Manifest 接口。比较符支持 `== != < <= > >= in not in`，不支持 `is`。
+
+工具完成后，模型反馈使用 `robo-policy-feedback-v1`：`policy.snapshot` 是最新观测，
+`receipts`、`stdout`、`report` 保留各自结果。`steps` 中完全重复的 `output` 改为
+`output_ref`（JSON Pointer，例如 `#/policy/receipts/0`，指向同一反馈的完整字段）。
+不重复的历史观测、动作、验证、停止 ACK 和能力结果仍保留原始 `output`。
+完整历史见 `trace_uri`，策略源码见 `source_uri`。策略内函数返回契约不变。

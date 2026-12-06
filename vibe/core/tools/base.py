@@ -483,6 +483,10 @@ class BaseTool[
             content = None
         return FileSnapshot(path=str(file_path), state=FileState(content))
 
+    def get_result_text(self, result: ToolResult) -> str:
+        """Model feedback; full typed results remain in events and session evidence."""
+        return "\n".join(f"{k}: {v}" for k, v in result.model_dump(mode="json").items())
+
     def get_result_extra(self, result: ToolResult) -> str | None:
         """Optional extra context appended to the result text sent to the LLM.
 

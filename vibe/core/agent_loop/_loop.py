@@ -3103,7 +3103,7 @@ class AgentLoop(AgentLoopHooksMixin):  # noqa: PLR0904
             raise ToolError("Tool did not yield a result")
 
         result_dict = result_model.model_dump(mode="json")
-        text = "\n".join(f"{k}: {v}" for k, v in result_dict.items())
+        text = tool_instance.get_result_text(result_model)
         extra = tool_instance.get_result_extra(result_model)
         if extra:
             text += "\n\n" + extra

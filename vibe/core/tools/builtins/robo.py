@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
+import json
 from pathlib import Path
 import subprocess
 from typing import Literal
@@ -326,6 +327,35 @@ class RoboRunPolicy(
         return ToolResultDisplay(
             success=result.policy.task_outcome is PolicyTaskOutcome.PASSED,
             message=f"Policy completed · {result.policy.task_outcome.value}",
+        )
+
+    def get_result_text(self, result: RoboRunPolicyResult) -> str:
+        # Only replace exact duplicate outputs. Steps and receipts have different
+        # retention windows; older unique receipts/observations must survive.
+        policy = result.policy.model_dump(mode="json", exclude={"source"})
+        homes = {
+            "action": "receipts",
+            "output": "stdout",
+            "observation": "snapshot",
+            "verification": "report",
+        }
+        for step in policy["steps"]:
+            field = homes.get(step["kind"])
+            if field is None:
+                continue
+            candidates = (
+                [(f"{field}/{i}", value) for i, value in enumerate(policy[field])]
+                if field in {"receipts", "stdout"}
+                else [(field, policy[field])]
+            )
+            for path, value in candidates:
+                if step["output"] == value:
+                    step.pop("output")
+                    step["output_ref"] = f"#/policy/{path}"
+                    break
+        return json.dumps(
+            {"feedback_contract": "robo-policy-feedback-v1", "policy": policy},
+            ensure_ascii=False,
         )
 
     async def run(

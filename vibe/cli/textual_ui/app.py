@@ -4528,7 +4528,7 @@ class VibeApp(App):  # noqa: PLR0904
                     UserCommandMessage(
                         "New conversation started.\n\n"
                         f"Previous session: `{short_old}`\n"
-                        f"To resume it later, run: `vibe --resume {short_old}`"
+                        f"To resume it later, open `/resume` and select `{short_old}`."
                     )
                 )
             else:
