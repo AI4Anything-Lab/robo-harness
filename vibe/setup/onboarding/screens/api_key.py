@@ -9,7 +9,6 @@ from textual.events import MouseUp
 from textual.validation import Length
 from textual.widgets import Input, Link
 
-from vibe.branding import PRODUCT_NAME
 from vibe.cli.clipboard import copy_selection_to_clipboard
 from vibe.cli.textual_ui.shortcut_hints import shortcut, shortcut_hint
 from vibe.cli.textual_ui.widgets.banner.robo_mark import RoboMark
@@ -20,10 +19,8 @@ from vibe.setup.auth.api_key_persistence import resolve_api_key_provider
 from vibe.setup.onboarding.base import OnboardingScreen
 
 MISTRAL_PROVIDER_NAME = "mistral"
-MISTRAL_PROVIDER_HELP_NAME = PRODUCT_NAME
-CONFIG_DOCS_URL = (
-    "https://github.com/mistralai/mistral-vibe?tab=readme-ov-file#configuration"
-)
+MISTRAL_PROVIDER_HELP_NAME = "Mistral"
+CONFIG_DOCS_URL = "https://github.com/AI4Anything-Lab/robo-harness/blob/robo-v0.1.1/docs/getting-started.md"
 
 
 class ApiKeyScreen(OnboardingScreen):
@@ -55,9 +52,13 @@ class ApiKeyScreen(OnboardingScreen):
 
     def _compose_config_docs(self) -> ComposeResult:
         yield NoMarkupStatic(
-            "Learn more about Vibe configurations", id="config-docs-label"
+            "Learn more about Robo configuration", id="config-docs-label"
         )
-        yield Link(CONFIG_DOCS_URL, url=CONFIG_DOCS_URL, id="config-docs-link")
+        yield Link(
+            "Robo first-run and model configuration guide",
+            url=CONFIG_DOCS_URL,
+            id="config-docs-link",
+        )
 
     def compose(self) -> ComposeResult:
         provider_name = self.provider.name.capitalize()
@@ -87,7 +88,7 @@ class ApiKeyScreen(OnboardingScreen):
                         classes="onboarding-heading",
                     )
                     yield NoMarkupStatic(
-                        f"Visit {help_name} to generate or copy your Vibe key",
+                        f"Visit {help_name} to generate or copy your API key",
                         id="api-key-subtitle",
                     )
                     yield from self._compose_provider_link()

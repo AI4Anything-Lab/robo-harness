@@ -89,6 +89,7 @@ async def test_setup_error_does_not_expose_transport_credentials(monkeypatch):
     try:
         result = await setup_robot(agent, HardwareSetupParams(session_id="test"), None)
         assert result.issues
+        assert all(message.isascii() for message in result.issues)
         assert "secret-value" not in result.model_dump_json()
     finally:
         await agent.aclose()
@@ -117,6 +118,7 @@ async def test_model_preflight_failure_still_allows_robot_inspection(monkeypatch
         assert not result.model_connection_tested
         assert result.snapshot is not None
         assert result.issues
+        assert all(message.isascii() for message in result.issues)
         assert "secret-value" not in result.model_dump_json()
     finally:
         await agent.aclose()

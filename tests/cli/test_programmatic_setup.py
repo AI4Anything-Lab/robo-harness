@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import shlex
 
 from git import Repo
 import pytest
@@ -17,6 +18,7 @@ from vibe.core.config import MissingAPIKeyError, VibeConfigSchema, harness_files
 from vibe.core.config.layer import ConfigStorageError
 from vibe.core.config.orchestrator import ConfigOrchestrator
 from vibe.core.git.worktree import ManagedWorktree, WorktreeRepository
+from vibe.core.paths import GLOBAL_ENV_FILE, VIBE_HOME
 from vibe.core.trusted_folders import trusted_folders_manager
 from vibe.setup import onboarding as onboarding_mod
 
@@ -71,10 +73,12 @@ def _init_repo(workdir: Path) -> Repo:
 
 def test_programmatic_mode_does_not_run_onboarding_on_missing_api_key(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
     load_orchestrator: OrchestratorLoader[VibeConfigSchema],
 ) -> None:
     orchestrator = load_orchestrator(build_test_vibe_config())
+    monkeypatch.setenv("VIBE_HOME", str(tmp_path / "Robo profile's [local]"))
 
     def require_api_key(_config: VibeConfigSchema) -> None:
         raise MissingAPIKeyError("MISTRAL_API_KEY", "mistral")
@@ -97,7 +101,9 @@ def test_programmatic_mode_does_not_run_onboarding_on_missing_api_key(
     assert sentinel["called"] is False
     err = capsys.readouterr().err
     assert "MISTRAL_API_KEY" in err
-    assert "vibe --setup" in err
+    assert str(GLOBAL_ENV_FILE.path) in err
+    assert f"VIBE_HOME={shlex.quote(str(VIBE_HOME.path))} robo --setup" in err
+    assert "~/.vibe/.env" not in err
 
 
 def test_interactive_mode_still_runs_onboarding_on_missing_api_key(

@@ -15,6 +15,13 @@ from vibe.core.hardware.models import (
 
 
 class DeviceAdapter(Protocol):
+    """Async drivers must yield and propagate cancellation during teardown.
+
+    Runtime bounds each shutdown stop, task join, disconnect and close using
+    its stop timeout. This cannot preempt blocking synchronous code or a driver
+    that suppresses cancellation; such drivers need process isolation.
+    """
+
     @property
     def adapter_id(self) -> str: ...
 

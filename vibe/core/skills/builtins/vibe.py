@@ -414,6 +414,9 @@ Requesting stop immediately revokes the old lease and blocks new control. A fail
 cancelled or timed-out stop does not restore control. Cancelled/failed connections
 remain targets for global stop and shutdown cleanup. Confirm stop before retrying
 connection, acquiring a fresh lease and arming; never reuse the old lease.
+A dispatched action with UNKNOWN outcome or a transport exception also revokes
+control and requests bounded stop in HardwareRuntime. It never replays the action.
+After stop ACK, obtain a fresh lease and arm before another action.
 
 The simulator MCP defaults to Lift, RGB-D and H1. Set `ROBO_SIM_TASK=Stack` for the experimental
 red-on-green stacking scene. RGB-D `state.perception` describes red;
@@ -1430,8 +1433,9 @@ To help the user modify their Robo configuration:
 3. **Edit the TOML file**: Make changes using the edit tool
 4. **Reload**: The user can run `/reload` to apply changes without restarting
 
-For API keys, tell the user to edit `~/.vibe/.env` directly — never read or
-write that file yourself.
+For API keys, direct the user to the active profile's `.env` (`$VIBE_HOME/.env`,
+or `~/.vibe/.env` only when no override is set). Preserve `VIBE_HOME` in setup
+commands. Never read or write that credential file yourself.
 
 For project-specific configuration, create/edit `.vibe/config.toml` in the
 project root (the folder must be trusted first)."""

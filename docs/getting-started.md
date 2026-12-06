@@ -177,3 +177,8 @@ When reporting a problem, open **Result / failure**, note the source tag/commit,
 model/API style and task/seed, and share only reviewed error excerpts through
 [project issues](https://github.com/AI4Anything-Lab/robo-harness/issues).
 Do not upload a complete session directory without reviewing it for private data.
+
+If startup reports a missing API key, use the profile path and `VIBE_HOME` setup
+command printed in that error. A `.robo` profile does not read credentials from
+the default `.vibe/.env`. Keep the same profile when fixing configuration and
+restarting Robo; do not share the key itself.

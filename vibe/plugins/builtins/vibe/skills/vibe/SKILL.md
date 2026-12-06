@@ -1205,8 +1205,9 @@ To help the user modify their Robo configuration:
 3. **Edit the TOML file**: Make changes using the edit tool
 4. **Reload**: The user can run `/reload` to apply changes without restarting
 
-For API keys, tell the user to edit `~/.vibe/.env` directly — never read or
-write that file yourself.
+For API keys, direct the user to the active profile's `.env` (`$VIBE_HOME/.env`,
+or `~/.vibe/.env` only when no override is set). Preserve `VIBE_HOME` in setup
+commands. Never read or write that credential file yourself.
 
 For project-specific configuration, create/edit `.vibe/config.toml` in the
 project root (the folder must be trusted first).

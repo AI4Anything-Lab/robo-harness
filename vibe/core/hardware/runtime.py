@@ -115,6 +115,7 @@ class HardwareRuntime:
         # cancelled operations stay discoverable for a later stop/cleanup.
         self._stop_required: set[str] = set()
         self._stopping: dict[str, int] = {}
+        self._close_failures: dict[str, str] = {}
         self._lock = asyncio.Lock()
         self._discovery_lock = asyncio.Lock()
         self._trace_lock = asyncio.Lock()
@@ -128,6 +129,11 @@ class HardwareRuntime:
     def connected_device_ids(self) -> frozenset[str]:
         """Read-only connection state for operator setup; never reconnect to inspect."""
         return frozenset(self._connected)
+
+    @property
+    def close_failures(self) -> dict[str, str]:
+        """Sanitized teardown diagnostics; returning does not imply all drivers closed."""
+        return dict(self._close_failures)
 
     async def discover(self) -> list[DeviceCapabilityManifest]:
         async with self._discovery_lock:
@@ -533,15 +539,15 @@ class HardwareRuntime:
             )
         try:
             receipt = await task
+            if receipt.status is CommandStatus.UNKNOWN:
+                await self._stop_uncertain_execution(command.device_id, run_id=run_id)
         except asyncio.CancelledError:
             current = asyncio.current_task()
-            if current is not None and current.cancelling():
+            if (
+                current is not None and current.cancelling()
+            ) or command.device_id in self._leases:
                 await asyncio.shield(
-                    self.stop(
-                        command.device_id,
-                        reason="command cancelled by caller",
-                        run_id=run_id,
-                    )
+                    self._stop_uncertain_execution(command.device_id, run_id=run_id)
                 )
             await self._record(
                 run_id,
@@ -551,6 +557,7 @@ class HardwareRuntime:
             )
             raise
         except Exception as exc:
+            await self._stop_uncertain_execution(command.device_id, run_id=run_id)
             await self._record(
                 run_id,
                 "command_failed",
@@ -567,20 +574,7 @@ class HardwareRuntime:
                     self._inflight.pop(command.device_id)
                 self._busy.discard(command.device_id)
 
-        if (
-            receipt.device_id != command.device_id
-            or receipt.command_id != command.command_id
-        ):
-            with contextlib.suppress(HardwareRuntimeError):
-                await self.stop(
-                    command.device_id,
-                    reason="adapter returned a mismatched command receipt",
-                    run_id=run_id,
-                )
-            raise HardwareRuntimeError(
-                "Hardware adapter execute returned a mismatched receipt",
-                code="adapter_contract",
-            )
+        await self._require_command_receipt(command, receipt, run_id=run_id)
 
         event_kind = {
             CommandStatus.COMPLETED: "command_completed",
@@ -599,6 +593,42 @@ class HardwareRuntime:
             payload={"status": receipt.status.value},
         )
         return receipt
+
+    async def _require_command_receipt(
+        self, command: HardwareCommand, receipt: CommandReceipt, *, run_id: str
+    ) -> None:
+        if (
+            receipt.device_id != command.device_id
+            or receipt.command_id != command.command_id
+        ):
+            with contextlib.suppress(HardwareRuntimeError):
+                await self.stop(
+                    command.device_id,
+                    reason="adapter returned a mismatched command receipt",
+                    run_id=run_id,
+                )
+            raise HardwareRuntimeError(
+                "Hardware adapter execute returned a mismatched receipt",
+                code="adapter_contract",
+            )
+
+    async def _stop_uncertain_execution(self, device_id: str, *, run_id: str) -> None:
+        # Once dispatched, a transport error cannot establish that motion ended.
+        # stop revokes the lease/arming before I/O and retains its interlock on
+        # NACK, failure or cancellation. Preserve the original command outcome.
+        try:
+            await self._stop_with_timeout(
+                device_id, reason="command outcome uncertain", run_id=run_id
+            )
+
+        except HardwareRuntimeError:
+            pass
+        except asyncio.CancelledError:
+            current = asyncio.current_task()
+            if current is not None and current.cancelling():
+                raise
+            # A driver-local stop cancellation must not replace the command's
+            # failure/UNKNOWN. stop has already retained its unconfirmed interlock.
 
     async def _mark_verification_required(
         self,
@@ -1074,6 +1104,7 @@ class HardwareRuntime:
         return results
 
     async def aclose(self) -> None:
+        self._close_failures.clear()
         async with self._lock:
             connected = set(self._connected)
             connecting = dict(self._connecting)
@@ -1088,32 +1119,39 @@ class HardwareRuntime:
             adapter = self._device_adapters.get(device_id)
             if adapter is None:
                 continue
-            with contextlib.suppress(Exception):
-                async with asyncio.timeout(self._global_stop_timeout_seconds):
-                    await adapter.stop(device_id, "hardware runtime closing")
+            await self._close_operation(
+                f"stop:{device_id}",
+                self._close_stop(adapter, device_id, "hardware runtime closing"),
+            )
         active_tasks = [*inflight, *(attempt.task for attempt in connecting.values())]
         for task in active_tasks:
             if not task.done():
                 task.cancel()
-        for task in active_tasks:
-            with contextlib.suppress(BaseException):
-                await task
+        for index, task in enumerate(active_tasks):
+            await self._close_operation(
+                f"cancel:{index}", self._join_cancelled_task(task)
+            )
         for device_id in arming_devices:
             adapter = self._device_adapters.get(device_id)
             if adapter is None:
                 continue
-            with contextlib.suppress(Exception):
-                async with asyncio.timeout(self._global_stop_timeout_seconds):
-                    await adapter.stop(device_id, "post-arm runtime close confirmation")
+            await self._close_operation(
+                f"post-arm-stop:{device_id}",
+                self._close_stop(
+                    adapter, device_id, "post-arm runtime close confirmation"
+                ),
+            )
         for device_id in sorted(connected):
             adapter = self._device_adapters.get(device_id)
             if adapter is None:
                 continue
-            with contextlib.suppress(Exception):
-                await adapter.disconnect(device_id)
+            await self._close_operation(
+                f"disconnect:{device_id}", adapter.disconnect(device_id)
+            )
         for adapter in self._adapters.values():
-            with contextlib.suppress(Exception):
-                await adapter.aclose()
+            await self._close_operation(
+                f"aclose:{adapter.adapter_id}", adapter.aclose()
+            )
         self._connected.clear()
         self._leases.clear()
         self._released_leases.clear()
@@ -1123,6 +1161,50 @@ class HardwareRuntime:
         self._inflight.clear()
         self._connecting.clear()
         self._stop_required.clear()
+
+    async def _close_operation(self, label: str, operation: Awaitable[object]) -> None:
+        try:
+            async with asyncio.timeout(self._global_stop_timeout_seconds):
+                await operation
+        except asyncio.CancelledError:
+            current = asyncio.current_task()
+            if current is not None and current.cancelling():
+                raise
+            # Driver-local cancellation is a failed cleanup, not operator intent.
+            reason = "CancelledError"
+        except Exception as exc:
+            # Driver-provided text and error codes are untrusted diagnostics.
+            if isinstance(exc, TimeoutError):
+                reason = "TimeoutError"
+            elif (
+                isinstance(exc, HardwareRuntimeError) and exc.code == "stop_unconfirmed"
+            ):
+                reason = "stop_unconfirmed"
+            else:
+                reason = "adapter_error"
+        else:
+            return
+        self._close_failures[label] = reason
+        logger.warning(
+            "Hardware cleanup incomplete operation=%s error=%s", label, reason
+        )
+
+    @staticmethod
+    async def _join_cancelled_task(task: asyncio.Task[object]) -> None:
+        try:
+            await task
+        except asyncio.CancelledError:
+            current = asyncio.current_task()
+            if current is not None and current.cancelling():
+                raise
+
+    @staticmethod
+    async def _close_stop(adapter: DeviceAdapter, device_id: str, reason: str) -> None:
+        receipt = await adapter.stop(device_id, reason)
+        if receipt.device_id != device_id or not receipt.acknowledged:
+            raise HardwareRuntimeError(
+                "Cleanup stop not acknowledged", code="stop_unconfirmed"
+            )
 
     async def _adapter_for(self, device_id: str) -> DeviceAdapter:
         if adapter := self._device_adapters.get(device_id):

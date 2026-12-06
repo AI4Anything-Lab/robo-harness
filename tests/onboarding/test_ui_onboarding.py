@@ -388,6 +388,10 @@ async def test_ui_keeps_manual_flow_when_browser_sign_in_is_unsupported() -> Non
         await _pass_welcome_screen(pilot)
         await _pass_theme_selection_screen(pilot)
         await _wait_for(lambda: isinstance(pilot.app.screen, ApiKeyScreen), pilot)
+        assert app.screen.query_one("#config-docs-link", Link).url == (
+            "https://github.com/AI4Anything-Lab/robo-harness/blob/"
+            "robo-v0.1.1/docs/getting-started.md"
+        )
         input_widget = app.screen.query_one("#key", Input)
         await pilot.press(*api_key_value)
         assert input_widget.value == api_key_value

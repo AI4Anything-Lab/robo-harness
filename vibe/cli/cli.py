@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 from pathlib import Path
+import shlex
 import sys
 from typing import TYPE_CHECKING
 
@@ -21,7 +22,7 @@ from vibe.core.config import MissingAPIKeyError, VibeConfigSchema, load_dotenv_v
 from vibe.core.config.default_orchestrator import build_default_orchestrator
 from vibe.core.config.layer import ConfigStorageError
 from vibe.core.config.orchestrator import ConfigOrchestrator
-from vibe.core.paths import HISTORY_FILE
+from vibe.core.paths import GLOBAL_ENV_FILE, HISTORY_FILE, VIBE_HOME
 from vibe.core.telemetry.build_metadata import build_launch_context
 from vibe.core.telemetry.types import LaunchContext
 from vibe.observability.sentry import init_sentry
@@ -96,8 +97,10 @@ def require_api_key_or_onboard(
     except MissingAPIKeyError as e:
         if not interactive:
             print(
-                f"Error: {e}. Set the environment variable (e.g. in ~/.vibe/.env "
-                "or your shell), or run `vibe --setup` once interactively.",
+                f"Error: {e}. Set the environment variable in your shell or "
+                f"{GLOBAL_ENV_FILE.path}, or run "
+                f"`VIBE_HOME={shlex.quote(str(VIBE_HOME.path))} robo --setup` "
+                "once interactively for this profile.",
                 file=sys.stderr,
             )
             sys.exit(1)

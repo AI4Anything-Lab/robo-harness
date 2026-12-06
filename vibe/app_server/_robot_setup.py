@@ -26,7 +26,9 @@ async def setup_robot(
         agent.config.require_active_provider_api_key()
         response.model_configured = True
     except (ValueError, RuntimeError):
-        response.issues.append("模型配置或凭据不可用，请检查 /model 和模型服务配置。")
+        response.issues.append(
+            "Model configuration or credentials unavailable. Check /model and your provider settings."
+        )
     runtime = agent.hardware_runtime
     try:
         async with asyncio.timeout(90):
@@ -40,12 +42,14 @@ async def setup_robot(
                 response.selection_confirmed = True
             elif selected:
                 response.issues.append(
-                    "上次选择的机器人本次未能确认，请检查连接后重新读取。"
+                    "The previous robot selection could not be confirmed. Check the connection and read again."
                 )
             if not params.connect:
                 return response
             if params.device_id not in device_ids:
-                response.issues.append("所选机器人已不可用，请刷新列表。")
+                response.issues.append(
+                    "The selected robot is unavailable. Refresh the device list."
+                )
                 return response
             assert params.device_id is not None
             run_id = f"operator-setup-{uuid4().hex}"
@@ -62,11 +66,11 @@ async def setup_robot(
         # Return a bounded classification, never stringify arbitrary exceptions.
         if isinstance(exc, HardwareRuntimeError) and exc.code == "stop_required":
             response.issues.append(
-                "机器人状态待确认，请先按 Ctrl+Shift+X 请求停止，收到有效 ACK 后再重新连接。"
+                "Robot state is unconfirmed. Press Ctrl+Shift+X to stop; reconnect only after a valid ACK."
             )
         else:
             response.issues.append(
-                f"机器人发现或连接失败（{type(exc).__name__}）。请检查 /mcp 中的机器人连接配置。"
+                f"Robot discovery or connection failed ({type(exc).__name__}). Check the robot connection in /mcp."
             )
     return response
 
