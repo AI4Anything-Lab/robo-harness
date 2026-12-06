@@ -20,7 +20,7 @@ from vibe.setup.onboarding.base import OnboardingScreen
 
 MISTRAL_PROVIDER_NAME = "mistral"
 MISTRAL_PROVIDER_HELP_NAME = "Mistral"
-CONFIG_DOCS_URL = "https://github.com/AI4Anything-Lab/robo-harness/blob/robo-v0.1.1/docs/getting-started.md"
+CONFIG_DOCS_URL = "https://github.com/AI4Anything-Lab/robo-harness/blob/robo-v0.1.2/docs/getting-started.md"
 
 
 class ApiKeyScreen(OnboardingScreen):

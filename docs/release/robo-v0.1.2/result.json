@@ -1,0 +1,53 @@
+{
+  "acceptance_source_commit": "3877a7b01a8da91350b92a73caa2c84f867f71ec",
+  "date": "2026-12-06",
+  "task": "Lift",
+  "seed": 4701,
+  "task_text": "Connect to the simulated Panda mujoco-panda-1, acquire a lease and arm it. Use the available RGB-D observations to grasp and lift the red cube. Independently verify lift_object, then stop, confirm the stop ACK, disarm and release the lease. Report task verification and cleanup separately. Operate only the simulator; do not reset the scene, read historical policies or simulator object truth. Generate your own restricted policies from current observations.",
+  "model": {
+    "reported_name": "claude-opus-5-5",
+    "temperature": 1,
+    "configured_thinking": "off",
+    "response_allowance": 128000
+  },
+  "h1": "h1-v8-v9",
+  "surface_available": true,
+  "task_wide_limits": null,
+  "automatic_generation_recovery": false,
+  "environment": "existing installation; separate clean-venv install/render/connect check passed",
+  "verification": "passed inside policy and separate verifier",
+  "actor_cleanup": {
+    "stop_ack": true,
+    "disarmed": true,
+    "lease_released": true
+  },
+  "fallback_cleanup": "separately recorded, not used to infer actor success",
+  "elapsed_seconds": 72.17260217666626,
+  "requests": 11,
+  "policies": {
+    "rejected_before_action": 1,
+    "completed": 1
+  },
+  "action_count": 5,
+  "statement_count": 243,
+  "input_tokens": 455544,
+  "output_tokens": 4002,
+  "cache_read_tokens": 354651,
+  "cache_reported_requests": 11,
+  "cost": null,
+  "video_seconds": 6.7,
+  "video_frames": 134,
+  "processes_remaining": 0,
+  "limitations": [
+    "One fixed simulation trial, not a success-rate or cost-benefit estimate.",
+    "Automatic tool approval for this simulator acceptance; first-run guide uses interactive approval.",
+    "Full private conversations/configurations are not included.",
+    "Fresh-venv connection is not fresh-venv autonomous acceptance."
+  ],
+  "sha256": {
+    "lift-4701.mp4": "c05875562ef3ee39747f6fc7943d144eb699e4b16d1ba08ac162948546a02675",
+    "lift-4701-final.png": "7b0da278007be1a2fc5f529ec28abfd24b95134ad6d4418bd4e524e0be1c270d",
+    "lift-4701-policy.py.txt": "db889407e4c09e730cf50dcf20fc7b9eb639900db76fac6a6af754d80947d780",
+    "lift-4701-rejected-policy.py.txt": "11781f02f2b895f28dbe84f9fb19dc4e29d7ebff559f794845810bb3b8f403c5"
+  }
+}

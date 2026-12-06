@@ -8,7 +8,7 @@ hardware to this walkthrough.
 ## 1. Install this repository
 
 ```sh
-git clone --branch robo-v0.1.1 https://github.com/AI4Anything-Lab/robo-harness.git
+git clone --branch robo-v0.1.2 https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
 uv sync --locked --extra simulator --no-dev
 uv run --no-sync robo --help

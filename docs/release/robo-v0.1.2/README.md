@@ -1,9 +1,9 @@
-# Robo v0.1.2 candidate: lifecycle and session reliability
+# Robo v0.1.2 source preview: lifecycle and session reliability
 
-**Unpublished candidate.** This directory is preparation for a patch release;
-it does not establish that a `robo-v0.1.2` tag or downloadable release exists.
-The public first-run guide remains pinned to the existing `robo-v0.1.1` tag.
-Do not move that tag to publish these fixes.
+A patch release for Apple Silicon Mac, Panda simulation and the Legacy CLI.
+Install the immutable `robo-v0.1.2` source tag using the
+[first-run guide](../../getting-started.md). No Robo PyPI or binary package is
+published; previous tags remain unchanged.
 
 ## Changes
 
@@ -28,7 +28,8 @@ Do not move that tag to publish these fixes.
 
 Earlier changes on the development branch since v0.1.1 also cover onboarding,
 update isolation, cancellation/stream handling and release documentation.
-Review the full tag-to-candidate diff when publishing.
+These include preserving the active profile in missing-key setup, stopping
+after uncertain command execution and bounding cooperative driver teardown.
 
 ## Acceptance scope
 
@@ -60,9 +61,20 @@ The model, H1 bundle, RGB-D inputs, controller and continuous task execution
 remain unchanged. Automatic generation recovery stays disabled. No new user
 configuration fields or managed-config/backend allowlist changes are required.
 
-Before publication, attach the final accepted commit and reviewed evidence
-links. Local raw logs and profiles
-are not public release assets and must be reviewed before sharing.
+Acceptance source: `3877a7b01a8da91350b92a73caa2c84f867f71ec`. The release
+adds public evidence and updates installation links; its only subsequent
+product-code change is the onboarding documentation URL.
+
+[Original video](lift-4701.mp4) · [Generated policy](lift-4701-policy.py.txt) ·
+[Rejected first policy](lift-4701-rejected-policy.py.txt) ·
+[Result, protocol and asset hashes](result.json).
+
+![Lift final frame](lift-4701-final.png)
+
+The generated policies are evidence, not a recommended reusable controller.
+For example, this successful policy does not block all dependent actions on
+a failed motion receipt. Do not treat one success as validation of all its
+branches. Private raw logs and profiles are not published.
 
 ## Rollback
 

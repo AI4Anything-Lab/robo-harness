@@ -4,6 +4,15 @@ This page separates selected demonstrations, engineering tests and comparative
 experiments. It is not a leaderboard, a guarantee of success on new seeds, or
 physical-robot validation.
 
+## Patch acceptance, 2026-12-06
+
+[v0.1.2 Lift 4701](robo-v0.1.2/README.md): one natural-language CLI trial,
+11 requests, 72.2 s, independent verification and actor stop ACK/disarm/release.
+The first policy was rejected before action and is published alongside the
+successful policy and original video. Existing installation acceptance; a
+separate fresh environment passed installation/render/connection checks.
+This is a lifecycle and feedback regression, not a success-rate improvement.
+
 ## Source-preview acceptance, 2026-12-05
 
 [Fresh-environment Lift 4701](robo-v0.1.0/README.md): one fixed autonomous CLI run,

@@ -65,7 +65,7 @@ See the [evidence ledger](docs/release/evidence.md) for dates, versions and limi
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git, then:
 
 ```sh
-git clone --branch robo-v0.1.1 https://github.com/AI4Anything-Lab/robo-harness.git
+git clone --branch robo-v0.1.2 https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
 uv sync --locked --extra simulator --no-dev
 ```
