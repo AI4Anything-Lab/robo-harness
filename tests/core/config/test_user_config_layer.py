@@ -10,8 +10,8 @@ import pytest
 from vibe.core.config._migration import migrate_config_layers
 from vibe.core.config.fingerprint import create_file_fingerprint
 from vibe.core.config.layer import (
+    ConfigParseError,
     ConfigStorageError,
-    LayerImplementationError,
     LayerNotLoadedError,
 )
 from vibe.core.config.layers import _base
@@ -378,8 +378,12 @@ async def test_invalid_toml_raises(tmp_working_directory: Path) -> None:
     path = tmp_working_directory / random_config_file_name()
     path.write_text("this is not valid = = = toml [[[")
     layer = UserConfigLayer(path=path)
-    with pytest.raises(LayerImplementationError, match="_build_config_snapshot"):
+    with pytest.raises(ConfigParseError) as error:
         await layer.load()
+    assert type(error.value).__name__ == "ConfigParseError"
+    assert str(path) in str(error.value)
+    assert "line 1" in str(error.value)
+    assert "this is not valid" not in str(error.value)
 
 
 @pytest.mark.asyncio

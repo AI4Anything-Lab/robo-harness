@@ -97,6 +97,18 @@ class ConfigStorageError(ConfigLayerError):
         self.operation = operation
 
 
+class ConfigParseError(ConfigLayerError):
+    """A malformed config file, with a source-free diagnostic for delivery surfaces."""
+
+    def __init__(self, layer_name: str, path: Path, location: str) -> None:
+        super().__init__(
+            layer_name,
+            f"Invalid TOML in {path} ({location}). Fix this config file and retry.",
+        )
+        self.path = path
+        self.location = location
+
+
 @dataclass(frozen=True, slots=True)
 class _LayerState[S: BaseModel]:
     is_trusted: bool | None = None
@@ -233,7 +245,7 @@ class ConfigLayer[S: BaseModel](ABC):
                     data=self.validate_output(snapshot.data),
                     fingerprint=snapshot.fingerprint,
                 )
-            except (ConcurrencyConflictError, ConfigStorageError):
+            except (ConcurrencyConflictError, ConfigStorageError, ConfigParseError):
                 raise
             except Exception as e:
                 raise LayerImplementationError(

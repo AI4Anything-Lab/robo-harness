@@ -6,12 +6,25 @@ import tomllib
 import pytest
 
 from vibe.core.config.fingerprint import create_file_fingerprint
-from vibe.core.config.layer import UntrustedLayerError
+from vibe.core.config.layer import ConfigParseError, UntrustedLayerError
 from vibe.core.config.layers.project import ProjectConfigLayer
 from vibe.core.config.patch import AddOperationPatch, ConfigPatch, ReplaceOperationPatch
 from vibe.core.config.types import MISSING_BACKING_STORE_DATA_FINGERPRINT
 from vibe.core.paths._vibe_home import GlobalPath
 from vibe.core.trusted_folders import trusted_folders_manager
+
+
+@pytest.mark.asyncio
+async def test_invalid_trusted_project_toml_has_safe_location(tmp_working_directory):
+    trusted_folders_manager.add_trusted(tmp_working_directory)
+    path = tmp_working_directory / ".vibe" / "config.toml"
+    path.parent.mkdir(parents=True)
+    path.write_text('"sensitive-test-key" = 1\n"sensitive-test-key" = 2\n')
+    with pytest.raises(ConfigParseError) as error:
+        await ProjectConfigLayer(path=tmp_working_directory).load()
+    assert str(path) in str(error.value)
+    assert "line 2" in str(error.value)
+    assert "sensitive-test-key" not in str(error.value)
 
 
 @pytest.mark.asyncio

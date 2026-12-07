@@ -5,13 +5,19 @@ import asyncio
 from collections.abc import Mapping
 import os
 from pathlib import Path
+import re
 import tempfile
 import tomllib
 
 import tomli_w
 
 from vibe.core.config.fingerprint import capture_stable_file, create_file_fingerprint
-from vibe.core.config.layer import ConfigLayer, ConfigStorageError, RawConfig
+from vibe.core.config.layer import (
+    ConfigLayer,
+    ConfigParseError,
+    ConfigStorageError,
+    RawConfig,
+)
 from vibe.core.config.models import (
     ModelConfig,
     normalize_model_configs,
@@ -38,6 +44,16 @@ class BaseTomlConfigLayer(ConfigLayer[RawConfig]):
             return await asyncio.to_thread(_read_toml_snapshot, self._target_path)
         except OSError as e:
             raise ConfigStorageError(self.name, self._target_path, "read") from e
+        except tomllib.TOMLDecodeError as e:
+            # Python 3.12 exposes location only in the message. Extract its safe
+            # suffix: other parts may include user-supplied keys or values.
+            match = re.search(r"\(at (line \d+, column \d+|end of document)\)$", str(e))
+            location = match[1] if match else "location unavailable"
+            raise ConfigParseError(self.name, self._target_path, location) from e
+        except UnicodeDecodeError as e:
+            raise ConfigParseError(
+                self.name, self._target_path, f"invalid UTF-8 at byte {e.start + 1}"
+            ) from e
 
     async def _save_to_store(self, next_config: RawConfig) -> str:
         try:

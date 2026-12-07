@@ -13,6 +13,68 @@ from vibe.core.hardware import (
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "control", ["break", "continue", "while False:\n    pass\nelse:\n    break"]
+)
+async def test_loop_control_rejected_before_any_action(tmp_path: Path, control: str):
+    runtime = HardwareRuntime.simulated(trace_dir=tmp_path / "trace")
+    try:
+        await runtime.connect("sim-arm-1", run_id="test")
+        lease = await runtime.acquire_lease("sim-arm-1", owner="test", run_id="test")
+        await runtime.arm("sim-arm-1", lease_id=lease.lease_id, run_id="test")
+        with pytest.raises(HardwarePolicyError) as error:
+            await HardwarePolicyRunner(runtime, artifact_dir=tmp_path / "policies").run(
+                'fold_cloth(cloth="shirt")\n' + control,
+                device_id="sim-arm-1",
+                lease_id=lease.lease_id,
+                run_id="test",
+            )
+        assert error.value.code == "syntax"
+        assert error.value.line is not None
+        assert error.value.source_uri is not None
+        snapshot = await runtime.observe("sim-arm-1", run_id="test")
+        assert snapshot.state["folded_cloths"] == []
+        assert snapshot.status == "armed"
+    finally:
+        await runtime.aclose()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_key", [False, True])
+async def test_dictionary_action_evaluation_order(tmp_path: Path, invalid_key: bool):
+    runtime = HardwareRuntime.simulated(trace_dir=tmp_path / "trace")
+    try:
+        await runtime.connect("sim-arm-1", run_id="test")
+        lease = await runtime.acquire_lease("sim-arm-1", owner="test", run_id="test")
+        await runtime.arm("sim-arm-1", lease_id=lease.lease_id, run_id="test")
+        runner = HardwarePolicyRunner(runtime, artifact_dir=tmp_path / "policies")
+        key = 'fold_cloth(cloth="a")' if invalid_key else 'str(fold_cloth(cloth="a"))'
+        source = (
+            "x = {"
+            + key
+            + ': fold_cloth(cloth="b"), str(fold_cloth(cloth="c")): fold_cloth(cloth="d")}'
+        )
+        if invalid_key:
+            with pytest.raises(HardwarePolicyError, match="unhashable"):
+                await runner.run(
+                    source,
+                    device_id="sim-arm-1",
+                    lease_id=lease.lease_id,
+                    run_id="test",
+                )
+        else:
+            await runner.run(
+                source, device_id="sim-arm-1", lease_id=lease.lease_id, run_id="test"
+            )
+        snapshot = await runtime.observe("sim-arm-1", run_id="test")
+        assert snapshot.state["folded_cloths"] == (
+            ["a", "b"] if invalid_key else ["a", "b", "c", "d"]
+        )
+    finally:
+        await runtime.aclose()
+
+
+@pytest.mark.asyncio
 async def test_policy_runs_code_against_manifest_actions_and_verifies_result(
     tmp_path: Path,
 ) -> None:
@@ -55,6 +117,28 @@ print(report["status"])
         result.source
     )
     await runtime.aclose()
+
+
+@pytest.mark.asyncio
+async def test_valid_nested_loop_control_still_executes(tmp_path):
+    runtime = HardwareRuntime.simulated(trace_dir=tmp_path / "trace")
+    try:
+        await runtime.connect("sim-arm-1", run_id="test")
+        lease = await runtime.acquire_lease("sim-arm-1", owner="test", run_id="test")
+        await runtime.arm("sim-arm-1", lease_id=lease.lease_id, run_id="test")
+        result = await HardwarePolicyRunner(
+            runtime, artifact_dir=tmp_path / "policies"
+        ).run(
+            'for i in range(3):\n    if i == 0:\n        continue\n    while False:\n        pass\n    else:\n        fold_cloth(cloth="shirt")\n        break\nverify("cloth_folded", cloth="shirt")',
+            device_id="sim-arm-1",
+            lease_id=lease.lease_id,
+            run_id="test",
+        )
+        assert len(result.receipts) == 1
+        assert result.report is not None
+        assert result.report.status == "passed"
+    finally:
+        await runtime.aclose()
 
 
 @pytest.mark.asyncio

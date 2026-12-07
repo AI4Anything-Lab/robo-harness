@@ -533,11 +533,14 @@ class _PolicyInterpreter:
         if isinstance(expression, ast.Tuple):
             return tuple([await self._evaluate(item) for item in expression.elts])
         if isinstance(expression, ast.Dict):
-            keys = [
-                await self._evaluate(cast(ast.expr, item)) for item in expression.keys
-            ]
-            values = [await self._evaluate(item) for item in expression.values]
-            return dict(zip(keys, values, strict=True))
+            result = {}
+            for key_node, value_node in zip(
+                expression.keys, expression.values, strict=True
+            ):
+                key = await self._evaluate(cast(ast.expr, key_node))
+                value = await self._evaluate(value_node)
+                result[key] = value
+            return result
         if isinstance(expression, ast.Subscript):
             value = await self._evaluate(expression.value)
             key = await self._evaluate(expression.slice)
@@ -880,6 +883,14 @@ def _parse_policy(
                 direct_action_names=direct_action_names,
                 verification_names=verification_names,
             )
+    # Parsing alone accepts break/continue outside loops. Compile only to check
+    # contextual syntax after the whitelist; the bytecode is never executed.
+    try:
+        compile(module, "<hardware-policy>", "exec")
+    except SyntaxError as exc:
+        raise HardwarePolicyError(
+            exc.msg, code="syntax", line=exc.lineno, column=exc.offset
+        ) from exc
     return module
 
 

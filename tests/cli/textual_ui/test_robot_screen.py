@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
+from textual.app import App
 from textual.widgets import Button, Select, Static
 
 from tests.conftest import build_test_vibe_app, build_test_vibe_config, wait_until
@@ -11,9 +13,49 @@ from vibe.app_server.models import (
     HardwareEvidenceOutput,
     HardwareSnapshotOutput,
 )
-from vibe.app_server.protocol import HardwareSetupResponse
+from vibe.app_server.protocol import HardwareSetupCancelResponse, HardwareSetupResponse
 from vibe.cli.commands import CommandRegistry
 from vibe.cli.textual_ui.screens.robot import RobotScreen
+
+
+@pytest.mark.asyncio
+async def test_queued_idle_close_events_are_idempotent():
+    app = App()
+    async with app.run_test(size=(80, 24)) as pilot:
+        screen = RobotScreen(AsyncMock(return_value=HardwareSetupResponse()))
+        await app.push_screen(screen)
+        await pilot.pause()
+        button = screen.query_one("#robot-close", Button)
+        screen.post_message(Button.Pressed(button))
+        screen.post_message(Button.Pressed(button))
+        await pilot.pause()
+        assert len(app.screen_stack) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("error", [asyncio.CancelledError, RuntimeError])
+async def test_close_can_be_retried_after_cancellation_failure(error):
+    started = asyncio.Event()
+
+    async def setup(*args, **kwargs):
+        started.set()
+        await asyncio.Event().wait()
+        return HardwareSetupResponse()
+
+    cancel = AsyncMock(side_effect=[error(), HardwareSetupCancelResponse(settled=True)])
+    app = App()
+    async with app.run_test() as pilot:
+        screen = RobotScreen(setup, cancel=cancel)
+        await app.push_screen(screen)
+        await asyncio.wait_for(started.wait(), 1)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert app.screen is screen
+        assert cancel.await_count == 1
+        await pilot.press("escape")
+        await pilot.pause()
+        assert app.screen is not screen
+        assert cancel.await_count == 2
 
 
 def response(*, connected=False):

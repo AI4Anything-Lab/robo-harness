@@ -59,7 +59,7 @@ class RobotScreen(ModalScreen[None]):
         self._cancel = cancel
         self._operation_id: str | None = None
         self._load_task: asyncio.Task[object] | None = None
-        self._closing = False
+        self._close_requested = False
         self._response = HardwareSetupResponse()
         self._busy = False
         self._image_uri: str | None = None
@@ -279,12 +279,12 @@ class RobotScreen(ModalScreen[None]):
                 self.notify("Cannot open the current image.", severity="warning")
 
     def action_close(self) -> None:
-        if self._closing:
+        if self._close_requested:
             return
+        self._close_requested = True
         if not self._busy:
             self.dismiss(None)
             return
-        self._closing = True
         self.run_worker(self._cancel_and_close())
 
     async def _cancel_and_close(self) -> None:
@@ -303,9 +303,11 @@ class RobotScreen(ModalScreen[None]):
                 with suppress(asyncio.CancelledError):
                     await task
             self.dismiss(None)
+        except asyncio.CancelledError:
+            self._close_requested = False
+            raise
         except Exception as exc:
             self.query_one("#robot-status", Static).update(
                 f"Cancellation not confirmed（{type(exc).__name__}），Retry; cancellation is only confirmed after the background check ends."
             )
-        finally:
-            self._closing = False
+            self._close_requested = False

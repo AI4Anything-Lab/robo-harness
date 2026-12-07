@@ -8,8 +8,9 @@ from typing import Any
 from rich import print as rprint
 from textual.app import App
 
-from vibe.branding import PRODUCT_NAME, PRODUCT_SLUG
+from vibe.branding import PRODUCT_NAME
 from vibe.cli.clipboard import copy_to_clipboard
+from vibe.cli.launch_command import format_launch_command
 from vibe.cli.theme import resolve_auto_theme, resolve_theme, resolve_theme_name
 from vibe.core.config import VibeConfigSchema
 from vibe.core.config._defaults import (
@@ -277,6 +278,8 @@ def run_onboarding(
     *,
     launch_context: LaunchContext | None = None,
     orchestrator: ConfigOrchestrator[VibeConfigSchema] | None = None,
+    legacy_harness: bool = False,
+    experimental_harness: bool = False,
 ) -> ConfigOrchestrator[VibeConfigSchema]:
     resolved_orchestrator = orchestrator
     if resolved_orchestrator is None:
@@ -318,9 +321,12 @@ def run_onboarding(
                 "settings manually.[/]\n"
             )
         case "completed":
-            rprint(
-                f'\nSetup complete 🎉. Run "{PRODUCT_SLUG}" to start using the '
-                f"{PRODUCT_NAME} CLI.\n"
+            command = format_launch_command(
+                legacy_harness=legacy_harness, experimental_harness=experimental_harness
+            )
+            # Plain print preserves shell quoting, markup-like paths and long lines.
+            print(
+                f"\nSetup complete 🎉. Start the {PRODUCT_NAME} CLI with:\n{command}\n"
             )
     theme = (
         onboarding_app.selected_theme

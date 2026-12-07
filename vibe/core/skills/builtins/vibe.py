@@ -84,10 +84,16 @@ press. `Ctrl+Z` suspends on POSIX (resume with `fg`).
 
 Robo is a source developer preview. `robo update` / `--check-upgrade`
 prints the Robo release and source-update guide; it never installs a package.
+This static guide works even when the profile's TOML configuration is malformed.
 Legacy automatic update checks are inactive in this fork, even for existing
 profiles. Select an accepted Robo tag, clone into a separate directory and
 preserve your configuration and local edits. The upstream PyPI/Homebrew
 `mistral-vibe` package is not an update of Robo.
+
+After `robo --setup`, copy the printed launch command: it preserves the current
+installation, `VIBE_HOME` profile and working directory with shell-safe quoting.
+Malformed TOML at startup is reported with the file path and location; repair
+that file before restarting. Diagnostics do not print config contents.
 
 ### Version
 

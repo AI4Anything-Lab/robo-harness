@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+import shlex
 import sys
 from typing import override
 
@@ -89,4 +91,27 @@ def test_successfully_completes(
     onboarding.run_onboarding(StubApp("completed"))
 
     out = capsys.readouterr().out
-    assert 'Setup complete 🎉. Run "robo" to start using the Robo CLI.' in out
+    assert "Setup complete" in out
+    assert "VIBE_HOME=" in out
+
+
+@pytest.mark.parametrize("experimental", [False, True])
+def test_setup_command_preserves_profile_installation_and_mode(
+    tmp_path, monkeypatch, capsys, experimental
+):
+    profile = tmp_path / "profile '[red] $literal"
+    workdir = tmp_path / "workspace with spaces"
+    workdir.mkdir()
+    monkeypatch.setenv("VIBE_HOME", str(profile))
+    monkeypatch.chdir(workdir)
+    onboarding.run_onboarding(StubApp("completed"), experimental_harness=experimental)
+    output = capsys.readouterr().out
+    command = next(
+        line for line in output.splitlines() if line.startswith("VIBE_HOME=")
+    )
+    words = shlex.split(command)
+    assert words[0] == f"VIBE_HOME={profile}"
+    assert words[1] == str(Path(sys.executable).with_name("robo"))
+    assert words[words.index("--workdir") + 1] == str(workdir.resolve())
+    assert ("--experimental-harness" in words) is experimental
+    assert "--auto-approve" not in words

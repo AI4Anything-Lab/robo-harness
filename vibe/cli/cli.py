@@ -20,7 +20,7 @@ from vibe.cli.update_notifier import (
 )
 from vibe.core.config import MissingAPIKeyError, VibeConfigSchema, load_dotenv_values
 from vibe.core.config.default_orchestrator import build_default_orchestrator
-from vibe.core.config.layer import ConfigStorageError
+from vibe.core.config.layer import ConfigParseError, ConfigStorageError
 from vibe.core.config.orchestrator import ConfigOrchestrator
 from vibe.core.paths import GLOBAL_ENV_FILE, HISTORY_FILE, VIBE_HOME
 from vibe.core.telemetry.build_metadata import build_launch_context
@@ -75,6 +75,9 @@ def load_config_orchestrator_or_exit() -> ConfigOrchestrator[VibeConfigSchema]:
     except ValidationError as e:
         rprint(f"[yellow]{_format_config_validation_error(e)}[/]")
         sys.exit(1)
+    except ConfigParseError as e:
+        print(str(e), file=sys.stderr)
+        sys.exit(1)
     except ConfigStorageError as e:
         rprint(
             f"[yellow]Cannot {e.operation} the Vibe config file at {e.path}: "
@@ -89,7 +92,11 @@ def load_config_orchestrator_or_exit() -> ConfigOrchestrator[VibeConfigSchema]:
 
 
 def require_api_key_or_onboard(
-    orchestrator: ConfigOrchestrator[VibeConfigSchema], *, interactive: bool
+    orchestrator: ConfigOrchestrator[VibeConfigSchema],
+    *,
+    interactive: bool,
+    legacy_harness: bool = False,
+    experimental_harness: bool = False,
 ) -> ConfigOrchestrator[VibeConfigSchema]:
     try:
         orchestrator.config.require_active_provider_api_key()
@@ -108,7 +115,10 @@ def require_api_key_or_onboard(
         from vibe.setup.onboarding import run_onboarding
 
         return run_onboarding(
-            launch_context=_build_cli_launch_context(), orchestrator=orchestrator
+            launch_context=_build_cli_launch_context(),
+            orchestrator=orchestrator,
+            legacy_harness=legacy_harness,
+            experimental_harness=experimental_harness,
         )
 
 
@@ -343,24 +353,25 @@ def run_cli(args: argparse.Namespace) -> None:
 
         orchestrator = load_config_orchestrator_or_exit()
         run_onboarding(
-            launch_context=_build_cli_launch_context(), orchestrator=orchestrator
+            launch_context=_build_cli_launch_context(),
+            orchestrator=orchestrator,
+            legacy_harness=args.legacy_harness,
+            experimental_harness=args.experimental_harness,
         )
         sys.exit(0)
 
     try:
         update_cache_repository = FileSystemUpdateCacheRepository()
         if getattr(args, "check_upgrade", False):
-            from vibe.cli.theme import resolve_theme_name
-
-            config = load_config_orchestrator_or_exit().config
-            _run_check_upgrade(
-                update_cache_repository, theme=resolve_theme_name(config.theme)
-            )
+            _run_check_upgrade(update_cache_repository)
             sys.exit(0)
 
         is_interactive = args.prompt is None
         orchestrator = require_api_key_or_onboard(
-            load_config_orchestrator_or_exit(), interactive=is_interactive
+            load_config_orchestrator_or_exit(),
+            interactive=is_interactive,
+            legacy_harness=args.legacy_harness,
+            experimental_harness=args.experimental_harness,
         )
         config = orchestrator.config
         if is_interactive:

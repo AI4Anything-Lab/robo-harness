@@ -348,8 +348,11 @@ class RoboRunPolicy(
                 if field in {"receipts", "stdout"}
                 else [(field, policy[field])]
             )
+            serialized_output = json.dumps(step["output"], sort_keys=True)
             for path, value in candidates:
-                if step["output"] == value:
+                # Python equality conflates True, 1 and 1.0, including nested
+                # values. A reference must preserve the original JSON types.
+                if serialized_output == json.dumps(value, sort_keys=True):
                     step.pop("output")
                     step["output_ref"] = f"#/policy/{path}"
                     break

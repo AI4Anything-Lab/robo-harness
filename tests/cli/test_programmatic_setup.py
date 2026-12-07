@@ -106,7 +106,9 @@ def test_programmatic_mode_does_not_run_onboarding_on_missing_api_key(
     assert "~/.vibe/.env" not in err
 
 
+@pytest.mark.parametrize("experimental", [False, True])
 def test_interactive_mode_still_runs_onboarding_on_missing_api_key(
+    experimental: bool,
     monkeypatch: pytest.MonkeyPatch,
     load_orchestrator: OrchestratorLoader[VibeConfigSchema],
 ) -> None:
@@ -127,11 +129,18 @@ def test_interactive_mode_still_runs_onboarding_on_missing_api_key(
     ) -> ConfigOrchestrator[VibeConfigSchema]:
         onboarding_called.append(True)
         assert k["orchestrator"] is orchestrator
+        assert k["experimental_harness"] is experimental
+        assert k["legacy_harness"] is not experimental
         return orchestrator
 
     monkeypatch.setattr(onboarding_mod, "run_onboarding", fake_onboarding)
 
-    result = cli_mod.require_api_key_or_onboard(orchestrator, interactive=True)
+    result = cli_mod.require_api_key_or_onboard(
+        orchestrator,
+        interactive=True,
+        experimental_harness=experimental,
+        legacy_harness=not experimental,
+    )
     assert onboarding_called == [True]
     assert result.config.displayed_workdir == "/sentinel/workdir"
 
@@ -874,7 +883,7 @@ def test_run_cli_setup_resolves_config_before_onboarding(
 
 
 @pytest.mark.parametrize("argument", ["--check-upgrade", "update"])
-def test_run_cli_check_upgrade_loads_config_without_requiring_api_key(
+def test_run_cli_check_upgrade_skips_config_and_api_key(
     argument: str,
     monkeypatch: pytest.MonkeyPatch,
     load_orchestrator: OrchestratorLoader[VibeConfigSchema],
@@ -901,7 +910,9 @@ def test_run_cli_check_upgrade_loads_config_without_requiring_api_key(
         ),
     )
 
-    def fake_run_check_upgrade(_repository: object, *, theme: str | None) -> None:
+    def fake_run_check_upgrade(
+        _repository: object, *, theme: str | None = None
+    ) -> None:
         call["theme"] = theme
 
     monkeypatch.setattr(cli_mod, "_run_check_upgrade", fake_run_check_upgrade)
@@ -910,5 +921,5 @@ def test_run_cli_check_upgrade_loads_config_without_requiring_api_key(
         cli_mod.run_cli(args)
 
     assert exc_info.value.code == 0
-    assert call["theme"] == "dracula"
-    assert call["config_loaded"] is True
+    assert call["theme"] is None
+    assert "config_loaded" not in call
