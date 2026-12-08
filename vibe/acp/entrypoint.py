@@ -10,6 +10,7 @@ from vibe import __version__
 from vibe._experimental_harness import add_experimental_harness_argument
 from vibe.branding import PRODUCT_NAME
 from vibe.core.config.default_orchestrator import build_default_orchestrator
+from vibe.core.config.diagnostics import CONFIG_ERRORS, format_config_error
 from vibe.core.config.harness_files import init_harness_files_manager
 from vibe.core.paths import HISTORY_FILE, LOG_FILE
 from vibe.core.telemetry.build_metadata import build_launch_context
@@ -78,14 +79,18 @@ def main() -> None:
     bootstrap_config_files()
     args = parse_arguments()
     if args.setup:
-        run_onboarding(
-            launch_context=build_launch_context(
-                agent_entrypoint="acp",
-                agent_version=__version__,
-                client_name="vibe_acp",
-                client_version=__version__,
+        try:
+            run_onboarding(
+                launch_context=build_launch_context(
+                    agent_entrypoint="acp",
+                    agent_version=__version__,
+                    client_name="vibe_acp",
+                    client_version=__version__,
+                )
             )
-        )
+        except CONFIG_ERRORS as exc:
+            print(format_config_error(exc), file=sys.stderr)
+            sys.exit(1)
         sys.exit(0)
 
     try:

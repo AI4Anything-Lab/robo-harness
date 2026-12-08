@@ -824,6 +824,7 @@ def test_run_cli_runs_update_prompt_before_interactive_start(
     monkeypatch: pytest.MonkeyPatch,
     load_orchestrator: OrchestratorLoader[VibeConfigSchema],
 ) -> None:
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     args = _make_args(prompt=None)
     config = build_test_vibe_config()
     calls: list[str] = []
@@ -933,6 +934,7 @@ def test_run_cli_check_upgrade_skips_config_and_api_key(
 def test_onboarding_storage_failure_is_safe(
     setup, monkeypatch, tmp_path, capsys, load_orchestrator
 ):
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     from tests.onboarding.test_run_onboarding import StubApp
 
     orchestrator = load_orchestrator(build_test_vibe_config())
@@ -963,3 +965,50 @@ def test_onboarding_storage_failure_is_safe(
     assert "Cannot write" in result.err
     assert "Setup complete" not in result.out
     assert "SYNTHETIC_PRIVATE_FIELD" not in result.err
+
+
+@pytest.mark.parametrize(
+    "piped, prompt, initial, expected",
+    [
+        ("from pipe", None, None, "from pipe"),
+        ("from pipe", "explicit", None, "explicit"),
+        ("from pipe", None, "positional", "positional"),
+        ("", None, None, None),
+    ],
+)
+def test_piped_input_selects_programmatic_before_auth(
+    piped, prompt, initial, expected, monkeypatch, capsys, load_orchestrator
+):
+    from io import StringIO
+
+    stream = StringIO(piped)
+    monkeypatch.setattr(sys, "stdin", stream)
+    config = build_test_vibe_config()
+    orchestrator = load_orchestrator(config)
+    monkeypatch.setattr(
+        cli_mod, "load_config_orchestrator_or_exit", lambda: orchestrator
+    )
+    calls = []
+
+    def auth(value, *, interactive, **kwargs):
+        assert not interactive
+        calls.append("auth")
+        return value
+
+    monkeypatch.setattr(cli_mod, "require_api_key_or_onboard", auth)
+    monkeypatch.setattr(
+        cli_mod, "_run_interactive_mode", lambda **kwargs: pytest.fail("TUI")
+    )
+
+    def run(**kwargs):
+        calls.append(kwargs["prompt"])
+        return "offline result"
+
+    monkeypatch.setattr(programmatic_mod, "run_programmatic", run)
+    with pytest.raises(SystemExit) as exc:
+        cli_mod.run_cli(_make_args(prompt=prompt, initial_prompt=initial))
+    assert exc.value.code == (0 if expected else 1)
+    assert calls == (["auth", expected] if expected else [])
+    assert sys.stdin is stream
+    if not expected:
+        assert "No prompt" in capsys.readouterr().err

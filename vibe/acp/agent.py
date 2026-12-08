@@ -595,7 +595,7 @@ class VibeAcpAgent(AcpAgent):
                 intent, ResumeSessionIntent
             ):
                 raise SessionNotFoundError(intent.session_id) from exc
-            raise ConfigurationError(exc.error.message) from exc
+            raise ConfigurationError(exc.error.message) from None
         except ValueError as exc:
             raise ConfigurationError(str(exc)) from exc
         session_id = acp_session_id or app_server.session_id

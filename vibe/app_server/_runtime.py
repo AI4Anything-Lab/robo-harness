@@ -13,7 +13,7 @@ import threading
 from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
 
-from pydantic import JsonValue, ValidationError
+from pydantic import JsonValue
 
 from vibe import __version__
 from vibe._experimental_harness import (
@@ -74,6 +74,7 @@ from vibe.core.config import (
     build_default_orchestrator,
     resolve_api_key,
 )
+from vibe.core.config.diagnostics import CONFIG_ERRORS, format_config_error
 from vibe.core.config.harness_files import HarnessFilesManager
 from vibe.core.config.layers.growthbook import GrowthbookLayer
 from vibe.core.config.layers.overrides import OverridesLayer
@@ -1600,9 +1601,12 @@ class HarnessProcess:
         if options.trust_workspace:
             harness_files.trust_store.trust_for_session(cwd)
         overrides = _session_config_overrides(options)
-        config_orchestrator = await build_default_orchestrator(
-            overrides, harness_files=harness_files
-        )
+        try:
+            config_orchestrator = await build_default_orchestrator(
+                overrides, harness_files=harness_files
+            )
+        except CONFIG_ERRORS as exc:
+            raise RuntimeConfigurationError(format_config_error(exc)) from None
         await _apply_cached_experiment_variants(config_orchestrator)
         return _SessionConfig(
             config_orchestrator=config_orchestrator, harness_files=harness_files
@@ -1687,7 +1691,9 @@ class HarnessProcess:
                 raise
         except MissingAPIKeyError as exc:
             raise RuntimeAuthenticationError(exc.provider_name) from exc
-        except (ValidationError, ValueError) as exc:
+        except CONFIG_ERRORS as exc:
+            raise RuntimeConfigurationError(format_config_error(exc)) from None
+        except ValueError as exc:
             raise RuntimeConfigurationError(str(exc)) from exc
 
     async def _build_legacy_mcp_registry(

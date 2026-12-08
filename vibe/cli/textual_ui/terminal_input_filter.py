@@ -31,10 +31,13 @@ upstream limitation; remove the corresponding defense once the linked fix ships.
 from __future__ import annotations
 
 from collections.abc import Iterable
+from itertools import chain
 import os
 import re
 import sys
 
+from textual import constants
+from textual._time import get_time
 from textual._xterm_parser import XTermParser
 from textual.message import Message
 
@@ -121,23 +124,43 @@ class FilteringXTermParser(XTermParser):
         super().__init__(debug)
         self._sgr_mouse_requested = False
         self._pending_color_report = ""
+        self._escape_deadline: float | None = None
 
     def feed(self, data: str) -> Iterable[Message]:
         if not data:
+            pending_escape = self._pending_color_report == "\x1b"
             self._pending_color_report = ""
-            return super().feed(data)
+            self._escape_deadline = None
+            return chain(
+                super().feed("\x1b") if pending_escape else (), super().feed(data)
+            )
 
         self._maybe_restore_sgr_mouse(data)
         data = self._pending_color_report + data
         self._pending_color_report = ""
         filtered = filter_input(data)
         filtered, self._pending_color_report = _split_partial_color_report(filtered)
+        self._escape_deadline = (
+            get_time() + constants.ESCAPE_DELAY
+            if self._pending_color_report == "\x1b"
+            else None
+        )
         # An empty `data` is the driver's EOF signal and must reach the base
         # parser. But if a non-empty chunk was *entirely* noise, feeding the
         # resulting "" would wrongly trip EOF, so we yield nothing instead.
         if not filtered:
             return ()
         return super().feed(filtered)
+
+    def tick(self) -> Iterable[Message]:
+        # A lone ESC may prefix a fragmented OSC reply, but is also a key.
+        # Give the prefix one Escape interval, then let Textual apply its own
+        # sequence timeout. Known partial OSC replies stay buffered.
+        if self._escape_deadline is not None and get_time() >= self._escape_deadline:
+            self._escape_deadline = None
+            self._pending_color_report = ""
+            yield from super().feed("\x1b")
+        yield from super().tick()
 
     def _maybe_restore_sgr_mouse(self, data: str) -> None:
         # SGR reports mean the terminal is already in SGR mode; re-arm so the

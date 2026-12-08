@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from rich import print as rprint
 
 from vibe import __version__
-from vibe.cli.config_errors import CONFIG_ERRORS, format_config_error
 from vibe.cli.launch_command import format_launch_command
 from vibe.cli.session_exit import print_session_resume_message
 from vibe.cli.terminal_detect import detect_terminal
@@ -20,6 +19,7 @@ from vibe.cli.update_notifier import (
 )
 from vibe.core.config import MissingAPIKeyError, VibeConfigSchema, load_dotenv_values
 from vibe.core.config.default_orchestrator import build_default_orchestrator
+from vibe.core.config.diagnostics import CONFIG_ERRORS, format_config_error
 from vibe.core.config.orchestrator import ConfigOrchestrator
 from vibe.core.paths import GLOBAL_ENV_FILE, HISTORY_FILE
 from vibe.core.telemetry.build_metadata import build_launch_context
@@ -51,13 +51,7 @@ def get_prompt_from_stdin() -> str | None:
         content = sys.stdin.read().strip()
     except KeyboardInterrupt:
         return None
-    if content:
-        try:
-            sys.stdin = sys.__stdin__ = open("/dev/tty")
-        except OSError:
-            pass
-        return content
-    return None
+    return content or None
 
 
 def load_config_orchestrator_or_exit() -> ConfigOrchestrator[VibeConfigSchema]:
@@ -349,7 +343,17 @@ def run_cli(args: argparse.Namespace) -> None:
             _run_check_upgrade(update_cache_repository)
             sys.exit(0)
 
+        stdin_is_tty = sys.stdin.isatty()
+        stdin_prompt = get_prompt_from_stdin()
+        # Decide before authentication: a pipe must never enter onboarding.
+        # Normalize to an explicit programmatic prompt so exit/worktree handling
+        # also observes the selected mode. Explicit -p retains precedence.
+        if args.prompt is None and not stdin_is_tty:
+            args.prompt = args.initial_prompt or stdin_prompt or ""
         is_interactive = args.prompt is None
+        if not is_interactive and not (args.prompt or stdin_prompt):
+            print("Error: No prompt provided for programmatic mode", file=sys.stderr)
+            sys.exit(1)
         orchestrator = require_api_key_or_onboard(
             load_config_orchestrator_or_exit(),
             interactive=is_interactive,
@@ -364,7 +368,6 @@ def run_cli(args: argparse.Namespace) -> None:
             headless=not is_interactive,
             tags=_build_cli_launch_context().sentry_tags(),
         )
-        stdin_prompt = get_prompt_from_stdin()
         if is_interactive:
             _run_interactive_mode(
                 args=args,

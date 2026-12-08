@@ -94,6 +94,7 @@ from vibe.app_server.protocol import (
 )
 from vibe.core.agents.manager import AgentManager
 from vibe.core.config import VibeConfigSchema, build_default_orchestrator
+from vibe.core.config.diagnostics import CONFIG_ERRORS, format_config_error
 from vibe.core.config.harness_files import HarnessFilesManager
 from vibe.core.config.orchestrator import ConfigOrchestrator
 from vibe.core.git.errors import (
@@ -598,7 +599,12 @@ class HostRequestHandler:
         self, cwd: str | None
     ) -> ConfigOrchestrator[VibeConfigSchema]:
         session_files = self._harness_files.for_session(self._cwd(cwd))
-        orchestrator = await build_default_orchestrator(harness_files=session_files)
+        try:
+            orchestrator = await build_default_orchestrator(harness_files=session_files)
+        except CONFIG_ERRORS as exc:
+            raise RequestFailure(
+                ProtocolErrorCode.INVALID_PARAMS, format_config_error(exc)
+            ) from None
         # Match the session path so host reads (agents/list) see rollout flags
         # like smart_approve_available. Lazy import: _runtime imports _host.
         from vibe.app_server._runtime import _apply_cached_experiment_variants

@@ -217,3 +217,58 @@ def test_patch_driver_parser_ignores_unrelated_xterm_parser_binding(
     patch_driver_parser()
 
     assert helper.__dict__["XTermParser"] is sentinel
+
+
+def test_standalone_escape_is_emitted_after_bounded_ticks(monkeypatch):
+    from textual import _parser, constants
+
+    now = 100.0
+    monkeypatch.setattr(_parser, "get_time", lambda: now)
+    # The filter and Textual must use the same clock for this contract.
+    monkeypatch.setattr(terminal_input_filter, "get_time", lambda: now, raising=False)
+    parser = FilteringXTermParser()
+    assert list(parser.feed("\x1b")) == []
+    now += constants.ESCAPE_DELAY + 0.01
+    tokens = list(parser.tick())
+    now += constants.ESCAPE_DELAY + 0.01
+    tokens += list(parser.tick())
+    assert [t.key for t in tokens if isinstance(t, events.Key)] == ["escape"]
+    assert list(parser.tick()) == []
+    assert [t.key for t in parser.feed("x") if isinstance(t, events.Key)] == ["x"]
+
+
+def test_eof_flushes_standalone_escape():
+    parser = FilteringXTermParser()
+    assert list(parser.feed("\x1b")) == []
+    assert [t.key for t in parser.feed("") if isinstance(t, events.Key)] == ["escape"]
+
+
+@pytest.mark.parametrize("suffix", ["[A", "x"])
+def test_fragmented_escape_sequence_is_preserved(suffix, monkeypatch):
+    from textual import _parser
+
+    now = 100.0
+    monkeypatch.setattr(_parser, "get_time", lambda: now)
+    monkeypatch.setattr(terminal_input_filter, "get_time", lambda: now)
+    parser, native = FilteringXTermParser(), XTermParser()
+    assert list(parser.feed("\x1b")) == list(native.feed("\x1b")) == []
+    tokens = list(parser.feed(suffix))
+    expected = list(native.feed(suffix))
+    now += 1.0
+    tokens += list(parser.tick())
+    expected += list(native.tick())
+    assert [repr(t) for t in tokens] == [repr(t) for t in expected]
+
+
+def test_partial_color_report_survives_ticks(monkeypatch):
+    from textual import _parser
+
+    now = 100.0
+    monkeypatch.setattr(_parser, "get_time", lambda: now)
+    monkeypatch.setattr(terminal_input_filter, "get_time", lambda: now, raising=False)
+    parser = FilteringXTermParser()
+    assert list(parser.feed("\x1b]11;rgb:")) == []
+    now += 1.0
+    assert list(parser.tick()) == []
+    tokens = list(parser.feed("1e1e/1e1e/2e2e\x1b\\z"))
+    assert [t.key for t in tokens if isinstance(t, events.Key)] == ["z"]

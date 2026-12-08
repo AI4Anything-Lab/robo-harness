@@ -12,7 +12,6 @@ from vibe.app_server.mcp_catalog import (
     SessionlessMCPCatalog,
     create_sessionless_mcp_catalog,
 )
-from vibe.cli.config_errors import CONFIG_ERRORS, format_config_error
 from vibe.core.auth import MCPOAuthError
 from vibe.core.config import (
     MCPHttp,
@@ -22,6 +21,7 @@ from vibe.core.config import (
     MCPStreamableHttp,
     build_user_config_orchestrator,
 )
+from vibe.core.config.diagnostics import CONFIG_ERRORS, format_config_error
 from vibe.core.config.harness_files import (
     get_harness_files_manager,
     init_harness_files_manager,

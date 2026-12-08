@@ -94,9 +94,13 @@ After `robo --setup`, copy the printed launch command: it preserves the current
 installation, `VIBE_HOME` profile and working directory with shell-safe quoting.
 Malformed TOML at startup is reported with the file path and location; repair
 that file before restarting. Model identity errors name the config file and models
-field. Main CLI, setup and MCP commands use safe configuration diagnostics without
+field. Main CLI, setup, MCP and ACP session startup use safe configuration diagnostics without
 raw input values. Missing-key hints use this installation and profile, so they work
 without activating a virtual environment.
+
+Piped stdin selects programmatic mode before authentication; it never opens the
+onboarding UI. Explicit `-p` takes precedence over piped content; empty input
+without a prompt fails with an error. Interactive terminal startup is unchanged.
 
 ### Version
 

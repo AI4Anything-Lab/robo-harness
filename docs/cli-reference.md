@@ -143,7 +143,11 @@ This safety feature helps prevent accidental execution in sensitive directories.
 
 ### Programmatic Mode
 
-You can run Vibe non-interactively by piping input or using the `--prompt` flag. This is useful for scripting.
+You can run Robo non-interactively by piping input or using the `--prompt` flag.
+Piped input selects this mode before authentication: missing credentials produce
+an error instead of opening setup. An explicit prompt takes precedence over piped
+content; an empty pipe without a prompt exits with an error. A terminal session
+without `-p` remains interactive. This is useful for scripting.
 
 ```bash
 vibe --prompt "Refactor the main function in cli/main.py to be more modular."
