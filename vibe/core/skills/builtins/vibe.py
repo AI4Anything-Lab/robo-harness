@@ -93,7 +93,10 @@ preserve your configuration and local edits. The upstream PyPI/Homebrew
 After `robo --setup`, copy the printed launch command: it preserves the current
 installation, `VIBE_HOME` profile and working directory with shell-safe quoting.
 Malformed TOML at startup is reported with the file path and location; repair
-that file before restarting. Diagnostics do not print config contents.
+that file before restarting. Model identity errors name the config file and models
+field. Main CLI, setup and MCP commands use safe configuration diagnostics without
+raw input values. Missing-key hints use this installation and profile, so they work
+without activating a virtual environment.
 
 ### Version
 

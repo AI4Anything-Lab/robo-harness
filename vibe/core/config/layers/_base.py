@@ -13,6 +13,7 @@ import tomli_w
 
 from vibe.core.config.fingerprint import capture_stable_file, create_file_fingerprint
 from vibe.core.config.layer import (
+    ConfigDataError,
     ConfigLayer,
     ConfigParseError,
     ConfigStorageError,
@@ -20,6 +21,7 @@ from vibe.core.config.layer import (
 )
 from vibe.core.config.models import (
     ModelConfig,
+    ModelConfigNormalizationError,
     normalize_model_configs,
     serialize_model_configs,
 )
@@ -53,6 +55,14 @@ class BaseTomlConfigLayer(ConfigLayer[RawConfig]):
         except UnicodeDecodeError as e:
             raise ConfigParseError(
                 self.name, self._target_path, f"invalid UTF-8 at byte {e.start + 1}"
+            ) from e
+        except ModelConfigNormalizationError as e:
+            raise ConfigDataError(
+                self.name,
+                self._target_path,
+                "models",
+                "Each model must have a non-empty string alias or name. "
+                "Check model table keys and aliases, then retry.",
             ) from e
 
     async def _save_to_store(self, next_config: RawConfig) -> str:

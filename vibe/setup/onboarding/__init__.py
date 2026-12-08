@@ -320,14 +320,6 @@ def run_onboarding(
                 "`browser_auth_base_url` / `browser_auth_api_base_url` "
                 "settings manually.[/]\n"
             )
-        case "completed":
-            command = format_launch_command(
-                legacy_harness=legacy_harness, experimental_harness=experimental_harness
-            )
-            # Plain print preserves shell quoting, markup-like paths and long lines.
-            print(
-                f"\nSetup complete 🎉. Start the {PRODUCT_NAME} CLI with:\n{command}\n"
-            )
     theme = (
         onboarding_app.selected_theme
         if isinstance(onboarding_app, OnboardingApp)
@@ -338,4 +330,10 @@ def run_onboarding(
         asyncio.run(
             resolved_orchestrator.set_field("/theme", theme, reason="onboarding")
         )
+    if result == "completed":
+        command = format_launch_command(
+            legacy_harness=legacy_harness, experimental_harness=experimental_harness
+        )
+        # Plain print preserves shell quoting, markup-like paths and long lines.
+        print(f"\nSetup complete 🎉. Start the {PRODUCT_NAME} CLI with:\n{command}\n")
     return resolved_orchestrator

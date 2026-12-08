@@ -97,6 +97,17 @@ class ConfigStorageError(ConfigLayerError):
         self.operation = operation
 
 
+class ConfigDataError(ConfigLayerError):
+    """Invalid file-backed config data, with a safe field-level diagnostic."""
+
+    def __init__(self, layer_name: str, path: Path, field: str, guidance: str) -> None:
+        super().__init__(
+            layer_name, f"Invalid configuration in {path}: {field}. {guidance}"
+        )
+        self.path = path
+        self.field = field
+
+
 class ConfigParseError(ConfigLayerError):
     """A malformed config file, with a source-free diagnostic for delivery surfaces."""
 
@@ -245,7 +256,12 @@ class ConfigLayer[S: BaseModel](ABC):
                     data=self.validate_output(snapshot.data),
                     fingerprint=snapshot.fingerprint,
                 )
-            except (ConcurrencyConflictError, ConfigStorageError, ConfigParseError):
+            except (
+                ConcurrencyConflictError,
+                ConfigStorageError,
+                ConfigParseError,
+                ConfigDataError,
+            ):
                 raise
             except Exception as e:
                 raise LayerImplementationError(

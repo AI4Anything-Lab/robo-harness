@@ -448,6 +448,10 @@ class ModelConfig(BaseModel):
     _default_alias_to_name = model_validator(mode="before")(_default_alias_to_name)
 
 
+class ModelConfigNormalizationError(ValueError):
+    """A model catalog entry has an invalid identity before schema validation."""
+
+
 def normalize_model_configs(value: Any) -> Any:
     """Read [[models]] lists or alias maps into the deep-mergeable internal map."""
     if isinstance(value, Mapping):
@@ -512,21 +516,25 @@ def _model_alias_from_payload(payload: Any) -> str:
         return payload.alias
 
     if not isinstance(payload, Mapping):
-        raise ValueError("Model entries must be tables with an alias or name.")
+        raise ModelConfigNormalizationError(
+            "Model entries must be tables with an alias or name."
+        )
 
     alias = payload.get("alias", payload.get("name"))
     if not isinstance(alias, str) or not alias:
-        raise ValueError("Model entries must define a non-empty alias or name.")
+        raise ModelConfigNormalizationError(
+            "Model entries must define a non-empty alias or name."
+        )
     return alias
 
 
 def _model_payload_with_alias(alias: Any, payload: Any) -> Any:
     if not isinstance(alias, str) or not alias:
-        raise ValueError("Model aliases must be non-empty strings.")
+        raise ModelConfigNormalizationError("Model aliases must be non-empty strings.")
 
     if isinstance(payload, ModelConfig):
         if payload.alias != alias:
-            raise ValueError(
+            raise ModelConfigNormalizationError(
                 f"Model key '{alias}' does not match model alias '{payload.alias}'."
             )
         return payload
@@ -541,7 +549,7 @@ def _model_payload_with_alias(alias: Any, payload: Any) -> Any:
         return model_payload
 
     if existing_alias != alias:
-        raise ValueError(
+        raise ModelConfigNormalizationError(
             f"Model key '{alias}' does not match model alias '{existing_alias}'."
         )
     return model_payload

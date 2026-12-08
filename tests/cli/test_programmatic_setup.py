@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import shlex
+import sys
 
 from git import Repo
 import pytest
@@ -102,7 +103,10 @@ def test_programmatic_mode_does_not_run_onboarding_on_missing_api_key(
     err = capsys.readouterr().err
     assert "MISTRAL_API_KEY" in err
     assert str(GLOBAL_ENV_FILE.path) in err
-    assert f"VIBE_HOME={shlex.quote(str(VIBE_HOME.path))} robo --setup" in err
+    assert f"VIBE_HOME={shlex.quote(str(VIBE_HOME.path))}" in err
+    assert shlex.quote(str(Path(sys.executable).with_name("robo"))) in err
+    assert "--workdir" in err
+    assert "--setup" in err
     assert "~/.vibe/.env" not in err
 
 
@@ -161,7 +165,7 @@ def test_unreadable_config_file_exits_with_storage_guidance(
         cli_mod.load_config_orchestrator_or_exit()
 
     assert exc_info.value.code == 1
-    out = capsys.readouterr().out
+    out = capsys.readouterr().err
     assert "Cannot read" in out
     assert "VIBE_HOME" in out
 
@@ -923,3 +927,39 @@ def test_run_cli_check_upgrade_skips_config_and_api_key(
     assert exc_info.value.code == 0
     assert call["theme"] is None
     assert "config_loaded" not in call
+
+
+@pytest.mark.parametrize("setup", [False, True])
+def test_onboarding_storage_failure_is_safe(
+    setup, monkeypatch, tmp_path, capsys, load_orchestrator
+):
+    from tests.onboarding.test_run_onboarding import StubApp
+
+    orchestrator = load_orchestrator(build_test_vibe_config())
+
+    async def fail_save(*args, **kwargs):
+        raise ConfigStorageError("user", tmp_path / "config.toml", "write")
+
+    monkeypatch.setattr(orchestrator, "set_field", fail_save)
+    real_onboarding = onboarding_mod.run_onboarding
+
+    def completed_onboarding(**kwargs):
+        return real_onboarding(StubApp("completed"), orchestrator=orchestrator)
+
+    def require_key(_config):
+        raise MissingAPIKeyError("MISTRAL_API_KEY", "mistral")
+
+    monkeypatch.setattr(
+        VibeConfigSchema, "require_active_provider_api_key", require_key
+    )
+    monkeypatch.setattr(onboarding_mod, "run_onboarding", completed_onboarding)
+    monkeypatch.setattr(
+        cli_mod, "load_config_orchestrator_or_exit", lambda: orchestrator
+    )
+    with pytest.raises(SystemExit) as exc:
+        cli_mod.run_cli(_make_args(setup=setup, prompt=None))
+    assert exc.value.code == 1
+    result = capsys.readouterr()
+    assert "Cannot write" in result.err
+    assert "Setup complete" not in result.out
+    assert "SYNTHETIC_PRIVATE_FIELD" not in result.err

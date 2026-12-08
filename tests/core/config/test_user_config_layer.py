@@ -10,8 +10,10 @@ import pytest
 from vibe.core.config._migration import migrate_config_layers
 from vibe.core.config.fingerprint import create_file_fingerprint
 from vibe.core.config.layer import (
+    ConfigDataError,
     ConfigParseError,
     ConfigStorageError,
+    LayerImplementationError,
     LayerNotLoadedError,
 )
 from vibe.core.config.layers import _base
@@ -23,6 +25,32 @@ from vibe.core.config.patch import (
     ReplaceOperationPatch,
 )
 from vibe.core.config.types import MISSING_BACKING_STORE_DATA_FINGERPRINT
+
+
+@pytest.mark.asyncio
+async def test_model_identity_errors_are_config_data_errors(tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_text("[[models]]\nname=32\n")
+    with pytest.raises(ConfigDataError) as error:
+        await UserConfigLayer(path=path).load()
+    assert error.value.path == path
+    assert error.value.field == "models"
+    assert "alias or name" in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_unexpected_normalization_bug_remains_an_implementation_error(
+    tmp_path, monkeypatch
+):
+    path = tmp_path / "config.toml"
+    path.write_text('[[models]]\nname="valid"\n')
+
+    def broken(value):
+        raise ValueError("synthetic programming error")
+
+    monkeypatch.setattr(_base, "normalize_model_configs", broken)
+    with pytest.raises(LayerImplementationError):
+        await UserConfigLayer(path=path).load()
 
 
 def random_config_file_name() -> str:

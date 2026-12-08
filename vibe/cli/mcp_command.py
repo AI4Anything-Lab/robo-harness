@@ -12,6 +12,7 @@ from vibe.app_server.mcp_catalog import (
     SessionlessMCPCatalog,
     create_sessionless_mcp_catalog,
 )
+from vibe.cli.config_errors import CONFIG_ERRORS, format_config_error
 from vibe.core.auth import MCPOAuthError
 from vibe.core.config import (
     MCPHttp,
@@ -59,6 +60,8 @@ def run_mcp_cli(argv: list[str]) -> None:
                 message = asyncio.run(_remove_mcp_server(args.name))
             case _:
                 raise MCPCommandError(f"Unsupported MCP command {args.mcp_command!r}.")
+    except CONFIG_ERRORS as exc:
+        parser.error(format_config_error(exc))
     except (
         MCPCommandError,
         MCPServerAddError,
@@ -279,7 +282,9 @@ def _build_remote_server(
     try:
         return model.model_validate(values)
     except ValidationError as exc:
-        raise MCPCommandError(f"Invalid MCP server configuration: {exc}") from exc
+        raise MCPCommandError(
+            f"Invalid MCP server configuration: {format_config_error(exc)}"
+        ) from exc
 
 
 def _build_stdio_server(args: argparse.Namespace) -> MCPStdio:
@@ -313,7 +318,9 @@ def _build_stdio_server(args: argparse.Namespace) -> MCPStdio:
     try:
         return MCPStdio.model_validate(values)
     except ValidationError as exc:
-        raise MCPCommandError(f"Invalid MCP server configuration: {exc}") from exc
+        raise MCPCommandError(
+            f"Invalid MCP server configuration: {format_config_error(exc)}"
+        ) from exc
 
 
 def _apply_timeouts(values: dict[str, object], args: argparse.Namespace) -> None:
@@ -352,7 +359,9 @@ def _build_static_auth(
     try:
         return MCPStaticAuth.model_validate(values)
     except ValidationError as exc:
-        raise MCPCommandError(f"Invalid static authentication: {exc}") from exc
+        raise MCPCommandError(
+            f"Invalid static authentication: {format_config_error(exc)}"
+        ) from exc
 
 
 def _parse_headers(values: tuple[str, ...]) -> dict[str, str]:

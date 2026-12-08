@@ -3,14 +3,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 from pathlib import Path
-import shlex
 import sys
 from typing import TYPE_CHECKING
 
-from pydantic import ValidationError
 from rich import print as rprint
 
 from vibe import __version__
+from vibe.cli.config_errors import CONFIG_ERRORS, format_config_error
+from vibe.cli.launch_command import format_launch_command
 from vibe.cli.session_exit import print_session_resume_message
 from vibe.cli.terminal_detect import detect_terminal
 from vibe.cli.update_notifier import (
@@ -20,9 +20,8 @@ from vibe.cli.update_notifier import (
 )
 from vibe.core.config import MissingAPIKeyError, VibeConfigSchema, load_dotenv_values
 from vibe.core.config.default_orchestrator import build_default_orchestrator
-from vibe.core.config.layer import ConfigParseError, ConfigStorageError
 from vibe.core.config.orchestrator import ConfigOrchestrator
-from vibe.core.paths import GLOBAL_ENV_FILE, HISTORY_FILE, VIBE_HOME
+from vibe.core.paths import GLOBAL_ENV_FILE, HISTORY_FILE
 from vibe.core.telemetry.build_metadata import build_launch_context
 from vibe.core.telemetry.types import LaunchContext
 from vibe.observability.sentry import init_sentry
@@ -61,30 +60,11 @@ def get_prompt_from_stdin() -> str | None:
     return None
 
 
-def _format_config_validation_error(exc: ValidationError) -> str:
-    lines = [f"Invalid configuration ({exc.error_count()} error(s)):"]
-    for err in exc.errors(include_url=False):
-        loc = ".".join(str(part) for part in err["loc"]) or "<root>"
-        lines.append(f"  - {loc}: {err['msg']}")
-    return "\n".join(lines)
-
-
 def load_config_orchestrator_or_exit() -> ConfigOrchestrator[VibeConfigSchema]:
     try:
         return asyncio.run(build_default_orchestrator())
-    except ValidationError as e:
-        rprint(f"[yellow]{_format_config_validation_error(e)}[/]")
-        sys.exit(1)
-    except ConfigParseError as e:
-        print(str(e), file=sys.stderr)
-        sys.exit(1)
-    except ConfigStorageError as e:
-        rprint(
-            f"[yellow]Cannot {e.operation} the Vibe config file at {e.path}: "
-            f"{e.__cause__}.\nVibe needs read/write access to it. If it is managed "
-            "read-only (e.g. symlinked from the Nix store), make it writable or set "
-            "VIBE_HOME to a writable directory.[/]"
-        )
+    except CONFIG_ERRORS as e:
+        print(format_config_error(e), file=sys.stderr)
         sys.exit(1)
     except ValueError as e:
         rprint(f"[yellow]{e}[/]")
@@ -103,10 +83,13 @@ def require_api_key_or_onboard(
         return orchestrator
     except MissingAPIKeyError as e:
         if not interactive:
+            command = format_launch_command(
+                legacy_harness=legacy_harness, experimental_harness=experimental_harness
+            )
             print(
                 f"Error: {e}. Set the environment variable in your shell or "
                 f"{GLOBAL_ENV_FILE.path}, or run "
-                f"`VIBE_HOME={shlex.quote(str(VIBE_HOME.path))} robo --setup` "
+                f"`{command} --setup` "
                 "once interactively for this profile.",
                 file=sys.stderr,
             )
@@ -348,19 +331,19 @@ def run_cli(args: argparse.Namespace) -> None:
     load_dotenv_values()
     bootstrap_config_files()
 
-    if args.setup:
-        from vibe.setup.onboarding import run_onboarding
-
-        orchestrator = load_config_orchestrator_or_exit()
-        run_onboarding(
-            launch_context=_build_cli_launch_context(),
-            orchestrator=orchestrator,
-            legacy_harness=args.legacy_harness,
-            experimental_harness=args.experimental_harness,
-        )
-        sys.exit(0)
-
     try:
+        if args.setup:
+            from vibe.setup.onboarding import run_onboarding
+
+            orchestrator = load_config_orchestrator_or_exit()
+            run_onboarding(
+                launch_context=_build_cli_launch_context(),
+                orchestrator=orchestrator,
+                legacy_harness=args.legacy_harness,
+                experimental_harness=args.experimental_harness,
+            )
+            sys.exit(0)
+
         update_cache_repository = FileSystemUpdateCacheRepository()
         if getattr(args, "check_upgrade", False):
             _run_check_upgrade(update_cache_repository)
@@ -391,6 +374,9 @@ def run_cli(args: argparse.Namespace) -> None:
         else:
             _run_programmatic_mode(args=args, stdin_prompt=stdin_prompt)
 
+    except CONFIG_ERRORS as exc:
+        print(format_config_error(exc), file=sys.stderr)
+        sys.exit(1)
     except (KeyboardInterrupt, EOFError):
         rprint("\n[dim]Bye![/]")
         sys.exit(0)
