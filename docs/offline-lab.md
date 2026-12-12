@@ -48,6 +48,12 @@ It tries up to three descending 3 mm bands, rejects sparse or implausibly sized
 patches and checks motion receipts before continuing. It assumes upright cubes,
 known vertical offsets and a particular workcell. It is a hand-written example.
 
+In the [side-by-side clip for seed 1203](assets/robo-stack-1203.mp4), watch
+the gripper at 4.4 seconds. The two recordings start together at 20 frames per
+second in simulation time. Each side holds its final frame when it finishes.
+Action labels and line numbers follow the corresponding trace. The closing
+verdict comes from each run's independent check.
+
 ```sh
 uv run --no-sync robo compare stack --candidate examples/robo/stack-rgbd.py.txt \
   --seeds 1202 1203 1204 1205 1206 1207 1208 1209 1210 1211 1212 1213 --open

@@ -37,12 +37,14 @@ This preview uses MuJoCo and Robosuite. The offline commands require the
 source revision containing this guide. The older `robo-v0.1.2` tag lacks them.
 [Installation help](docs/getting-started.md#slow-package-downloads) · [Offline guide](docs/offline-lab.md)
 
-## Can the policy handle a different scene?
+## Six targets reached. Did the blocks stack?
 
-In the original Stack run, the model chose coordinates for **one** layout.
-Change the seed and the arm can reach every target while missing the cube.
-The [example challenger](examples/robo/stack-rgbd.py.txt) estimates the two
-top faces from RGB-D samples before moving. Try both on identical starting views.
+[Watch the two runs side by side (10 seconds)](docs/assets/robo-stack-1203.mp4).
+On seed 1203, both policies reach all six motion targets. The original policy
+closes the gripper on empty space. It uses coordinates the model chose for
+seed 1202. The [hand-written example](examples/robo/stack-rgbd.py.txt) locates
+both cubes from RGB-D samples before moving and passes the independent check.
+Try both on matching starting views.
 
 ```sh
 uv run --no-sync robo compare stack --seeds 1202 1203 \

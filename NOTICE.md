@@ -33,8 +33,13 @@ or relabeled after adaptation.
 
 ## Demonstration media
 
-Published policies are original model output from the identified simulation
-runs. Videos and summaries carry per-run provenance in
+The policies in `docs/demos` are original model output from the identified
+simulation runs. The [Stack example](examples/robo/stack-rgbd.py.txt) is
+hand-written. The [report preview](docs/assets/robo-stack.gif) shows a new
+execution of the archived Stack policies on seed 1202. The [comparison
+clip](docs/assets/robo-stack-1203.mp4) pairs the archived policies with the
+example in two new simulations on seed 1203. See the [trial data](docs/assets/stack-comparison.json)
+for policy hashes and results. Earlier videos and summaries carry per-run provenance in
 [docs/demos](docs/demos/README.md) and the
 [showcase evidence](https://github.com/AI4Anything-Lab/robo-showcase/tree/main/evidence).
 They are selected evidence, not a complete benchmark dataset. Rendered industrial
