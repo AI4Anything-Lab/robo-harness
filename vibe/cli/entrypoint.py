@@ -36,12 +36,30 @@ if TYPE_CHECKING:
     from vibe.core.git.worktree import PreparedWorktree, WorktreeCleanupState
 
 
+class _RoboVersion(argparse.Action):
+    def __call__(
+        self,
+        parser: argparse.ArgumentParser,
+        namespace: argparse.Namespace,
+        values: object,
+        option_string: str | None = None,
+    ) -> None:
+        from vibe.cli.robo.doctor import source_version
+
+        print(f"Robo Harness {source_version()} (Vibe {__version__})")
+        parser.exit()
+
+
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=f"Run the {PRODUCT_NAME} interactive CLI",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Commands:\n"
+            "  demo           Run a local Panda simulation without a model (robo demo --list).\n"
+            "  compare        Compare a local policy with a saved policy on matching seeds.\n"
+            "  report         Inspect a hardware run in an offline HTML report.\n"
+            "  doctor         Check simulator packages and published policy hashes.\n"
             "  update         Show Robo source update instructions (same as --check-upgrade).\n"
             "  mcp            Manage MCP server configuration (vibe mcp --help).\n\n"
             "Environment variables:\n"
@@ -54,7 +72,11 @@ def parse_arguments() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
-        "-v", "--version", action="version", version=f"%(prog)s {__version__}"
+        "-v",
+        "--version",
+        action=_RoboVersion,
+        nargs=0,
+        help="show Robo and Vibe versions and exit",
     )
     parser.add_argument(
         "initial_prompt",
@@ -396,6 +418,26 @@ def main() -> None:
     )
 
     silence_proactor_transport_teardown_warnings()
+
+    if sys.argv[1:2] == ["doctor"]:
+        from vibe.cli.robo.doctor import run_doctor
+
+        raise SystemExit(run_doctor(sys.argv[2:]))
+
+    if sys.argv[1:2] == ["demo"]:
+        from vibe.cli.robo.commands import run_demo
+
+        raise SystemExit(run_demo(sys.argv[2:]))
+
+    if sys.argv[1:2] == ["compare"]:
+        from vibe.cli.robo.commands import run_compare
+
+        raise SystemExit(run_compare(sys.argv[2:]))
+
+    if sys.argv[1:2] == ["report"]:
+        from vibe.cli.robo.commands import run_report
+
+        raise SystemExit(run_report(sys.argv[2:]))
 
     if sys.argv[1:2] == ["mcp"]:
         from vibe.cli.mcp_command import run_mcp_cli

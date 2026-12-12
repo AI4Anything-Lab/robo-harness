@@ -1,24 +1,29 @@
-# First run: a visual robot on your Mac
+# Run Robo on your Mac
 
-This is the canonical first-run path for the Robo developer preview. Use an Apple
-Silicon Mac, Python 3.12 or newer, Git, [uv](https://docs.astral.sh/uv/), and a
-vision-capable model API account. The robot is simulated; do not attach physical
-hardware to this walkthrough.
+Start on an Apple Silicon Mac with Git, [uv](https://docs.astral.sh/uv/) and
+Python 3.12+. The robot in this guide is a simulated Panda. Keep physical
+hardware disconnected. You can finish step 1 without a model account.
 
-## 1. Install this repository
+## 1. Run a saved policy locally
 
 ```sh
-git clone --branch robo-v0.1.2 https://github.com/AI4Anything-Lab/robo-harness.git
+git clone https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
 uv sync --locked --extra simulator --no-dev
-uv run --no-sync robo --help
+uv run --no-sync robo doctor
+uv run --no-sync robo demo stack --open
 ```
 
-The command above pins the reviewed source preview. Use `main` explicitly only
-for development; `uv sync --locked` pins dependencies, not the source revision. The older
-personal repository and upstream mistral-vibe package are different installation
-targets. Do not use an upstream package updater for this checkout. Preserve local
-changes before updating Git. `--no-sync` keeps the installed simulator extra.
+From a checkout of this revision, skip the first two lines. A successful run
+prints `stack_objects   PASSED`, stop ACK, disarm, lease release, close status and
+the report location. If your browser stays closed, open the printed HTML file.
+Try [other scenes or a different policy](offline-lab.md). Keep `--no-sync`
+when launching so the simulator extra stays installed.
+
+Use the source revision containing this guide. Record `git rev-parse HEAD`
+alongside your results. The earlier reviewed tag `robo-v0.1.2` supports the
+model path only. The upstream mistral-vibe package does not install this fork.
+Preserve local changes before updating Git.
 
 ### Slow package downloads
 
@@ -49,6 +54,8 @@ used a new environment, cached/hash-verified official wheels and a mirror becaus
 the local PyPI route was slow. Dependencies and model access are not bundled.
 
 ## 2. Configure a vision model and simulator
+
+Continue here to generate fresh policies from language. You need a vision-capable model API account and may incur provider charges.
 
 Use a separate Robo user profile so credentials and model selection are available
 before workspace trust is granted. This does not overwrite an existing Vibe profile.

@@ -4,6 +4,15 @@ This page separates selected demonstrations, engineering tests and comparative
 experiments. It is not a leaderboard, a guarantee of success on new seeds, or
 physical-robot validation.
 
+## Local policy comparison
+
+The [Stack experiment](../offline-lab.md#stack-experiment) compares two saved
+model-written programs against a hand-written RGB-D example. Twelve paired
+seeds yielded one shared pass, six baseline failures with passing candidates
+and five inconclusive pairs. [Per-seed data](../assets/stack-comparison.json)
+includes the unresolved descent and the policy hashes. No new model calls or
+physical hardware were involved.
+
 ## Patch acceptance, 2026-12-06
 
 [v0.1.2 Lift 4701](robo-v0.1.2/README.md): one natural-language CLI trial,

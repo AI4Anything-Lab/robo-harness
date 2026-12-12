@@ -11,7 +11,8 @@ the user understand, configure, and troubleshoot their Robo installation.
 
 ## Going Deeper
 
-For facts not covered here, fetch the README pinned to the running version:
+For Robo, read README.md, docs/offline-lab.md and docs/getting-started.md in the
+current source checkout. The upstream version below covers inherited Vibe features only.
 https://github.com/mistralai/mistral-vibe/blob/v__VIBE_VERSION__/README.md
 (do not use `main` — it may not match what is installed). Point the user at
 https://docs.mistral.ai/vibe/code/overview for human-readable docs.
@@ -104,7 +105,21 @@ without a prompt fails with an error. Interactive terminal startup is unchanged.
 
 ### Version
 
-`vibe --version` (or `-v`) prints it and exits. Not shown anywhere in-session.
+Use `robo --version` or `-v` for the Robo source revision and Vibe version.
+
+### Local simulator commands
+
+Use `uv run --no-sync robo` in the source checkout after installing the simulator extra.
+These subcommands bypass onboarding, model services and configured hardware.
+- `doctor --json` checks packages and saved policy hashes without rendering.
+- `demo --list` shows scenes. `demo stack --open` runs the archived policies in fresh
+  RGB-D simulation with H1 off. A new seed or trusted --policy is an experiment.
+- `compare stack --candidate FILE --seeds 1202 1203 --open` runs fresh pairs.
+  Check initial observations, independent verdicts and cleanup separately.
+- `report DIR --summary-only --out summary.html` omits source and frames. Full
+  reports can contain sensitive data. Review before sharing.
+Saved policy runs do not generate new model policies. For language tasks follow the
+Legacy CLI setup. Keep original evidence and never auto-promote a candidate.
 
 ### Resume
 

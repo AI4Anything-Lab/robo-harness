@@ -53,6 +53,7 @@ def test_run_onboarding_applies_resolved_trust_store_before_starting_app(
             assert build_ssl_context() is ssl_context
             return "completed"
 
+    monkeypatch.setattr(onboarding.sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(onboarding, "OnboardingApp", FakeOnboardingApp)
 
     with patch("vibe.utils.http.truststore.SSLContext", return_value=ssl_context):

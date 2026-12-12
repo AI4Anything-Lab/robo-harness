@@ -1,0 +1,53 @@
+# Robo Harness
+
+**用自然语言给机械臂布置任务，再从录像、代码和独立验收结果里看清它做了什么。**
+
+Robo 是 AI4Anything-Lab 基于 Mistral Vibe 开发的开源机器人智能体运行框架。当前预览版面向 Apple Silicon Mac 上的 MuJoCo / Robosuite Panda 仿真。想先试一下，可以直接用已保存的策略，**无需 API Key**。
+
+[English](README.md) · [自主任务录像](https://ai4anything-lab.github.io/robo-showcase/) · [接入视觉模型](docs/getting-started.md) · [实验记录](docs/release/evidence.md)
+
+[![Stack 仿真回放，画面、动作和对应的策略源码同步高亮](docs/assets/robo-stack.gif)](docs/offline-lab.md)
+
+## 先让机械臂叠一次积木
+
+安装 Git 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。已有包含本文的源码时，从第三行开始。旧标签 `robo-v0.1.2` 尚未提供这些离线命令。
+
+```sh
+git clone https://github.com/AI4Anything-Lab/robo-harness.git
+cd robo-harness
+uv sync --locked --extra simulator --no-dev
+uv run --no-sync robo demo stack --open
+```
+
+Robo 会启动一个新仿真，用种子 1202 执行当时模型写下的两段策略，最后打开本地报告。点第 7 个动作，就能看到放置瞬间和第二段策略对应的代码。往下看，可以分开确认积木是否稳定、停止是否收到回应、租约是否释放。
+
+想看抓取和分拣，可以把 `stack` 换成 `lift` 或 `pickplace`。遇到安装问题，先试 `uv run --no-sync robo doctor`。运行产物默认保存在 `robo-runs/`，完整报告内含源码和相机画面，分享前请检查。
+
+## 改一个变量，看看策略能否适应新布局
+
+原模型为当时的位置写下了固定坐标。新示例从红、绿积木的 RGB-D 点云估计顶面，再计算抓取和放置位置。下面这条命令会让两份策略分别从相同初态开始。
+
+```sh
+uv run --no-sync robo compare stack --seeds 1202 1203 \
+  --candidate examples/robo/stack-rgbd.py.txt --open
+```
+
+在这次本地实验里，1202 两边都通过，1203 只有新策略通过。把 1204 加进去，还能复现一次下降动作未到位。完整的 [12 组记录](docs/assets/stack-comparison.json) 包括未完成验收的样本。小样本结果只描述这些布局。
+
+复制[示例策略](examples/robo/stack-rgbd.py.txt) 后可以自行修改。保留原始策略、失败记录和种子，方便其他人复查。[实验说明](docs/offline-lab.md) · [贡献指南](CONTRIBUTING.md)
+
+## 让模型现场写策略
+
+按照[首次运行指南](docs/getting-started.md)配置视觉模型和仿真服务，再启动交互界面。模型服务可能收费。
+
+```sh
+VIBE_HOME="$HOME/.robo" uv run --no-sync robo --legacy-harness --workdir .
+```
+
+使用 Lift 配置时，可以输入下面的任务。
+
+> 连接仿真 Panda，申请租约并启用控制。根据 RGB-D 观测抓取并抬起红色方块，独立验证 lift_object。最后停止，确认收到停止 ACK，解除武装并释放租约。分别汇报任务验收和设备收尾结果。
+
+当前演示仅覆盖仿真。H1 几何能力库保持冻结，候选策略需要人工评审，不会自动替换基线。请勿据此判断真实硬件安全性。
+
+[Apache-2.0](LICENSE) · [上游与素材来源](NOTICE.md) · [安全说明](SECURITY.md)

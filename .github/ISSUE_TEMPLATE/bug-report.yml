@@ -47,8 +47,8 @@ body:
     attributes:
       label: Versions / environment
       description: >
-        Include the version for the affected component, uv or pip when
-        relevant and OS.
+        Include the Git revision and OS. For local simulation, add the scene,
+        seed and reviewed output of uv run --no-sync robo doctor --json in Logs.
       placeholder: "Robo Git commit/tag, uv version, macOS version, model/API style, task and seed"
     validations:
       required: true
@@ -57,5 +57,7 @@ body:
     id: logs
     attributes:
       label: Logs & screenshots
-      description: Paste relevant stack traces, JSON snippets, or console output.
+      description: >
+        Redact personal paths, credentials and endpoints. Full reports contain
+        policy code and camera frames. Review any summary before sharing.
       render: shell

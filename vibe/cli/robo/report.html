@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Robo · Run report</title>
+<style>
+:root{--ink:#18292c;--soft:#536567;--muted:#667478;--line:#d7dedc;--paper:#f5f6f2;--accent:#ee533a;--mint:#d9f3e5;--green:#116447;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main,header,footer{max-width:1176px;padding:0 32px;margin:auto}
+header,footer,.flex,.row,.bar,.tools,.brand{display:flex;align-items:center}
+header,footer,.row,.bar{justify-content:space-between}
+header{height:71px;border-bottom:1px solid var(--line)}
+.brand{font-weight:800;font-size:24px;letter-spacing:-1.2px;gap:5px}
+.brand svg{width:36px;height:36px;margin-left:-7px}
+.mono,.eyebrow,button,code,.num,footer,.status{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.eyebrow,footer,.status{font-size:11px;letter-spacing:1.45px;text-transform:uppercase;font-weight:600}
+.eyebrow,footer{color:var(--soft)}
+.divider{height:16px;width:1px;background:var(--line);margin:0 17px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(31px,3.35vw,48px);line-height:1.1;letter-spacing:-1.9px;font-weight:670}
+h2{font-size:16px;letter-spacing:-.35px}
+.intro{padding:28px 0 24px;gap:18px}
+.subtitle{font:13px/1.7 var(--mono);color:var(--soft);margin-top:10px;display:flex;flex-wrap:wrap;gap:0 19px}
+.status{display:inline-flex;gap:9px;align-items:center;padding:9px 14px;background:#e5e9e8;border-radius:6px;letter-spacing:.75px}
+.good{background:var(--mint);color:var(--green)}
+.bad{background:#ffe3dc;color:#9b2c18}
+#warning{padding:12px 18px;margin-bottom:18px;border-radius:8px}
+.grid{display:grid;grid-template-columns:minmax(0, .91fr) minmax(0,1.24fr);gap:20px;align-items:start}
+.box{background:#fff;border-radius:13px;border:1px solid var(--line);overflow:hidden;min-width:0}
+.viewer{background:#18282b;border-color:#18282b;color:white}
+.bar{padding:13px 18px;min-height:49px;gap:10px}
+.viewer .bar{color:#e6eae8}
+.viewer .eyebrow,.code .eyebrow{color:#c1cdcf}
+.dot{width:7px;height:7px;background:var(--accent);border-radius:50%;margin-right:10px;display:inline-block}
+#frame{width:100%;aspect-ratio:1;display:block;object-fit:contain;background:#172426}
+.tools{padding:14px 17px;gap:14px}
+button,select{cursor:pointer;color:inherit;background:none;border:0;padding:0}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ec8b54;outline-offset:-3px}
+#play{display:grid;place-items:center;height:30px;width:30px;flex-shrink:0;border-radius:50%;background:white;color:var(--ink);font-size:13px}
+input{accent-color:#ff7053;cursor:pointer;min-width:30px;flex:1;margin:0}
+#time{font-size:11px;white-space:nowrap}
+#speed{font:12px var(--mono);color:#fff}
+#empty{display:grid;place-items:center;min-height:210px;color:#c1cdcf;text-align:center;padding:30px}
+#actions{max-height:339px;overflow:auto;scrollbar-width:thin}
+.step,.labels{display:grid;grid-template-columns:9% minmax(102px,1fr) 14% 23% 12%;padding:0 17px;gap:4px;align-items:center;text-align:right;width:100%}
+.step{font-size:12px;height:37px;border-top:1px solid #edf0ef;position:relative}
+.labels{background:#f6f8f7;height:29px;letter-spacing:.65px;font:10px var(--mono);color:var(--soft)}
+.step:hover{background:#f6f8f7}
+.step[aria-current=true]{background:#fff0e9;box-shadow:inset 3px 0 0 var(--accent);color:#ab3419}
+.step span:first-child,.labels span:first-child,.step span:nth-child(2),.labels span:nth-child(2){text-align:left}
+.step span:first-child{color:var(--muted)}
+.step span:nth-child(2){font-weight:650;overflow:hidden;text-overflow:ellipsis}
+.step span:nth-child(4){white-space:nowrap}
+.step span:last-child{font-size:11px}
+.right{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.code{background:#18282b;color:#fff;border:1px solid #18282b}
+.code .bar{border-bottom:1px solid #334549}
+#source{height:195px;overflow:auto;scrollbar-width:thin;scrollbar-color:#466064 transparent;padding:8px 0 10px;font:12px/24px var(--mono);color:#dae6e5}
+.line{display:block;min-width:100%;padding:0 14px 0 60px;text-indent:-60px;white-space:pre-wrap;overflow-wrap:anywhere}.line b{text-indent:0}
+.line b{display:inline-block;min-width:44px;color:#8a9fa1;text-align:right;margin-right:16px;font-weight:400;user-select:none}
+.line.sel{background:#3c4b4b;box-shadow:inset 3px 0 #ff7959;color:#fff2cd}
+.line.sel b{color:#ff9169}
+#policy{font:12px var(--mono);max-width:64%}
+#hash{font:11px var(--mono);color:#b8cbca}
+.checks{margin-top:18px;display:grid;grid-template-columns:1.3fr 1fr;gap:20px}
+.fact{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:10px 18px;border-top:1px solid #edf0ef;font-size:13px;overflow-wrap:anywhere}
+.fact strong{flex:none;white-space:nowrap;font:600 12px var(--mono);text-align:right}
+.fact small{display:block;color:var(--soft);margin-top:2px}
+.pass{color:var(--green)}
+.fail{color:#b63720}
+footer{margin-top:26px;padding-top:18px;padding-bottom:34px;border-top:1px solid var(--line);font-size:10px;gap:14px;letter-spacing:.75px}
+[hidden]{display:none!important}
+@media(max-width:900px){.grid{grid-template-columns: minmax(0,1fr) minmax(0,1.1fr);gap:12px}.step,.labels{padding:0 10px;font-size:11px}.labels{font-size:9px}.tools{gap:9px}.bar{padding:11px 13px}main,header,footer{padding-left:18px;padding-right:18px}}
+@media(max-width:760px){.grid,.checks{grid-template-columns:minmax(0,1fr);gap:14px}.intro{align-items:start;flex-direction:column;padding:21px 0 18px;gap:11px}.subtitle{font-size:12px;gap:0 12px}.eyebrow{font-size:10px;letter-spacing:.7px}header{height:58px}header>.eyebrow{display:none}.step,.labels{grid-template-columns:8% 1fr 14% 22% 11%}.labels{letter-spacing:0}.status{font-size:10px;padding:6px 10px}footer{flex-wrap:wrap}.step{height:42px}#frame{max-height:65vh}.checks{margin-top:14px}}
+@media(max-width:390px){.step,.labels{grid-template-columns:1fr 15% 25% 11%}.step span:first-child,.labels span:first-child{display:none}.bar .eyebrow{font-size:9px}#hash{font-size:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="flex"><div class="brand"><svg viewBox="0 0 256 256" aria-hidden="true"><path fill="#46966a" d="M118 70C92 66 66 48 58 20C85 17 112 34 128 59C131 33 149 12 177 8C181 34 163 60 139 72"/><path fill="#68b973" d="M126 65C116 43 116 24 128 8C143 25 143 48 135 68"/><path fill="#f65b41" d="M128 58C177 58 207 88 204 131C201 169 176 196 140 209L128 238L116 211C77 202 51 174 51 132C51 87 80 58 128 58Z"/><path fill="#17323b" d="M87 117H106V136H87V117ZM150 117H169V136H150V117Z"/><path d="M93 158C111 175 145 175 163 158" fill="none" stroke="#17323b" stroke-width="10" stroke-linecap="round"/></svg>Robo</div><i class="divider"></i><span class="eyebrow">Run report</span></div>
+  <span class="eyebrow" id="kind"></span>
+</header>
+<main>
+  <div class="row intro"><div><h1 id="goal"></h1><div class="subtitle" id="meta"></div></div><span id="status" class="status"></span></div>
+  <div id="warning" class="bad" hidden></div>
+  <div class="grid">
+    <section class="box viewer">
+      <div class="bar"><h2><i class="dot"></i>Camera</h2><span id="cam" class="eyebrow"></span></div>
+      <div id="empty" hidden></div>
+      <img id="frame" alt="Recorded simulator camera frame" hidden>
+      <div class="tools" id="tools" hidden><button id="play" aria-label="Play">▶</button><input id="seek" type="range" value="0" min="0" aria-label="Replay position"><span id="time" class="num"></span><select id="speed" aria-label="Playback speed"><option>0.5×</option><option selected>1×</option><option>2×</option></select></div>
+    </section>
+    <div class="right">
+      <section class="box"><div class="bar"><h2>Action trace</h2><span id="motions" class="eyebrow"></span></div>
+        <div class="labels"><span>#</span><span>ACTION</span><span>CYCLES</span><span>MAX ERROR</span><span>LINE</span></div>
+        <div id="actions"></div>
+      </section>
+      <section class="box code"><div class="bar"><select id="policy" aria-label="Policy source"></select><span id="hash"></span></div><div id="source" tabindex="0" aria-label="Recorded policy source"></div></section>
+    </div>
+  </div>
+  <div class="checks">
+    <section class="box"><div class="bar"><h2>Task verification</h2><span id="criterion" class="eyebrow"></span></div><div id="checks"></div></section>
+    <section class="box"><div class="bar"><h2>Device cleanup</h2><span class="eyebrow">Last recorded state</span></div><div id="cleanup"></div></section>
+  </div>
+</main>
+<footer><span id="privacy"></span><span>Robo Harness &nbsp; / &nbsp; AI4Anything-Lab</span></footer>
+<script type="application/json" id="data"><!--ROBODATA--></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const d = JSON.parse($('data').textContent);
+const frames = d.frames || [], actions = d.actions, policies = d.policies;
+const pad = n => String(n).padStart(2,'0');
+const readable = s => s.replaceAll('_',' ');
+function node(tag, text, cls='') {
+  const el=document.createElement(tag);
+  el.textContent=text;
+  el.className=cls;
+  return el;
+}
+const goals={lift:'Lift the red cube',stack:'Stack red on green',pickplace:'Sort the can'};
+const modes={replay:'Saved policy replay',new_seed:'New seed experiment',custom:'Local policy',trace:'Hardware trace'};
+$('goal').textContent=goals[d.scene] || (d.criterion ? readable(d.criterion).replace(/^./,c=>c.toUpperCase()) : 'Hardware run');
+document.title='Robo · '+$('goal').textContent;
+$('kind').textContent=d.summary_only?'Summary only':'Offline report';
+const meta=[modes[d.mode]];
+if(d.scene) meta.push('Panda / RGB-D','Seed '+d.seed,'0 model calls');
+if(d.elapsed_seconds!=null) meta.push(d.elapsed_seconds.toFixed(2)+' s wall time');
+meta.forEach(t=>$('meta').append(node('span',t)));
+const passed=d.verification==='passed';
+const origin=d.checks.at(-1)?.origin;
+const check=origin==='policy'?'Policy check':origin==='independent'?'Task':'Runtime check';
+$('status').textContent=passed?'✓ '+check+(origin==='independent'?' verified':' passed'):d.verification==='failed'?'× '+check+' failed':'? '+(d.verification==='unknown'?'Unverified':d.verification);
+$('status').classList.add(passed?'good':'bad');
+if(d.error || d.cleanup_error){
+  $('warning').hidden=false;
+  $('warning').textContent=[d.error && ('Run stopped · '+readable(d.error)+(d.error_line?' · line '+d.error_line:'')),d.cleanup_error && ('Cleanup · '+d.cleanup_error)].filter(Boolean).join(' / ');
+}
+const failedAction=actions.find(a=>a.status==='failed');
+if(failedAction){
+  $('warning').hidden=false;
+  $('warning').textContent += [$('warning').textContent?' · ':'',failedAction.name,failedAction.reason?' · '+readable(failedAction.reason):'',failedAction.error!=null?' · '+failedAction.error.toFixed(2)+' mm error':''].join('');
+}
+let selected=-1, current=-1, currentLine=null;
+function showPolicy(index,line){
+  const p=policies[index], box=$('source');
+  if(current!==index || !box.childElementCount){
+    current=index;
+    $('policy').value=String(index);
+    $('hash').textContent=p?.hash?'SHA-256  '+p.hash.slice(0,12):'';
+    $('hash').title=p?.hash || '';
+    box.replaceChildren();
+    if(!p?.source){
+      box.append(node('span',d.summary_only?'  Source omitted from summary.':'  No linked policy source.','line'));
+      return;
+    }
+    p.source.split('\n').forEach((s,i)=>{
+      const row=node('span',s,'line');
+      row.prepend(node('b',String(i+1)));
+      box.append(row);
+    });
+  }
+  currentLine?.classList.remove('sel');
+  currentLine=box.children[line-1];
+  if(currentLine){
+    currentLine.classList.add('sel');
+    box.scrollTop=currentLine.offsetTop-box.firstElementChild.offsetTop-Math.max(0,(box.clientHeight-currentLine.offsetHeight)/2);
+    box.scrollLeft=0;
+  } else box.scrollTop=0;
+}
+policies.forEach((p,i)=>$('policy').add(new Option('Policy '+pad(i+1)+'  /  '+pad(policies.length),String(i))));
+if(!policies.length) $('policy').add(new Option('Policy source','0'));
+$('policy').disabled=policies.length<2;
+$('policy').onchange=()=>{pause();showPolicy(Number($('policy').value),0);selected=-1;mark(-1)};
+const motion=actions.filter(a=>a.name==='move_to');
+$('motions').textContent=motion.length && motion.every(a=>a.reached!=null)?motion.filter(a=>a.reached).length+' / '+motion.length+' targets reached':actions.length+' actions';
+const rows=actions.map((a,i)=>{
+  const b=node('button','','step');
+  const prev=actions[i-1]?.end || 0;
+  const error=a.status!=='completed'?a.status:a.error!=null ? a.error.toFixed(2)+' mm' : '—';
+  const cells=[pad(i+1),a.name,a.cycles ?? (a.end>prev?a.end-prev:'—'),error,a.line?'L'+a.line:'—'];
+  cells.forEach(value=>b.append(node('span',String(value))));
+  if(a.status!=='completed') b.classList.add('fail');
+  b.onclick=()=>{pause();if(d.synced)drawFrame(a.end);select(i)};
+  $('actions').append(b);
+  return b;
+});
+if(!rows.length)$('actions').append(node('p','No dispatched actions in this trace.','fact'));
+function mark(i){rows.forEach((r,j)=>r.setAttribute('aria-current',String(i===j)))}
+function select(i){
+  const a=actions[i];
+  if(!a)return;
+  if(selected!==i){
+    selected=i;mark(i);
+    const parent=$('actions'),row=rows[i],offset=row.offsetTop-rows[0].offsetTop;
+    if(offset<parent.scrollTop||offset+row.offsetHeight>parent.scrollTop+parent.clientHeight)parent.scrollTop=offset;
+  }
+  showPolicy(a.policy??0,a.line);
+}
+let position=0,playing=false,then=0;
+function drawFrame(n){
+  position=Math.min(d.count-1,Math.max(0,n));
+  $('seek').value=Math.round(position);
+  const frame=frames.findLast(f=>f[0]<=Math.round(position)) || frames[0];
+  if(frame && $('frame').dataset.index!==String(frame[0])){
+    $('frame').src='data:image/jpeg;base64,'+frame[1];
+    $('frame').dataset.index=String(frame[0]);
+  }
+  $('time').textContent=(position/d.fps).toFixed(1)+' / '+((d.count-1)/d.fps).toFixed(1)+' s';
+  if(d.synced){
+    const i=actions.findIndex(a=>a.end>=Math.round(position));
+    const next=i===-1?actions.length-1:i;
+    if(selected!==next)select(next);
+  }
+}
+function pause(){playing=false;cancelAnimationFrame(raf);$('play').textContent='▶';$('play').setAttribute('aria-label','Play')}
+let raf=0;
+function tick(now){
+  if(!playing)return;
+  drawFrame(position+(now-then)*d.fps*parseFloat($('speed').value)/1000);
+  then=now;
+  if(position>=d.count-1)pause();
+  else raf=requestAnimationFrame(tick);
+}
+$('play').onclick=()=>{
+  if(playing){pause();return}
+  if(position>=d.count-1)drawFrame(0);
+  playing=true;then=performance.now();
+  $('play').textContent='Ⅱ';$('play').setAttribute('aria-label','Pause');
+  raf=requestAnimationFrame(tick);
+};
+$('seek').oninput=e=>{pause();drawFrame(Number(e.target.value))};
+if(frames.length){
+  $('cam').textContent=d.synced?'Synced · simulation time':'Preview · simulation time';
+  $('frame').hidden=$('tools').hidden=false;
+  $('seek').max=d.count-1;
+  if(failedAction && d.synced) drawFrame(failedAction.end);
+  else drawFrame(0);
+} else {
+  $('empty').hidden=false;
+  $('empty').textContent=d.summary_only?'Camera omitted from summary.':'No single playable recording found.';
+}
+if(selected===-1 && failedAction)select(actions.indexOf(failedAction));
+if(selected===-1)showPolicy(0,d.error_line);
+function fact(id,label,value,detail){
+  const row=node('div','','fact'), key=node('div',label);
+  if(detail)key.append(node('small',detail));
+  const good=['passed','acknowledged','confirmed'].includes(value);
+  row.append(key,node('strong',value,good?'pass':'fail'));
+  $(id).append(row);
+}
+$('criterion').textContent=d.criterion||'';
+const origins={runtime:'Runtime verification',policy:'Inside policy',independent:'Independent verification'};
+d.checks.forEach(c=>fact('checks',origins[c.origin],c.status,c.criterion!==d.criterion?c.criterion:''));
+if(!d.checks.length)fact('checks','No verification recorded','unknown');
+(d.details||[]).forEach(c=>fact('checks',readable(c.name),c.status,c.expected==='true'?null:c.expected));
+fact('cleanup','Stop ACK',d.stop);
+fact('cleanup','Disarm',d.disarmed?'confirmed':'unknown');
+fact('cleanup','Lease release',d.released?'confirmed':'unknown');
+if(d.closed!==undefined)fact('cleanup','Runtime closed',d.closed?'confirmed':'unconfirmed');
+if(d.fallback!=='unknown')fact('cleanup','Fallback stop ACK',d.fallback);
+$('privacy').textContent=d.summary_only?'Summary · no source or frames':'Review source and frames before sharing';
+</script>
+</body>
+</html>

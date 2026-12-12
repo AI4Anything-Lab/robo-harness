@@ -1,94 +1,104 @@
 # Robo Harness
 
-**Language in. Motion out. Evidence kept.**
+**Give a robot a task. See the code that moved it. Check what actually happened.**
 
-An open-source embodied-agent harness: the model writes a policy, the robot executes
-it, and an independent verifier checks the result.
+Robo turns language into restricted Python policies for a simulated Panda arm.
+It records each action, the camera view and the independent task verdict.
+Run a saved policy locally with **no API key**, or connect a vision model to write a new one.
 
-[Watch the demos](https://ai4anything-lab.github.io/robo-showcase/) ·
-[Get started](docs/getting-started.md) · [Evidence](docs/release/evidence.md) ·
-[Contribute](CONTRIBUTING.md)
+[简体中文](README.zh-CN.md) · [Live agent setup](docs/getting-started.md) · [Video gallery](https://ai4anything-lab.github.io/robo-showcase/) · [Evidence](docs/release/evidence.md) · [Contribute](CONTRIBUTING.md)
 
 [![CI](https://github.com/AI4Anything-Lab/robo-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/AI4Anything-Lab/robo-harness/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-<p align="center"><img src="distribution/zed/icons/robo.svg" alt="Robo" width="112"></p>
+[![Robo replaying Stack in MuJoCo. The highlighted action and original policy line follow the camera as the arm stacks the red cube on the green cube.](docs/assets/robo-stack.gif)](docs/offline-lab.md)
 
-Robo is an independent project by **AI4Anything-Lab**, built on Mistral Vibe.
-The developer preview targets **Apple Silicon Mac + MuJoCo/Robosuite Panda
-simulation + the Legacy CLI**. It is not a production industrial controller or a
-real-robot safety certification. Source lives in `vibe/` on this repository's `main`.
+*Stack, seed 1202. A fresh simulation of [two saved model-written policies](docs/demos/README.md).
+The recording shows simulation time. The report also measures elapsed wall time.*
 
-## What makes it useful
+## Run it on an Apple Silicon Mac
 
-- **Code as policy.** Natural-language tasks become restricted Python programs
-  that observe, act and verify. Incomplete model output is rejected before dispatch.
-- **Feedback at execution time.** Fixed-target moves update feedback each control
-  cycle. Reached/error/termination receipts remain distinct from task success.
-- **Auditable execution.** Policies, tool events, observations, independent results
-  and recordings are retained, including rejected policies and failed attempts.
-- **Explicit device lifecycle.** Leases, arming, cancellation and acknowledged
-  stops go through the runtime. Fallback cleanup is reported separately.
-- **Reusable geometry.** Frozen H1 helpers and read-only surface measurements run
-  outside the policy sandbox. They do not open arbitrary Python imports or grant
-  file/network access to policies.
-
-## Watch an agent work
-
-[![Robo Lift recording](docs/demos/lift/preview.gif)](docs/demos/lift/recording.mp4)
-
-[Full Lift video](docs/demos/lift/recording.mp4) ·
-[Original model-written policy](docs/demos/lift/policy-1.py.txt) ·
-[Task and verification](docs/demos/README.md)
-
-The gallery includes original policies alongside the videos, not hand-written
-replacement scripts. Videos show simulation time; the result cards report wall
-time including model waits. Selected successes are not overall success rates.
-
-| Environment/task | What the demonstrations show | Evidence |
-|---|---|---|
-| Lift | Grasp and lift a cube; independent `lift_object` check | [Video + policy](docs/demos/README.md) |
-| Stack | Stack two cubes; release and verify | [Video + policy](docs/demos/README.md) |
-| PickPlaceCan | Transfer a can into a specified bin | [Video + policy](docs/demos/README.md) |
-| Four-object PickPlace | Multi-object sorting, requested order and changed plans | [Interactive gallery](https://ai4anything-lab.github.io/robo-showcase/) |
-| Square-nut assembly | Orient, transport and fit a square nut | [Task contract](docs/robo-nut-assembly-pilot.md) |
-| Dual-nut assembly | Fit square and round nuts, with per-object verification | [Task contract](docs/robo-dual-nut-pilot.md) |
-
-Pause/resume and change-of-plan are interaction demonstrations, not separate
-benchmarks. Workcell targets may use publicly declared fixture specifications;
-that does not demonstrate locating arbitrary unseen fixtures.
-See the [evidence ledger](docs/release/evidence.md) for dates, versions and limits.
-
-## Run on your Mac
-
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git, then:
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git.
+From a checkout of this revision, start at the third line.
 
 ```sh
-git clone --branch robo-v0.1.2 https://github.com/AI4Anything-Lab/robo-harness.git
+git clone https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
 uv sync --locked --extra simulator --no-dev
+uv run --no-sync robo demo stack --open
 ```
 
-Next follow the [first-run guide](docs/getting-started.md) to configure your own
-vision-capable model provider and the simulator. Once configured:
+Select **action 07** to see the placement target in the second policy and jump
+to its camera frame. Scroll down to see whether the cubes stayed stacked after
+release and whether the runtime confirmed the stop and released the lease.
+
+This preview uses MuJoCo and Robosuite. The offline commands require the
+source revision containing this guide. The older `robo-v0.1.2` tag lacks them.
+[Installation help](docs/getting-started.md#slow-package-downloads) · [Offline guide](docs/offline-lab.md)
+
+## Can the policy handle a different scene?
+
+In the original Stack run, the model chose coordinates for **one** layout.
+Change the seed and the arm can reach every target while missing the cube.
+The [example challenger](examples/robo/stack-rgbd.py.txt) estimates the two
+top faces from RGB-D samples before moving. Try both on identical starting views.
+
+```sh
+uv run --no-sync robo compare stack --seeds 1202 1203 \
+  --candidate examples/robo/stack-rgbd.py.txt --open
+```
+
+| Try this | What to look for |
+|---|---|
+| `robo demo lift --open` | How the [original policy](docs/demos/lift/policy-1.py.txt) estimates a grasp from a point cloud |
+| `robo demo pickplace --viewer` | A can transferred into its assigned bin in a live simulation |
+| `robo report RUN_DIR --summary-only --out summary.html` | A smaller report without camera frames or policy source |
+| `robo doctor --json` | Package versions and policy integrity checks for a bug report |
+
+Prefix these commands with `uv run --no-sync` from the checkout. Runs stay in
+`robo-runs/`. Review the contents before sharing. [See the 12-seed experiment](docs/offline-lab.md#stack-experiment)
+including the failed descent, unverified runs and how to reproduce them.
+
+## Give the agent a new task
+
+Follow the [vision model and simulator setup](docs/getting-started.md).
+This path uses your model provider and can incur charges.
 
 ```sh
 VIBE_HOME="$HOME/.robo" uv run --no-sync robo --legacy-harness --workdir .
 ```
 
-Use `/robot` to connect to the simulated Panda, then ask:
+Use `/robot` to inspect the simulated Panda. Try this prompt with the Lift profile.
 
-> Connect to the simulated Panda, acquire a lease and arm it. Use the available
-> RGB-D observations to grasp and lift the red cube. Independently verify
-> lift_object, then stop, confirm the stop ACK, disarm and release the lease.
-> Report task verification and cleanup separately.
+> Connect to the simulated Panda, acquire a lease and arm it. Use the RGB-D
+> observations to grasp and lift the red cube. Verify lift_object independently.
+> Stop, confirm the stop ACK, disarm and release the lease. Report the task and
+> cleanup results separately.
 
-The guide explains approvals, recordings, cancellation and troubleshooting. A
-model API account is required; no model weights or credentials are bundled.
-Keep `--no-sync` when launching so the optional simulator dependencies stay installed.
+Robo checks policy syntax before dispatch, updates feedback on each motion cycle
+and retains failed attempts. The runtime controls leases, arming and acknowledged
+stops. The verifier can access simulator state that the visual policy cannot see.
+The [architecture notes](docs/robo-code-as-policy-plan.md) explain the boundaries.
 
-## Capabilities and configuration
+## What has an agent done?
+
+| Recorded task | Inspect the evidence |
+|---|---|
+| Lift, Stack and PickPlaceCan | [Original videos, prompts, policies and results](docs/demos/README.md) |
+| Four-object sorting and mid-task plan changes | [Interactive gallery](https://ai4anything-lab.github.io/robo-showcase/) |
+| Square and round nut assembly | [Single-nut contract](docs/robo-nut-assembly-pilot.md) · [Dual-nut contract](docs/robo-dual-nut-pilot.md) |
+
+These are selected simulated runs. They do not establish overall success rates,
+arbitrary fixture discovery or readiness for physical robots. Some targets use
+declared workcell specifications. See the [evidence ledger](docs/release/evidence.md)
+for the scope of each result.
+
+<details>
+<summary><strong>Simulator settings and research status</strong></summary>
+
+These settings apply to model-driven sessions. The offline commands fix RGB-D
+and disable H1 to match the archived experiments.
 
 Edit the `robo-mujoco` server's `[mcp_servers.env]` in your selected config
 profile (`~/.robo/config.toml` for the first-run guide).
@@ -110,11 +120,13 @@ call/token/time/action quotas. Per-motion convergence limits, AST restrictions,
 output-completeness checks and stop handling remain. Optional evaluation limits
 must be declared separately. Backend per-response allowances are provider-specific.
 
-**RSI status:** H1 is a fixed, historical experiment asset. General surface
+**Research status.** H1 is a fixed, historical experiment asset. General surface
 measurements and an offline geometry candidate support further research. An
 automatic candidate → evaluation → promotion → rollback library-maintenance loop
 is a future milestone, not a completed capability. Recent surface smoke results
 do not establish improved manipulation success rates.
+
+</details>
 
 ## Documentation
 
@@ -126,6 +138,8 @@ do not establish improved manipulation success rates.
 - [Release process](docs/release/README.md), [contributing](CONTRIBUTING.md), [security](SECURITY.md)
 
 ## License and attribution
+
+Robo is an independent **AI4Anything-Lab** project. The preview targets Apple Silicon Mac, the Legacy CLI and simulated hardware.
 
 [Apache-2.0](LICENSE). Robo builds on [Mistral Vibe](https://github.com/mistralai/mistral-vibe);
 upstream notices are retained. See [asset and dependency provenance](NOTICE.md).

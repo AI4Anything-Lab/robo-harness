@@ -87,6 +87,8 @@ jobs:
         run: |
           uv run --no-sync robo --legacy-harness --help
           uv run --no-sync robo-acp --help
+          uv run --no-sync robo doctor --json
+          uv run --no-sync robo demo --list
 
       - name: Install test system dependencies
         run: sudo apt-get update && sudo apt-get install -y ripgrep libosmesa6 libgl1

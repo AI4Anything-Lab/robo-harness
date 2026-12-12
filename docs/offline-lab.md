@@ -1,0 +1,160 @@
+# Run and compare robot policies locally
+
+The offline commands use the existing hardware runtime, restricted policy
+interpreter and independent simulator verifier. They do not load a model profile,
+contact a model service or attach to devices configured via MCP. Installing
+dependencies initially requires access to packages. Use the [source setup](getting-started.md)
+on Apple Silicon Mac. The old `robo-v0.1.2` release predates these commands.
+
+## First run
+
+```sh
+uv run --no-sync robo doctor
+uv run --no-sync robo demo --list
+uv run --no-sync robo demo stack --open
+```
+
+| Scene | Default seed | Task check | Archived code |
+|---|---:|---|---|
+| `lift` (default) | 911 | `lift_object` | [Point-cloud grasp](demos/lift/policy-1.py.txt) |
+| `stack` | 1202 | `stack_objects` | [Grasp](demos/stack/policy-1.py.txt) and [place](demos/stack/policy-2.py.txt) |
+| `pickplace` | 1302 | `place_object` | [Can transfer](demos/pickplace/policy-1.py.txt) |
+
+The default run checks the archived source hashes, opens a fresh simulator and
+executes those policies in order. It never plays a stored video as a result.
+The camera input is RGB-D and H1 is off, matching the original experiments.
+Interactive model sessions retain their configured settings.
+
+The runtime acquires a lease and arms the simulator. After successful policy
+execution it requests an independent task check, then disarms with an acknowledged
+stop, releases the lease and closes the runtime. A motion receipt only measures
+the motion. Task success and cleanup have separate evidence. Press Ctrl+C once
+to cancel and allow cleanup to finish.
+
+Use `--viewer` for a native simulator window. `--open` opens the finished report.
+Change the scene with `--seed N`, or replace the entire saved sequence with
+`--policy FILE`. Use only trusted, reviewed policies. They run under Robo's
+restricted syntax and can still consume resources or issue simulated actions.
+Do not pass these programs to a Python shell. Large first-run downloads and
+initial simulator compilation can take time.
+
+## Stack experiment
+
+Why can six moves reach their targets while the task still fails? The archived
+model chose absolute coordinates for seed 1202. On a different layout, those
+coordinates may point to empty space. The [example policy](../examples/robo/stack-rgbd.py.txt)
+estimates both top faces from aligned depth before the gripper obscures them.
+It tries up to three descending 3 mm bands, rejects sparse or implausibly sized
+patches and checks motion receipts before continuing. It assumes upright cubes,
+known vertical offsets and a particular workcell. It is a hand-written example.
+
+```sh
+uv run --no-sync robo compare stack --candidate examples/robo/stack-rgbd.py.txt \
+  --seeds 1202 1203 1204 1205 1206 1207 1208 1209 1210 1211 1212 1213 --open
+```
+
+[Download the per-seed summary](assets/stack-comparison.json) for the recorded
+hashes, actions, cycles, errors and cleanup. On one Apple Silicon Mac, with
+MuJoCo 3.3.7 and Robosuite 1.5.2, all 12 pairs had matching starts. All 24
+trials confirmed stop, disarm, release and close.
+
+| Seeds | Baseline | Example | Pair verdict |
+|---|---|---|---|
+| 1202 | Passed | Passed | Both passed |
+| 1203, 1205, 1207, 1208, 1209, 1211 | Failed | Passed | Improvement |
+| 1204 | Failed | Descent hit its step limit | Inconclusive |
+| 1206, 1210, 1212, 1213 | Motion hit its step limit | Passed | Inconclusive |
+
+Seeds 1202–1207 were development cases. In 1204 the first version declined
+to move because four outlying points were above a larger patch. The revised
+version found a target, but the descent still stopped after 72 cycles with
+13.67 mm maximum axis error. Open the candidate report for that seed to inspect
+line 50. Seeds 1208–1213 were checked after that revision, without further
+tuning. The full command above returned exit code 1 because it included
+inconclusive pairs. These observations describe the listed scenes only.
+The results do not measure autonomous model performance or general success rates.
+
+## Test your own change
+
+```sh
+mkdir -p robo-runs
+cp -n examples/robo/stack-rgbd.py.txt robo-runs/my-stack.py
+# Edit the copy, then record the revision and rerun the same pairs.
+git rev-parse HEAD
+uv run --no-sync robo compare stack --candidate robo-runs/my-stack.py \
+  --seeds 1202 1203 --open
+```
+
+Each seed gets two fresh simulators using the same task and settings. A match
+requires equal initial RGB-D and calibration hashes plus joint and gripper
+readings. This identifies matching observations, without proving equality of
+hidden simulator state. Exact rendering may vary across systems.
+
+- A failed baseline and passing candidate count as `improvement`. The reverse
+  counts as `regression`. Equal outcomes give `both_passed` or `both_failed`.
+- Different or missing initial readings, a runtime error, missing verification
+  or incomplete cleanup make the pair `inconclusive`. Unconfirmed cleanup stops
+  further execution. A cancelled baseline leaves the candidate marked as unrun.
+- A candidate never replaces a saved policy. Keep new ideas in separate files.
+  Declare seeds before testing and include all outcomes when reporting results.
+
+For a negative control, try `printf 'observe()\n' > robo-runs/observe-only.py`
+and compare it on Lift 911. Expect a regression and exit code 1.
+To inspect rejection before dispatch, run the archived failed attempt.
+
+```sh
+uv run --no-sync robo demo pickplace --policy docs/demos/pickplace/rejected-policy.py.txt --open
+```
+
+## Files and sharing
+
+By default, `demo` and `compare` create unique directories under `robo-runs/`.
+Use `--out NEW_DIR` for a specific new path. Existing output is preserved.
+`--json` prints the run or comparison summary on stdout. For comparisons keep
+`comparison.html` with its seed directories. It links to both runs per seed.
+`comparison.json` checkpoints after each pair. In each run, inspect these files.
+
+| Path | Contents |
+|---|---|
+| `result.json` | Mode, seed, source hashes, dispatched actions, verification and cleanup |
+| `verification.json` | Independent verifier checks, when a report was returned |
+| `report.html` | Standalone page with embedded policy source and sampled camera frames when available |
+| `policies/` and `*.jsonl` | Source, policy steps and hardware events |
+| `recordings/` and `evidence/` | Original recording and sensor artifacts when available |
+| `simulator.log` | Local diagnostics that may contain absolute paths |
+
+The replay uses simulation time. Clicking an action selects its source line
+and seeks when the recording length and control cycles agree. Longer recordings
+use sampled previews. Keep the MP4 for frame-level inspection. Missing or
+ambiguous evidence can disable synchronization, preview or source display.
+
+```sh
+uv run --no-sync robo report RUN_DIR --summary-only --out summary.html
+uv run --no-sync robo report HARDWARE_RUNS_DIR --run RUN_ID --policies POLICY_DIR --out audit.html
+```
+
+Replace placeholders with local paths and the trace filename without `.jsonl`.
+An unambiguous trace needs no `--run`. By default the reader looks under
+`policies/` and creates a new `report.html`. Existing demo reports need a
+different `--out` filename. The reader uses hardware artifacts only. Older
+traces can have runtime checks without linked independent evidence. Fallback
+stop ACK is shown separately from the main trace.
+
+A summary omits source, camera frames and detailed check descriptions. Review
+remaining identifiers, labels, hashes and metrics before sharing. Avoid
+publishing raw session logs, local paths, tokens, personal camera data or
+unreviewed policies. No report is uploaded automatically.
+
+## Exit codes and diagnostics
+
+| Code | Meaning |
+|---|---|
+| 0 | Demo verified with clean shutdown, all requested comparisons conclusive with passing candidates, or requested diagnostic/report succeeded |
+| 1 | Failed or inconclusive trial, incomplete cleanup, or missing doctor requirement |
+| 2 | Usage, prerequisites or file error |
+| 130 | Interrupted execution |
+
+`robo doctor --json` checks package discovery and archived hashes. To test the
+renderer, run `robo demo lift`. If a simulator fails to start, check the local
+diagnostics and [installation guide](getting-started.md). For fresh model
+generation use the [interactive workflow](getting-started.md#2-configure-a-vision-model-and-simulator).

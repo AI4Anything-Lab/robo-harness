@@ -5,6 +5,15 @@ Bug reports, documentation fixes and focused pull requests are welcome at
 [robo-harness](https://github.com/AI4Anything-Lab/robo-harness). Discuss larger
 changes in an issue before implementing them.
 
+## First contribution
+
+Try the [Stack experiment](docs/offline-lab.md#stack-experiment). Copy the
+[RGB-D example](examples/robo/stack-rgbd.py.txt) to a new file, change one
+assumption and run `robo compare` with the same seeds. Include failures, record
+the Git revision and explain what the change was meant to fix. Keep held-out
+scenes separate from tuning scenes. A small, reproducible failure makes a
+useful issue even if you do not have a fix.
+
 ## Development
 
 Use Python 3.12+ and uv. Read [AGENTS.md](AGENTS.md) and the relevant

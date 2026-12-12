@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+from tests.hardware_sim._env import simulator_rendering_env
+
+pytestmark = pytest.mark.skipif(
+    importlib.util.find_spec("robosuite") is None, reason="requires simulator extra"
+)
+
+
+def demo(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    profile = root / "empty"
+    env = {k: v for k, v in os.environ.items() if k in {"PATH", "TMPDIR", "LANG"}}
+    return subprocess.run(
+        [
+            str(Path(sys.executable).with_name("robo")),
+            "demo",
+            *args,
+            "--out",
+            "trial",
+            "--json",
+        ],
+        cwd=root,
+        input="",
+        text=True,
+        capture_output=True,
+        timeout=80,
+        env={
+            **env,
+            **simulator_rendering_env(),
+            "HOME": str(root),
+            "VIBE_HOME": str(profile),
+            "ROBO_SIM_OBSERVATION_MODE": "privileged",
+        },
+    )
+
+
+def test_real_demo_replays_original_lift_without_profile(tmp_path: Path) -> None:
+    result = demo(tmp_path)
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["mode"] == "replay" and data["seed"] == 911
+    assert data["observation"] == "rgbd" and data["model_calls"] == 0
+    assert data["policy_sha256"] == [
+        "3db8e1605be2150af097d69e9fea41b2e2ecc8969cacb29e658166c951c5cc8f"
+    ]
+    assert data["verification"] == "passed"
+    assert data["stop_ack"] and data["disarmed"] and data["released"] and data["closed"]
+    root = tmp_path / "trial"
+    assert json.loads((root / "result.json").read_text()) == data
+    assert next((root / "recordings").glob("*.mp4")).stat().st_size > 100
+    assert (
+        json.loads((root / "verification.json").read_text())["criterion"]
+        == "lift_object"
+    )
+    html = (root / "report.html").read_text()
+    assert '"synced":true' in html and '"origin":"independent"' in html
+    assert data["actions"] > 0 and data["cycles"] > 0
+    assert not (tmp_path / "empty" / "config.toml").exists()
+
+
+def test_paired_comparison_reports_regression_and_keeps_both_runs(
+    tmp_path: Path,
+) -> None:
+    candidate = tmp_path / "observe.py"
+    candidate.write_text("observe()")
+    result = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("robo")),
+            "compare",
+            "lift",
+            "--seeds",
+            "911",
+            "--candidate",
+            str(candidate),
+            "--json",
+            "--out",
+            "pair",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        input="",
+        timeout=90,
+        env={
+            **os.environ,
+            **simulator_rendering_env(),
+            "VIBE_HOME": str(tmp_path / "empty"),
+        },
+    )
+    assert result.returncode == 1, result.stderr
+    data = json.loads(result.stdout)
+    assert data["counts"]["regression"] == 1
+    index = (tmp_path / "pair" / "comparison.html").read_text()
+    assert "regression" in index and "911/candidate/report.html" in index
+    assert "911/baseline/report.html" in index and str(tmp_path) not in index
+    pair = data["pairs"][0]
+    assert pair["same_observation"] is True
+    assert pair["baseline"]["verification"] == "passed"
+    assert pair["candidate"]["verification"] == "failed"
+    assert pair["candidate"]["stop_ack"] and pair["candidate"]["released"]
+    for name in ("baseline", "candidate"):
+        assert (tmp_path / "pair" / "911" / name / "report.html").exists()
+
+
+def test_rejected_policy_keeps_source_without_dispatch(tmp_path: Path) -> None:
+    policy = tmp_path / "reject.py"
+    policy.write_text("observe()\nimport os\n")
+    result = demo(tmp_path, "--policy", str(policy))
+    assert result.returncode == 1, result.stderr
+    data = json.loads(result.stdout)
+    assert data["actions"] == 0 and data["error"] == "unsafe_policy"
+    assert data["error_line"] == 2 and data["verification"] == "not_verified"
+    assert data["stop_ack"] and data["disarmed"] and data["released"] and data["closed"]
+    assert "import os" in (tmp_path / "trial" / "report.html").read_text()
+
+
+def test_stack_candidate_uses_a_fresh_scene(tmp_path: Path) -> None:
+    policy = Path(__file__).parents[2] / "examples/robo/stack-rgbd.py.txt"
+    result = demo(tmp_path, "stack", "--policy", str(policy), "--seed", "1203")
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["mode"] == "custom" and data["passed"]
+    assert data["actions"] == 9 and data["model_calls"] == 0
