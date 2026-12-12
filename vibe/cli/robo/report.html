@@ -137,7 +137,7 @@ $('status').textContent=passed?'✓ '+check+(origin==='independent'?' verified':
 $('status').classList.add(passed?'good':'bad');
 if(d.error || d.cleanup_error){
   $('warning').hidden=false;
-  $('warning').textContent=[d.error && ('Run stopped · '+readable(d.error)+(d.error_line?' · line '+d.error_line:'')),d.cleanup_error && ('Cleanup · '+d.cleanup_error)].filter(Boolean).join(' / ');
+  $('warning').textContent=[d.cancelled && d.error!=='cancelled' && 'Cancelled during cleanup',d.error && ('Run stopped · '+readable(d.error)+(d.error_line?' · line '+d.error_line:'')),d.cleanup_error && ('Cleanup · '+d.cleanup_error)].filter(Boolean).join(' / ');
 }
 const failedAction=actions.find(a=>a.status==='failed');
 if(failedAction){

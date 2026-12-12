@@ -273,13 +273,14 @@ def _preview(root: Path) -> dict[str, Any]:
         capture.release()
 
 
-def _details(root: Path, data: dict[str, Any]) -> None:
+def _details(root: Path, data: dict[str, Any], device_id: str) -> None:
     path = root / "verification.json"
     if not _file(path, root):
         return
     report = VerificationReport.model_validate_json(path.read_bytes())
     if (
-        report.verification_id == data["verification_id"]
+        report.device_id == device_id
+        and report.verification_id == data["verification_id"]
         and report.status == data["verification"]
         and report.criterion == data["criterion"]
     ):
@@ -306,8 +307,9 @@ def _demo_metadata(root: Path, run: str) -> dict[str, Any]:
     for key in ("error", "cleanup_error"):
         if meta.get(key):
             data[key] = _label(meta[key])
-    if type(meta.get("closed")) is bool:
-        data["closed"] = meta["closed"]
+    for key in ("closed", "cancelled"):
+        if type(meta.get(key)) is bool:
+            data[key] = meta[key]
     if type(meta.get("error_line")) is int:
         data["error_line"] = meta["error_line"]
     elapsed = meta.get("elapsed_seconds")
@@ -352,7 +354,7 @@ def build_report(
         summary_only=summary_only,
     )
     data.update(meta)
-    _details(root, data)
+    _details(root, data, next(e.device_id for e in events if e.device_id))
     if meta and (data.get("error") or "details" not in data):
         data["verification"] = "unknown"
     if single and not summary_only:

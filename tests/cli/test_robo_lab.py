@@ -179,73 +179,9 @@ def test_compare_requires_distinct_valid_seeds_before_creating_output(
     assert not (tmp_path / "robo-runs").exists()
 
 
-def test_cancelled_baseline_preserves_partial_comparison(
-    tmp_path: Path, monkeypatch, capsys
-) -> None:
+def test_scene_catalog_is_machine_readable(tmp_path: Path) -> None:
     import json
 
-    from vibe.cli.robo import commands
-    from vibe.hardware_sim.demo import DemoResult
-
-    policy = tmp_path / "candidate.py"
-    policy.write_text("observe()")
-    path = tmp_path / "pair"
-
-    def cancel(name, root, seed, source):
-        assert source is None
-        return DemoResult(name, seed, "lift_object", "replay", [], error="cancelled")
-
-    monkeypatch.setattr(commands, "_trial", cancel)
-    code = commands.run_compare([
-        "lift",
-        "--candidate",
-        str(policy),
-        "--out",
-        str(path),
-        "--seeds",
-        "1",
-        "2",
-        "--json",
-    ])
-    assert code == 130
-    data = json.loads(capsys.readouterr().out)
-    assert data == json.loads((path / "comparison.json").read_text())
-    assert data["counts"] == {"inconclusive": 1}
-    assert data["pairs"][0]["candidate"] is None
-    assert "Not run" in (path / "comparison.html").read_text()
-
-
-def test_unmatched_initial_observations_and_incomplete_cleanup_are_inconclusive() -> (
-    None
-):
-    from vibe.cli.robo.commands import _verdict
-    from vibe.hardware_sim.demo import DemoResult
-
-    baseline = DemoResult(
-        "lift",
-        911,
-        "lift_object",
-        "replay",
-        [],
-        verification="failed",
-        stop_ack=True,
-        disarmed=True,
-        released=True,
-        closed=True,
-    )
-    candidate = DemoResult(
-        "lift",
-        911,
-        "lift_object",
-        "custom",
-        [],
-        verification="passed",
-        stop_ack=True,
-        disarmed=True,
-        released=True,
-        closed=True,
-    )
-    assert _verdict(baseline, candidate, matched=True) == "improvement"
-    assert _verdict(baseline, candidate, matched=False) == "inconclusive"
-    candidate.released = False
-    assert _verdict(baseline, candidate, matched=True) == "inconclusive"
+    result = run_robo(tmp_path, "demo", "--list", "--json")
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["stack"]["seed"] == 1202

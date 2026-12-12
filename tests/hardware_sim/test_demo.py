@@ -66,6 +66,15 @@ def test_real_demo_replays_original_lift_without_profile(tmp_path: Path) -> None
     assert data["actions"] > 0 and data["cycles"] > 0
     assert not (tmp_path / "empty" / "config.toml").exists()
 
+    from vibe.cli.robo.report import build_report
+
+    verification = root / "verification.json"
+    other = {**json.loads(verification.read_text()), "device_id": "other-device"}
+    verification.write_text(json.dumps(other))
+    mismatched = build_report(root, summary_only=True)
+    assert mismatched["verification"] == "unknown"
+    assert all(check["origin"] != "independent" for check in mismatched["checks"])
+
 
 def test_paired_comparison_reports_regression_and_keeps_both_runs(
     tmp_path: Path,
@@ -130,3 +139,46 @@ def test_stack_candidate_uses_a_fresh_scene(tmp_path: Path) -> None:
     data = json.loads(result.stdout)
     assert data["mode"] == "custom" and data["passed"]
     assert data["actions"] == 9 and data["model_calls"] == 0
+
+
+@pytest.mark.parametrize("phase", ["disarm", "release_lease", "aclose"])
+@pytest.mark.asyncio
+async def test_interrupt_during_cleanup_preserves_confirmation(
+    tmp_path: Path, monkeypatch, phase: str
+) -> None:
+    import asyncio
+
+    from vibe.core.hardware.simulator import DeterministicSimulatorAdapter
+    from vibe.hardware_sim import demo as module
+    from vibe.hardware_sim.demo import HardwareRuntime, simulate
+
+    monkeypatch.setattr(module, "PANDA", "sim-arm-1")
+    monkeypatch.setattr(
+        module,
+        "RobosuiteSimulatorAdapter",
+        lambda **kwargs: DeterministicSimulatorAdapter(),
+    )
+    reached = asyncio.Event()
+    proceed = asyncio.Event()
+    original = getattr(HardwareRuntime, phase)
+
+    async def paused(*args, **kwargs):
+        reached.set()
+        await proceed.wait()
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(HardwareRuntime, phase, paused)
+    task = asyncio.create_task(
+        simulate(
+            "lift", root=tmp_path / "trial", seed=911, viewer=False, policy="observe()"
+        )
+    )
+    await asyncio.wait_for(reached.wait(), timeout=3)
+    task.cancel()
+    proceed.set()
+    result = await task
+    # The deterministic adapter has no Lift verifier. A prior error and a
+    # subsequent interrupt are both evidence and must survive the teardown.
+    assert result.error == "unsupported_verification"
+    assert result.cancelled
+    assert result.clean and not result.passed

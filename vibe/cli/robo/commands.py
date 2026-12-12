@@ -107,7 +107,7 @@ def _run(args: argparse.Namespace) -> int:
             print(f"  Report     {report.as_uri()}")
         if args.open:
             webbrowser.open(report.as_uri())
-    if result.error == "cancelled":
+    if result.cancelled:
         return 130
     return 0 if result.passed else 1
 
@@ -147,6 +147,13 @@ def run_demo(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv)
     if args.list:
+        if args.json:
+            print(
+                json.dumps(
+                    {name: asdict(scene) for name, scene in SCENES.items()}, indent=2
+                )
+            )
+            return 0
         print("Robo   /   Saved policies · MuJoCo · RGB-D · no model calls\n")
         for name, scene in SCENES.items():
             print(f"  {name:12} {scene.seed:4}   {scene.criterion:16} {scene.goal}")
@@ -209,7 +216,10 @@ def run_report(argv: list[str]) -> int:
 
 def _verdict(baseline: DemoResult, candidate: DemoResult, *, matched: bool) -> str:
     if not matched or any(
-        not r.clean or r.error or r.verification not in {"passed", "failed"}
+        not r.clean
+        or r.error
+        or r.cancelled
+        or r.verification not in {"passed", "failed"}
         for r in (baseline, candidate)
     ):
         return "inconclusive"
@@ -243,7 +253,7 @@ def _comparison(args: argparse.Namespace) -> int:
         candidate = None
         matched = False
         verdict = "inconclusive"
-        if baseline.error != "cancelled" and baseline.clean:
+        if not baseline.cancelled and baseline.clean:
             candidate = _trial(args.scene, path / "candidate", seed, source)
             matched = bool(
                 baseline.initial_observation_sha256
@@ -255,8 +265,10 @@ def _comparison(args: argparse.Namespace) -> int:
         pairs.append(
             dict(
                 seed=seed,
-                baseline=asdict(baseline),
-                candidate=asdict(candidate) if candidate else None,
+                baseline={**asdict(baseline), "clean": baseline.clean},
+                candidate={**asdict(candidate), "clean": candidate.clean}
+                if candidate
+                else None,
                 same_observation=matched,
                 verdict=verdict,
             )
@@ -276,9 +288,7 @@ def _comparison(args: argparse.Namespace) -> int:
             pairs=pairs,
         )
         write_comparison(root, payload)
-        cancelled = baseline.error == "cancelled" or bool(
-            candidate and candidate.error == "cancelled"
-        )
+        cancelled = baseline.cancelled or bool(candidate and candidate.cancelled)
         if cancelled or not candidate or not candidate.clean:
             break
     if args.json:

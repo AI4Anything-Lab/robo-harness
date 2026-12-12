@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Coroutine, Mapping
 from dataclasses import dataclass, field
 import hashlib
 import json
+import math
 from pathlib import Path
+import re
 import time
+from typing import Any
 
 from vibe import VIBE_ROOT
 from vibe.core.hardware import (
@@ -94,6 +98,7 @@ class DemoResult:
     error: str | None = None
     error_line: int | None = None
     cleanup_error: str | None = None
+    cancelled: bool = False
 
     @property
     def clean(self) -> bool:
@@ -107,7 +112,61 @@ class DemoResult:
 
     @property
     def passed(self) -> bool:
-        return self.verification == "passed" and self.error is None and self.clean
+        return (
+            self.verification == "passed"
+            and self.error is None
+            and not self.cancelled
+            and self.clean
+        )
+
+
+def initial_observation_digest(state: Mapping[str, object]) -> str | None:
+    perception = state.get("perception")
+    frame = perception.get("surface_frame") if isinstance(perception, dict) else None
+    if not isinstance(frame, dict):
+        return None
+    observed: list[object] = []
+    for key in ("rgbd_sha256", "calibration_sha256"):
+        digest = frame.get(key)
+        if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+            return None
+        observed.append(digest)
+    for key, size in (("joint_positions", 7), ("gripper_positions", 2)):
+        values = state.get(key)
+        if (
+            not isinstance(values, list)
+            or len(values) != size
+            or not all(
+                isinstance(value, int | float)
+                and not isinstance(value, bool)
+                and math.isfinite(value)
+                for value in values
+            )
+        ):
+            return None
+        observed.append(values)
+    return hashlib.sha256(json.dumps(observed).encode()).hexdigest()
+
+
+async def _finish_cleanup(
+    operation: Coroutine[Any, Any, None], result: DemoResult
+) -> None:
+    # The first SIGINT cancels the CLI task. Keep the driver teardown alive
+    # and join it before reading acknowledgements or writing the summary.
+    task = asyncio.create_task(operation)
+    try:
+        await asyncio.shield(task)
+    except asyncio.CancelledError:
+        result.cancelled = True
+        await task
+
+
+async def _release(runtime: HardwareRuntime, result: DemoResult, lease_id: str) -> None:
+    # disarm sends stop first and refuses to proceed without its ACK.
+    await runtime.disarm(PANDA, run_id=result.scene)
+    result.disarmed = True
+    await runtime.release_lease(PANDA, lease_id=lease_id, run_id=result.scene)
+    result.released = True
 
 
 async def _execute(
@@ -116,22 +175,7 @@ async def _execute(
     run = result.scene
     await runtime.discover()
     snapshot = await runtime.connect(PANDA, run_id=run)
-    perception = snapshot.state.get("perception")
-    frame = perception.get("surface_frame") if isinstance(perception, dict) else None
-    if (
-        isinstance(frame, dict)
-        and frame.get("rgbd_sha256")
-        and frame.get("calibration_sha256")
-    ):
-        observed = [
-            frame["rgbd_sha256"],
-            frame["calibration_sha256"],
-            snapshot.state.get("joint_positions"),
-            snapshot.state.get("gripper_positions"),
-        ]
-        result.initial_observation_sha256 = hashlib.sha256(
-            json.dumps(observed).encode()
-        ).hexdigest()
+    result.initial_observation_sha256 = initial_observation_digest(snapshot.state)
     lease = await runtime.acquire_lease(PANDA, owner="robo-demo", run_id=run)
     try:
         await runtime.arm(PANDA, lease_id=lease.lease_id, run_id=run)
@@ -148,11 +192,7 @@ async def _execute(
         result.verification = report.status.value
     finally:
         try:
-            # disarm sends stop first and refuses to proceed without its ACK.
-            await runtime.disarm(PANDA, run_id=run)
-            result.disarmed = True
-            await runtime.release_lease(PANDA, lease_id=lease.lease_id, run_id=run)
-            result.released = True
+            await _finish_cleanup(_release(runtime, result, lease.lease_id), result)
         except Exception as exc:
             result.cleanup_error = type(exc).__name__
         # A cancelled policy has no return value. Count actual dispatches, including
@@ -203,7 +243,7 @@ async def simulate(
     try:
         await _execute(runtime, root, result, sources)
     except asyncio.CancelledError:
-        result.error = "cancelled"
+        result.cancelled = True
     except HardwarePolicyError as exc:
         result.error = exc.code
         result.error_line = exc.line
@@ -212,9 +252,14 @@ async def simulate(
     except Exception as exc:
         result.error = type(exc).__name__
     finally:
+        try:
+            await _finish_cleanup(runtime.aclose(), result)
+            result.closed = not runtime.close_failures
+        except Exception as exc:
+            result.cleanup_error = type(exc).__name__
+        if result.cancelled and not result.error:
+            result.error = "cancelled"
         if result.error:
             result.cycles = None
-        await runtime.aclose()
-        result.closed = not runtime.close_failures
         result.elapsed_seconds = round(time.monotonic() - start, 3)
     return result

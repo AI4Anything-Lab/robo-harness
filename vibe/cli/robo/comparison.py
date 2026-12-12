@@ -18,9 +18,7 @@ def _cell(root: Path, seed: int, side: str, result: dict[str, Any] | None) -> st
     detail.append(f"{result['actions']} actions")
     if result["cycles"] is not None:
         detail.append(f"{result['cycles']} cycles")
-    if result["cleanup_error"] or not all(
-        result[k] for k in ("stop_ack", "released", "disarmed", "closed")
-    ):
+    if not result["clean"]:
         detail.append("check cleanup")
     label = escape(status.replace("_", " "))
     report = f"{seed}/{side}/report.html"
