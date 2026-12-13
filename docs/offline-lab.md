@@ -201,7 +201,7 @@ Review it before sharing. Individual reports remain available separately.
 
 The replay uses simulation time. Clicking an action selects its source line
 and seeks when the recording length and control cycles agree. Longer recordings
-use sampled previews. Keep the MP4 for frame-level inspection. Missing or
+use sampled previews with extra frames at action boundaries. Keep the MP4 for frame-level inspection. Missing or
 ambiguous evidence can disable synchronization, preview or source display.
 
 ```sh

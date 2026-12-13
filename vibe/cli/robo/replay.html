@@ -71,7 +71,7 @@ select{font:13px var(--mono);height:31px;border-radius:4px}
 #checks{background:#fff;border:1px solid var(--line);border-radius:8px}
 summary{cursor:pointer;padding:13px 15px;font-weight:600}
 #evidence{padding:0 16px 16px;font-size:14px}
-#evidence p{margin-top:6px}
+#evidence p{margin-top:6px;overflow-wrap:anywhere}
 footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:22px 0;padding:17px 0 6px;border-top:1px solid var(--line)}
 a{color:var(--b);text-underline-offset:3px}
 dialog{width:min(950px,95%);border:0;border-radius:8px;padding:0;color:var(--ink);max-height:91vh}
@@ -204,6 +204,11 @@ const views = tracks.map((t, side) => {
   const metrics = moves.length && moves.every(m => m.reached!==null)
     ? moves.filter(a => a.reached).length+'/'+moves.length+' motion targets reached' : t.actions.length + ' actions';
   const evidence = $('#evidence');
+  if (t.error) {
+    const where = t.error_line ? ' · Line '+t.error_line : '';
+    evidence.append(node('p',names[side]+' · '+label(t.error)+where,'bad'));
+    $('#checks').open = true;
+  }
   evidence.append(node('p',names[side]+' · '+metrics+' · '+(verified ? 'task '+t.verification : 'task unverified')));
   for (const check of t.details || []) {
     const cycles = check.cycles==null ? '' : ' · '+check.cycles+' stable cycles. Required '+check.expected;

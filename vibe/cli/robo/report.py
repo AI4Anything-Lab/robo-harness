@@ -9,6 +9,7 @@ import json
 import math
 from pathlib import Path
 import re
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 from vibe.core.hardware import HardwarePolicyStep, RunEvent, VerificationReport
@@ -248,7 +249,7 @@ def _timeline(events: list[RunEvent], receipts: dict[str, Any]) -> list[dict[str
     return actions
 
 
-def _preview(root: Path) -> dict[str, Any]:
+def _preview(root: Path, ends: set[int]) -> dict[str, Any]:
     videos = [
         p for p in (root / "recordings").glob("**/mujoco-panda-*.mp4") if _file(p, root)
     ]
@@ -269,7 +270,7 @@ def _preview(root: Path) -> dict[str, Any]:
         for index in range(count):
             if not capture.grab():
                 break
-            if index % stride and index != count - 1:
+            if index % stride and index != count - 1 and index not in ends:
                 continue
             ok, image = capture.retrieve()
             if not ok:
@@ -380,11 +381,12 @@ def build_report(
     _details(root, data, next(e.device_id for e in events if e.device_id))
     if meta and (data.get("error") or "details" not in data):
         data["verification"] = "unknown"
-    if single and not summary_only:
-        data.update(_preview(root))
     ends = [a["end"] for a in actions]
+    if single and not summary_only:
+        data.update(_preview(root, set(ends)))
     data["synced"] = bool(
         ends
+        and set(ends).issubset(index for index, _ in data.get("frames", []))
         and all(
             "line" in a
             and a["name"] != "home"
@@ -430,5 +432,9 @@ def write_page(output: Path, template_name: str, data: dict[str, Any]) -> None:
         "<", "\\u003c"
     )
     template = Path(__file__).with_name(template_name).read_text(encoding="utf-8")
-    with output.open("x", encoding="utf-8") as stream:
-        stream.write(template.replace("<!--ROBODATA-->", payload))
+    # Link only after the write succeeds. An existing destination stays intact.
+    with NamedTemporaryFile(dir=output.parent, delete_on_close=False) as handle:
+        handle.close()
+        temp = Path(handle.name)
+        temp.write_text(template.replace("<!--ROBODATA-->", payload), encoding="utf-8")
+        output.hardlink_to(temp)

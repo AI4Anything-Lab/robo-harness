@@ -120,6 +120,15 @@ def test_paired_comparison_reports_regression_and_keeps_both_runs(
         assert (tmp_path / "pair" / "911" / name / "report.html").exists()
 
 
+def test_long_recording_includes_action_end_frames(tmp_path: Path) -> None:
+    result = demo(tmp_path, "pickplace")
+    assert result.returncode == 0, result.stderr
+    html = (tmp_path / "trial/report.html").read_text()
+    data = json.loads(html.split('id="data">', 1)[1].split("</script>", 1)[0])
+    assert data["synced"] and len(data["frames"]) < data["count"]
+    assert {a["end"] for a in data["actions"]} <= {i for i, _ in data["frames"]}
+
+
 def test_rejected_policy_keeps_source_without_dispatch(tmp_path: Path) -> None:
     policy = tmp_path / "reject.py"
     policy.write_text("observe()\nimport os\n")
