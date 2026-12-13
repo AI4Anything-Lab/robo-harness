@@ -160,6 +160,7 @@ def test_compare_writes_a_portable_replay_with_both_clocks(tmp_path: Path) -> No
             str(Path(sys.executable).with_name("robo")),
             "compare",
             "stack",
+            "--orbit",
             "--seeds",
             "1203",
             "--candidate",
@@ -180,6 +181,16 @@ def test_compare_writes_a_portable_replay_with_both_clocks(tmp_path: Path) -> No
     )
     pair = json.loads(result.stdout)["pairs"][0]
     assert 'href="1203/replay.html"' in (path / "comparison.html").read_text()
+    assert 'href="1203/orbit.html"' in (path / "comparison.html").read_text()
+    orbit = (path / "1203/orbit.html").read_text()
+    assert str(path) not in orbit and "private-name" not in orbit
+    assert "</script><b>inert" not in orbit
+    bundle = json.loads(orbit.split('id="data">', 1)[1].split("</script>", 1)[0])
+    assert not bundle["curated"] and len(bundle["cases"]) == 1
+    case = bundle["cases"][0]
+    assert case["initial"] == pair["baseline"]["initial_observation_sha256"]
+    assert case["verdict"] == pair["verdict"]
+    assert case["tracks"][1]["policies"][0]["source"] == candidate.read_text()
     page = (path / "1203/replay.html").read_text()
     assert "private-name" not in page and str(path) not in page
     assert "</script><b>inert" not in page and "inert" in page

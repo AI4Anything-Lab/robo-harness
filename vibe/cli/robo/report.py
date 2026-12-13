@@ -427,11 +427,15 @@ def write_report(
     return data
 
 
-def write_page(output: Path, template_name: str, data: dict[str, Any]) -> None:
+def write_page(
+    output: Path, template_name: str, data: dict[str, Any], *, script: str | None = None
+) -> None:
     payload = json.dumps(data, separators=(",", ":"), allow_nan=False).replace(
         "<", "\\u003c"
     )
     template = Path(__file__).with_name(template_name).read_text(encoding="utf-8")
+    if script is not None:
+        template = template.replace("<!--ROBO_SCRIPT-->", script)
     # Link only after the write succeeds. An existing destination stays intact.
     with NamedTemporaryFile(dir=output.parent, delete_on_close=False) as handle:
         handle.close()

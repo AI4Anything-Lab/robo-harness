@@ -1053,6 +1053,12 @@ dev = [
     { name = "typos" },
     { name = "vulture" },
 ]
+robo-lab = [
+    { name = "anyio" },
+    { name = "mujoco" },
+    { name = "pydantic" },
+    { name = "robosuite" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1189,6 +1195,12 @@ dev = [
     { name = "twine", specifier = ">=5.0.0" },
     { name = "typos", specifier = ">=1.34.0" },
     { name = "vulture", specifier = ">=2.14" },
+]
+robo-lab = [
+    { name = "anyio", specifier = "==4.14.1" },
+    { name = "mujoco", specifier = "==3.3.7" },
+    { name = "pydantic", specifier = "==2.13.4" },
+    { name = "robosuite", specifier = "==1.5.2" },
 ]
 
 [[package]]

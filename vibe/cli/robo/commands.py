@@ -14,6 +14,7 @@ from typing import Any
 from uuid import uuid4
 import webbrowser
 
+from vibe.hardware_sim._orbit import OrbitCapture
 from vibe.hardware_sim.demo import SCENES, DemoResult, simulate
 
 
@@ -52,6 +53,7 @@ def _trial(
     *,
     viewer: bool = False,
     record_video: bool = True,
+    orbit_capture: OrbitCapture | None = None,
 ) -> tuple[DemoResult, dict[str, Any] | None]:
     require_simulator()
     if root.exists():
@@ -71,6 +73,7 @@ def _trial(
                 viewer=viewer,
                 policy=policy,
                 record_video=record_video,
+                orbit_capture=orbit_capture,
             )
         )
         log.seek(0)
@@ -248,17 +251,36 @@ def _verdict(baseline: DemoResult, candidate: DemoResult, *, matched: bool) -> s
 
 
 def _pair(
-    path: Path, scene: str, seed: int, reference: str | None, source: str
+    path: Path,
+    scene: str,
+    seed: int,
+    reference: str | None,
+    source: str,
+    *,
+    orbit: bool = False,
 ) -> dict[str, Any]:
     from vibe.cli.robo.comparison import write_replay
 
-    baseline, left = _trial(scene, path / "baseline", seed, reference)
+    captures = (OrbitCapture(), OrbitCapture()) if orbit else None
+    baseline, left = _trial(
+        scene,
+        path / "baseline",
+        seed,
+        reference,
+        orbit_capture=captures[0] if captures else None,
+    )
     candidate = None
     right = None
     matched = False
     verdict = "inconclusive"
     if not baseline.cancelled and baseline.clean:
-        candidate, right = _trial(scene, path / "candidate", seed, source)
+        candidate, right = _trial(
+            scene,
+            path / "candidate",
+            seed,
+            source,
+            orbit_capture=captures[1] if captures else None,
+        )
         matched = bool(
             baseline.initial_observation_sha256
             and baseline.initial_observation_sha256
@@ -282,6 +304,17 @@ def _pair(
                 f"Replay unavailable for seed {seed}. See the individual reports.",
                 file=sys.stderr,
             )
+        if captures:
+            from vibe.cli.robo.orbit import build_case, write_orbit
+
+            try:
+                case = build_case(pair, (left, right), captures)
+                write_orbit(path / "orbit.html", captures[0].model, [case])
+            except Exception as exc:
+                print(
+                    f"3D replay unavailable for seed {seed} ({type(exc).__name__}). See the individual reports.",
+                    file=sys.stderr,
+                )
     return pair
 
 
@@ -293,6 +326,8 @@ def _comparison(args: argparse.Namespace) -> int:
     from vibe.cli.robo.doctor import source_version
 
     seeds = args.seeds
+    if args.orbit and args.scene != "stack":
+        raise ValueError("Use --orbit with Stack.")
     if len(set(seeds)) != len(seeds) or not all(0 <= s < 2**32 for s in seeds):
         raise ValueError("Use distinct seeds between 0 and 4294967295.")
     source = args.candidate.expanduser().read_bytes().decode()
@@ -312,7 +347,9 @@ def _comparison(args: argparse.Namespace) -> int:
         )
     cancelled = False
     for seed in seeds:
-        pair = _pair(root / str(seed), args.scene, seed, reference, source)
+        pair = _pair(
+            root / str(seed), args.scene, seed, reference, source, orbit=args.orbit
+        )
         baseline, candidate = pair["baseline"], pair["candidate"]
         counts[pair["verdict"]] += 1
         pairs.append(pair)
@@ -336,8 +373,13 @@ def _comparison(args: argparse.Namespace) -> int:
     else:
         print(f"  Compare    {(root / 'comparison.html').as_uri()}")
         print(f"  Markdown   {root / 'comparison.md'}")
+    target = root / str(seeds[0]) / "orbit.html"
+    if not args.orbit or len(seeds) != 1 or not target.is_file():
+        target = root / "comparison.html"
+    elif not args.json:
+        print(f"  3D view    {target.as_uri()}")
     if args.open:
-        webbrowser.open((root / "comparison.html").as_uri())
+        webbrowser.open(target.as_uri())
     if cancelled:
         return 130
     return 0 if counts["improvement"] + counts["both_passed"] == len(seeds) else 1
@@ -349,6 +391,11 @@ def run_compare(argv: list[str]) -> int:
         description="Evaluate a trusted policy against an archived or local baseline. Each side runs in a new simulator.",
     )
     parser.add_argument("scene", choices=SCENES)
+    parser.add_argument(
+        "--orbit",
+        action="store_true",
+        help="Add an offline 3D replay to eligible Stack pairs",
+    )
     parser.add_argument(
         "--baseline",
         type=Path,

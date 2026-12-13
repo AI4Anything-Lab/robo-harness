@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<meta name="description" content="Replay two simulated Panda arms in 3D. Follow a missed grasp back to the Python policy and inspect independent Stack checks in Robo.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Robo · Stack Lab</title>
+<!--
+Panda visual meshes and recorded simulation from robosuite
+MIT License
+
+Copyright (c) 2022 Stanford Vision and Learning Lab and UT Robot Perception and Learning Lab
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+This software includes the partial implementation of Deepmind Mujoco https://github.com/deepmind/mujoco.
+Deepmind Mujoco is licensed under the Apache License, Version 2.0 (the "License");
+you may not use the files except in compliance with the License.
+
+You may obtain a copy of the License at
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Lucide
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+<style>
+:root{--ink:#152e31;--muted:#52676a;--line:#d6dfdf;--pale:#f4f7f6;--green:#08745c;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;letter-spacing:0}
+[hidden]{display:none!important}
+body{font:14px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:var(--ink);background:white;margin:0;font-variant-numeric:tabular-nums}
+h1,h2,h3,p,dd,dl,pre{margin:0}
+button,select,a,summary{font:inherit;color:inherit;cursor:pointer;text-decoration:none;padding:0}
+button,select{border:none;background:transparent;flex:none}
+button,a,.cluster,.choice,.line,.transport,header,nav,.views,.caption,.status{display:flex;align-items:center;gap:8px}
+button,a{justify-content:center;border-radius:5px;font-weight:550}
+button:disabled{opacity:.32;cursor:default}
+button:not(:disabled):hover,a:hover,select:hover{background:#e5eeeb}
+:focus-visible{outline:3px solid #1687c0;outline-offset:2px}
+svg{width:18px;height:18px;flex:none}
+.line,header{justify-content:space-between}
+.mono,code,small,dd,.count,.letter,.stamp{font:12px/1.5 var(--mono)}
+.muted,small,dt{color:var(--muted)}
+header{height:60px;padding:0 26px;border-bottom:1px solid var(--line);background:white}
+h1{font-size:21px;font-weight:740;line-height:1.25}
+#logo{gap:3px}
+#logo svg{width:35px;height:35px;margin-left:-6px}
+#logo span{font-weight:500;font-size:15px;border-left:1px solid var(--line);margin-left:10px;padding:1px 0 1px 14px}
+header a,header button{height:34px;padding:0 10px;font-size:13px}
+#repo,#play,.strong{background:var(--ink);color:white}
+#repo:hover,#play:not(:disabled):hover,.strong:hover{background:var(--green)}
+#repo svg{width:16px}
+nav{min-height:53px;padding:0 26px;border-bottom:1px solid var(--line);gap:24px}
+nav button{align-self:stretch;border-radius:0;border-bottom:3px solid transparent;padding:4px 2px 0;color:var(--muted);gap:9px}
+nav button[aria-pressed=true]{border-color:var(--green);color:var(--ink)}
+nav button small{font-size:11px;background:var(--pale);padding:1px 5px;border-radius:3px}
+nav button[aria-pressed=true] small{color:#065941;background:#d5f2e6}
+#deck{display:grid;grid-template-columns:minmax(0,1fr) 345px}
+#viewer{min-width:0;display:flex;flex-direction:column;background:var(--pale)}
+#viewbar{min-height:54px;padding:8px 18px;border-bottom:1px solid var(--line);gap:10px;background:#fff}
+.views{gap:3px}
+.views button,#viewbar .icon{height:33px;padding:0 11px;font-size:13px}
+.views button[aria-pressed=true]{background:#e4efeb;color:#06563e}
+.views svg{width:16px}
+#modes{padding:3px;background:var(--pale);border-radius:6px}
+#modes button{height:28px;min-width:34px;padding:0 8px}
+#modes button[aria-pressed=true]{background:white;color:var(--ink);box-shadow:0 1px 4px #123d3129}
+#stage{position:relative;isolation:isolate;flex:1 0 auto;min-height:380px;height:clamp(380px,calc(100dvh - 332px),880px);background:#dbe4e4;overflow:hidden}
+body:has(nav[hidden]) #stage{height:clamp(380px,calc(100dvh - 279px),880px)}
+#surface,#samples{position:absolute;inset:0;width:100%;height:100%}
+#surface{display:block;cursor:grab;touch-action:none}
+#surface:active{cursor:grabbing}
+#samples{display:flex;background:#202b30}
+#samples img{display:block;flex:1;width:0;object-fit:contain}
+#overlay{position:absolute;inset:0;pointer-events:none;display:flex}
+#overlay section{position:relative;flex:1;min-width:0;display:flex;justify-content:space-between;flex-direction:column;align-items:flex-start;padding:16px}
+#overlay section+section{border-left:1.5px solid white}
+.choice,.caption{font-size:13px;gap:7px}
+#overlay .choice,.caption,#tools{background:#fffffff2;box-shadow:0 1px 3px #20353320;border-radius:5px;padding:6px 9px;backdrop-filter:blur(6px)}
+.caption{font:12px var(--mono);padding:7px 10px}
+[data-side="0"]{--side:#285792}
+[data-side="1"]{--side:#0a745e}
+.letter{background:var(--side);color:white;font-weight:640;border-radius:3px;display:inline-grid;place-items:center;width:22px;height:22px}
+#tools{position:absolute;bottom:14px;right:14px;padding:3px;gap:0}
+.icon,#tools button{width:33px;height:33px}
+#tools button svg{width:16px}
+#transport{background:#fff;border-block:1px solid var(--line);padding:13px 20px 15px}
+.transport{gap:10px}
+#play{height:39px;width:39px;border-radius:50%}
+#play svg{fill:currentColor;width:16px}
+#combined{position:relative;flex:1;min-width:30px;height:24px;display:flex;align-items:center}
+#seek{z-index:1;appearance:none;display:block;cursor:pointer;background:transparent;height:24px;margin:0;width:100%}
+#seek::-webkit-slider-thumb{appearance:none;width:14px;height:14px;background:var(--green);border-radius:100%;border:2px solid white;box-shadow:0 0 0 1px var(--green)}
+#seek::-moz-range-thumb{background:var(--green);width:12px;height:12px;border:2px solid white;border-radius:100%;box-shadow:0 0 0 1px var(--green)}
+#seek::-moz-range-track{background:none;border:none}
+#rail{position:absolute;left:6px;right:6px;height:5px;background:#dbe3e2;border-radius:5px;overflow:hidden}
+#bar{height:100%;background:var(--green)}
+#clock{white-space:nowrap}
+#speed{font:12px var(--mono);height:32px;padding:0 5px;border-radius:5px}
+#jumps{margin-top:10px;display:flex;gap:5px}
+#jumps button{font-size:12px;font-weight:500;color:var(--muted);position:relative;min-width:0;flex:auto;height:31px;border-radius:0;border-top:2px solid #d8e2df}
+#jumps button[aria-pressed=true]{border-color:var(--green);color:#065941;font-weight:650;background:#eaf5f1}
+#side{padding:22px 23px 18px;border-left:1px solid var(--line);min-width:0}
+#side small,.stamp{font-size:11px;color:var(--muted)}
+#side h2{font-size:21px;line-height:1.25;margin:7px 0}
+#desc{color:var(--muted);font-size:13px;min-height:57px;line-height:1.5;margin-bottom:14px}
+.track{border-block-start:1px solid var(--line);padding:16px 0}
+.summary{gap:6px;flex-wrap:wrap}
+.summary .choice{font-size:14px}
+.status{font-weight:600;font-size:12px;gap:4px;color:#8b5012}
+.status svg{width:16px;height:16px}
+.status[data-verdict=passed]{color:#067352}
+.status[data-verdict=failed]{color:#b63a29}
+.now{margin:12px 0 7px}
+.move{font-weight:620}
+.code{position:relative;justify-content:space-between;padding:9px 10px;background:var(--pale);width:100%;text-align:left}
+.code code{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.code svg{width:16px;height:16px;color:var(--muted)}
+dl{margin-top:10px;display:grid;grid-template-columns:1fr auto;gap:4px 10px}
+dt{font-size:12px}
+dd{text-align:right;font-weight:570}
+#credits{border-top:1px solid var(--line);padding-top:14px;gap:8px;display:flex;align-items:start;color:var(--muted);font-size:12px}
+#credits svg{width:16px;color:var(--green)}
+#footer{border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;background:var(--pale);padding:11px 25px;gap:8px;flex-wrap:wrap}
+#footer button{height:32px;padding:0 9px;font-size:13px}
+#footer svg{width:16px}
+#viewer:fullscreen{width:100%;height:100%;border:0}
+#viewer:fullscreen #stage{min-height:0;height:auto}
+dialog{color:var(--ink);border:0;border-radius:8px;max-width:calc(100vw - 24px);width:840px;max-height:90dvh;padding:0}
+dialog::backdrop{background:#14272c91}
+dialog .head{padding:11px 15px;border-bottom:1px solid var(--line);gap:8px;flex-wrap:wrap}
+dialog h2{font-size:17px}
+#code{background:#16282b;color:white;font:13px/1.8 var(--mono);padding:12px 0;overflow:auto;max-height:59dvh}
+#code div{display:grid;grid-template-columns:48px minmax(0,1fr);white-space:pre-wrap;overflow-wrap:anywhere;padding:0 15px 0 0}
+#code span{color:#a9bac2;text-align:right;margin-right:13px;user-select:none}
+#code .active{background:#274d47;box-shadow:inset 4px 0 #6cdeaa}
+#digest{display:block;overflow-wrap:anywhere;padding:10px 14px}
+#steps{padding:17px}
+#steps pre{background:var(--pale);padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
+#steps h3{font-size:14px;margin-top:20px}
+#steps p,#steps .mono{overflow-wrap:anywhere;margin:9px 0}
+#steps .line{margin-top:8px}
+#steps button{height:34px;font-size:13px;padding:0 12px}
+#checkout,#method{display:inline-flex;margin-top:10px;font-size:13px;color:var(--green);text-decoration:underline;text-underline-offset:3px}
+#scorePane{padding:16px 20px 20px}
+#scorePane p{font-size:13px;color:var(--muted);margin:0 0 12px}
+#scorePane table{width:100%;border-collapse:collapse;font-size:13px;text-align:right;margin:10px 0 16px;table-layout:fixed}
+#scorePane th,#scorePane td{border-bottom:1px solid var(--line);padding:7px 5px;font-weight:500;overflow-wrap:anywhere}
+#scorePane thead th{color:var(--muted);font-size:12px}
+#scorePane th:first-child{width:34%;text-align:left}
+#scorePane td[data-state=passed]{color:var(--green);font-weight:650}
+#scorePane td[data-state=failed]{color:#b73824}
+#scorePane td[data-state=error]{color:#8c5310}
+#scorePane .line{flex-wrap:wrap}
+#scorePane select{font:14px var(--mono);border:1px solid var(--line);border-radius:4px;padding:5px 3px}
+#scorePane label{color:var(--muted);font-size:12px}
+#scorePane label select{margin-left:5px;color:var(--ink)}
+#scorePane .views button{font-size:13px;height:34px;padding:0 9px}
+#scorePane .scale{height:5px;display:flex;gap:0;margin-top:5px;background:#ebecec}
+.scale span:nth-child(1){background:#128069}
+.scale span:nth-child(2){background:#df614b}
+.scale span:nth-child(3){background:#c98a31}
+#scorePane .dots{display:grid;grid-template-columns:repeat(20,1fr);gap:3px;margin-bottom:14px}
+#scorePane .dots button{width:100%;height:20px;min-width:0;background:#ddeeeb;color:#085c4d;font:11px var(--mono);border-radius:2px}
+#scorePane .dots button[data-state=failed]{background:#ffd2c9;color:#8e2b1b}
+#scorePane .dots button[data-state=error]{background:#ffe5b3;color:#764904}
+#scorePane .dots button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:0}
+#scorePane .dots button:hover{box-shadow:inset 0 0 0 1px var(--ink)}
+#scorePane #key{display:flex;gap:15px;font:11px var(--mono);margin-block:0 8px}
+#scorePane #key span{white-space:nowrap}
+#message{position:fixed;left:50%;transform:translateX(-50%);bottom:20px;background:var(--ink);color:white;padding:8px 13px;border-radius:5px;z-index:5;font-size:13px}
+@media(max-width:1100px){
+#deck{grid-template-columns:minmax(0,1fr) 300px}
+#side{padding:17px 16px}
+#overlay section{padding:11px}
+#viewbar{padding:7px 10px}
+.views button{padding:0 8px;font-size:12px}
+#transport{padding:11px 12px}
+.transport{gap:6px}
+nav{gap:19px}
+}
+@media(max-width:940px){
+#deck{display:block}
+#side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;border-left:0;padding:18px}
+#intro,#credits{grid-column:1/-1}
+#desc{min-height:0}
+#stage,body:has(nav[hidden]) #stage{height:min(58dvh,560px);min-height:344px;flex:none}
+nav{padding:0 18px;gap:12px;justify-content:space-between}
+nav button{font-size:13px}
+}
+@media(max-width:840px){
+nav button small,header .wide{display:none}
+}
+@media(max-width:700px){
+header{height:51px;padding:0 12px}
+header .cluster{gap:4px}
+header button,header a{padding:0 7px;gap:5px}
+h1{font-size:19px}
+#logo svg{width:30px;height:30px}
+#logo span{font-size:13px;padding-left:8px;margin-left:6px}
+nav{min-height:44px;gap:3px;padding:0 7px}
+nav button{flex:1;justify-content:center;font-size:12px;min-width:0;line-height:1.25}
+nav button small,.wide,#modes button span{display:none}
+#stage,body:has(nav[hidden]) #stage{height:min(51dvh,460px);min-height:316px}
+#viewbar{min-height:46px;padding:6px 9px;gap:5px}
+.views{gap:1px}
+.views button,#modes button{padding:0 6px;min-width:26px;gap:4px}
+#overlay .choice,.caption{font-size:11px;padding:5px;gap:5px}
+#overlay section{padding:9px}
+#tools{bottom:auto;top:49px;right:9px;flex-direction:column}
+#tools button{width:30px;height:31px}
+#overlay[data-count="2"] .choice b{font-size:10px}
+#overlay[data-count="2"] .caption{font-size:10px}
+#transport{padding:10px 10px 4px}
+.transport{gap:4px}
+.transport .icon{width:26px;height:34px}
+#play{width:34px;height:34px}
+#speed{padding:0 2px;font-size:11px}
+#clock{font-size:11px}
+#jumps{gap:3px}
+#jumps button{font-size:11px}
+#side{padding:15px 12px;gap:0 12px}
+#side h2{font-size:18px}
+.summary .choice{font-size:12px}
+#side .track{padding:11px 0}
+.summary{align-items:flex-start;flex-direction:column;gap:8px}
+#footer{padding:9px 12px}
+#footer .stamp{font-size:10px}
+#details{font-size:12px}
+#scorePane{padding:12px}
+#scorePane .dots{grid-template-columns:repeat(10,1fr)}
+#scorePane .dots button{height:24px}
+#scorePane label select{max-width:180px}
+#scorePane table{font-size:12px}
+#scorePane th,#scorePane td{padding:6px 3px}
+#scorePane thead th{font-size:11px}
+.move{font-size:11px}
+.now{flex-wrap:wrap;gap:4px}
+.code{padding:8px 6px}
+.code code{font-size:11px}
+dt,dd{font-size:11px}
+dl{gap:4px}
+}
+@media(max-width:480px){
+#cameras button span,#repo span,#prev,#after,#language svg{display:none}
+#repo{width:32px}
+#cameras button{width:32px;height:32px}
+#modes button{min-width:30px}
+#side dl{grid-template-columns:1fr}
+dd{text-align:left}
+#side .time{display:none}
+}
+@media(max-width:370px){
+#logo span{display:none}
+nav button{font-size:11px}
+#jumps button{font-size:10px}
+#scorePane{padding:10px 8px}
+#scorePane .dots{gap:2px}
+#scorePane .dots button{font-size:10px}
+#scorePane #key{font-size:10px;gap:8px}
+}
+#viewer:fullscreen #stage{flex:1 1 auto;min-height:0;height:auto}
+</style>
+</head>
+<body>
+<header>
+<h1 id="logo" class="cluster"><svg viewBox="0 0 256 256" aria-hidden="true"><path fill="#46966a" d="M118 70C92 66 66 48 58 20C85 17 112 34 128 59C131 33 149 12 177 8C181 34 163 60 139 72"/><path fill="#68b973" d="M126 65C116 43 116 24 128 8C143 25 143 48 135 68"/><path fill="#f65b41" d="M128 58C177 58 207 88 204 131C201 169 176 196 140 209L128 238L116 211C77 202 51 174 51 132C51 87 80 58 128 58Z"/><path fill="#17323b" d="M87 117H106V136H87V117ZM150 117H169V136H150V117Z"/><path d="M93 158C111 175 145 175 163 158" fill="none" stroke="#17323b" stroke-width="10" stroke-linecap="round"/></svg>Robo <span data-text="lab"></span></h1>
+<div class="cluster">
+<button id="language" data-tip="language"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span></span></button>
+<button id="results" data-tip="scores" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/></svg><span class="wide">Stack100</span></button>
+<button id="repro" data-tip="reproduce"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></svg><span class="wide" data-text="reproduce"></span></button>
+<a id="repo" href="https://github.com/AI4Anything-Lab/robo-harness/tree/robo-lab" target="_blank" rel="noreferrer" title="GitHub" aria-label="GitHub"><span>GitHub</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
+</div>
+</header>
+<nav id="cases" aria-label="Stack"></nav>
+<main id="deck">
+<div id="viewer">
+<div id="viewbar" class="line">
+<div id="cameras" class="views">
+<button data-camera="detail" data-tip="gripper"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg><span data-text="gripper"></span></button><button data-camera="wide" data-tip="arm"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg><span data-text="arm"></span></button><button data-camera="top" data-tip="top"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg><span data-text="top"></span></button><button data-camera="samples" data-tip="camera"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></svg><span data-text="camera"></span></button>
+</div>
+<div class="cluster">
+<div id="modes" class="views">
+<button data-mode="a" data-tip="leftOnly">A</button>
+<button data-mode="both" data-tip="compare"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg><span data-text="compare"></span></button>
+<button data-mode="b" data-tip="rightOnly">B</button>
+</div>
+<button id="full" class="icon" data-tip="full"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+</div>
+</div>
+<div id="stage">
+<canvas id="surface" aria-label="Panda · MuJoCo"></canvas>
+<div id="samples" hidden><img alt="A"><img alt="B"></div>
+<div id="overlay">
+<section data-side="0"><div class="choice"><span class="letter">A</span><b class="name"></b></div><div class="caption"></div></section><section data-side="1"><div class="choice"><span class="letter">B</span><b class="name"></b></div><div class="caption"></div></section>
+</div>
+<div id="tools" class="cluster">
+<button id="in" data-tip="zoomIn"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></svg></button><button id="out" data-tip="zoomOut"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="8" x2="14" y1="11" y2="11"/></svg></button><button id="reset" data-tip="reset"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
+</div>
+</div>
+<div id="transport">
+<div class="transport">
+<button id="play" data-tip="play"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></button>
+<button id="prev" class="icon" data-tip="prev"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.971 4.285A2 2 0 0 1 17 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/><path d="M21 20V4"/></svg></button>
+<button id="after" class="icon" data-tip="after"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.029 4.285A2 2 0 0 0 7 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/><path d="M3 4v16"/></svg></button>
+<div id="combined"><div id="rail"><div id="bar"></div></div><input type="range" min="0" step="1" id="seek" data-tip="timeline"></div>
+<span id="clock" class="mono"></span>
+<select id="speed" data-tip="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+</div>
+<div id="jumps"></div>
+</div>
+</div>
+<aside id="side">
+<div id="intro"><small id="seed"></small><h2 id="question"></h2><p id="desc"></p></div>
+<section class="track" data-side="0">
+<div class="summary line"><div class="choice"><span class="letter">A</span><b class="name"></b></div><span class="status"></span></div>
+<div class="now line"><span class="move mono"></span><small class="time"></small></div>
+<button class="code" data-tip="viewCode"><code></code><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg></button>
+<dl><dt data-text="motion"></dt><dd class="motions"></dd><dt class="check-label"></dt><dd class="check"></dd></dl>
+</section><section class="track" data-side="1">
+<div class="summary line"><div class="choice"><span class="letter">B</span><b class="name"></b></div><span class="status"></span></div>
+<div class="now line"><span class="move mono"></span><small class="time"></small></div>
+<button class="code" data-tip="viewCode"><code></code><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg></button>
+<dl><dt data-text="motion"></dt><dd class="motions"></dd><dt class="check-label"></dt><dd class="check"></dd></dl>
+</section>
+<div id="credits"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span data-text="confirmed"></span></div>
+</aside>
+</main>
+<footer id="footer">
+<span class="stamp" id="meta"></span>
+<div class="cluster">
+<button id="share" data-tip="share"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" x2="16" y1="12" y2="12"/></svg><span data-text="share"></span></button>
+<button id="info" data-tip="evidence"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span data-text="evidence"></span></button>
+</div>
+</footer>
+<dialog id="source">
+<div class="line head"><div class="cluster"><h2 id="codeTitle"></h2><select id="files" data-tip="policy"></select></div>
+<div class="cluster">
+<button class="icon" id="download" data-tip="download"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></button>
+<button class="icon" id="close" data-tip="close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+</div></div>
+<div id="code"></div><small id="digest"></small>
+</dialog>
+<dialog id="details">
+<div class="line head"><h2 data-text="reproduce"></h2><button id="dismiss" class="icon" data-tip="close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+<div id="steps">
+<p id="disclosure"></p>
+<pre><code id="cmd"></code></pre>
+<a id="checkout" data-text="checkout" target="_blank" rel="noreferrer"></a>
+<div class="line"><small id="copied"></small><button id="copy" class="strong"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span data-text="copy"></span></button></div>
+<h3 data-text="evidence"></h3><div id="facts"></div>
+</div></dialog>
+<dialog id="scores" aria-labelledby="scoreTitle">
+<div class="line head"><h2 data-text="scoreTitle" id="scoreTitle"></h2><button id="scoreClose" class="icon" data-tip="close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+<div id="scorePane">
+<p data-text="scoreIntro"></p>
+<div class="line">
+<div class="views" id="sets">
+<button data-set="stack100" data-text="originalSet"></button>
+<button data-set="stack-next100" data-text="freshSet"></button>
+</div>
+<label><span data-text="policy"></span><select id="policyPick"></select></label>
+</div>
+<table id="totals"><thead><tr><th data-text="policy"></th><th data-text="passed"></th><th data-text="failed"></th><th data-text="stopped"></th></tr></thead><tbody></tbody></table>
+<div id="key"></div>
+<div id="dots" class="dots"></div>
+<div class="line"><strong id="chosenSeed"></strong><span class="mono muted" id="chosenPolicy"></span></div>
+<table id="layout"><thead><tr><th data-text="policy"></th><th data-text="outcome"></th><th data-text="stableCount"></th><th data-text="cycles"></th></tr></thead><tbody></tbody></table>
+<p data-text="lowerNote"></p>
+<a id="method" data-text="paper" href="https://github.com/AI4Anything-Lab/robo-harness/blob/robo-lab/docs/stack100.md" target="_blank" rel="noreferrer"></a>
+</div></dialog>
+<div id="message" hidden role="status"></div>
+<script type="application/json" id="data"><!--ROBODATA--></script>
+<script><!--ROBO_SCRIPT--></script>
+</body>
+</html>

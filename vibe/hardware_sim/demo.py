@@ -22,6 +22,7 @@ from vibe.core.hardware import (
     RunEvent,
 )
 from vibe.hardware_sim import MUJOCO_PANDA_DEVICE_ID as PANDA, RobosuiteSimulatorAdapter
+from vibe.hardware_sim._orbit import OrbitCapture
 from vibe.hardware_sim.models import SimulatorTask
 
 
@@ -216,6 +217,7 @@ async def simulate(
     viewer: bool,
     policy: str | None,
     record_video: bool = True,
+    orbit_capture: OrbitCapture | None = None,
 ) -> DemoResult:
     scene = SCENES[name]
     sources = saved_policies(name) if policy is None else [policy]
@@ -240,6 +242,7 @@ async def simulate(
                 observation_mode="rgbd",
                 geometry_library="off",
                 recording_dir=root / "recordings" if record_video else None,
+                orbit_capture=orbit_capture,
                 evidence_dir=root / "evidence",
             )
         ],

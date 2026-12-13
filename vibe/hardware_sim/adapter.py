@@ -43,6 +43,7 @@ from vibe.hardware_sim._nut_assembly import (
     nut_pair_goal,
     nut_region_cloud,
 )
+from vibe.hardware_sim._orbit import OrbitCapture
 from vibe.hardware_sim._pickplace import (
     PlacementStability,
     pickplace_goal,
@@ -100,6 +101,7 @@ class RobosuiteSimulatorAdapter:
         seed: int | None = None,
         evidence_dir: Path | None = None,
         recording_dir: Path | None = None,
+        orbit_capture: OrbitCapture | None = None,
         max_control_cycles: int | None = None,
         task: SimulatorTask = "Lift",
     ) -> None:
@@ -151,6 +153,7 @@ class RobosuiteSimulatorAdapter:
         self._control_frequency = control_frequency
         self._evidence_dir = evidence_dir
         self._recording_dir = recording_dir
+        self._orbit_capture = orbit_capture
         self._environment: Any | None = None
         self._video_writer: Any | None = None
         self._recording_path: Path | None = None
@@ -1007,6 +1010,8 @@ class RobosuiteSimulatorAdapter:
             return
         self._publish_viewer_state()
         self._record_presentation_state()
+        if self._orbit_capture is not None:
+            self._orbit_capture.record(self._environment.sim)
         image = self._camera_image()
         if image is None:
             return

@@ -16,6 +16,7 @@ from vibe.cli.robo.comparison import checkpoint
 from vibe.cli.robo.doctor import simulator_versions, source_version
 from vibe.hardware_sim.demo import SCENES, DemoResult, saved_policies
 
+_SEED_LIST_LIMIT = 10
 SUITES = {
     "smoke": {name: [scene.seed] for name, scene in SCENES.items()},
     "variation": {
@@ -24,6 +25,8 @@ SUITES = {
         "pickplace": [1302, 1303, 1304],
     },
     "stack": {"stack": [1202, 1203, 1204, 1217, 1225]},
+    "stack100": {"stack": list(range(2000, 2100))},
+    "stack-next100": {"stack": list(range(2100, 2200))},
 }
 
 
@@ -259,9 +262,11 @@ def run_bench(argv: list[str]) -> int:
         else:
             for name, tasks in SUITES.items():
                 print(
-                    f"{name:12} "
+                    f"{name:14} "
                     + "   ".join(
-                        f"{scene} {' '.join(map(str, seeds))}"
+                        f"{scene} {seeds[0]}..{seeds[-1]} ({len(seeds)} seeds)"
+                        if len(seeds) > _SEED_LIST_LIMIT
+                        else f"{scene} {' '.join(map(str, seeds))}"
                         for scene, seeds in tasks.items()
                     )
                 )

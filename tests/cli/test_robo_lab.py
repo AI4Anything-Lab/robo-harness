@@ -38,6 +38,8 @@ def test_bench_catalog_is_available_before_setup(tmp_path: Path) -> None:
     suites = json.loads(result.stdout)
     assert suites["smoke"] == {"lift": [911], "stack": [1202], "pickplace": [1302]}
     assert suites["stack"] == {"stack": [1202, 1203, 1204, 1217, 1225]}
+    assert suites["stack100"] == {"stack": list(range(2000, 2100))}
+    assert suites["stack-next100"] == {"stack": list(range(2100, 2200))}
     assert sum(map(len, suites["variation"].values())) == 9
     assert not (tmp_path / "robo-runs").exists()
 

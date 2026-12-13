@@ -109,12 +109,16 @@ Use `robo --version` or `-v` for the Robo source revision and Vibe version.
 
 ### Local simulator commands
 
-Use `uv run --no-sync robo` in the source checkout after installing the simulator extra.
+In a source checkout use `./robo` with uv for local commands. It manages a separate
+`.venv-robo` with Python 3.12. The full agent environment uses `uv run --no-sync robo`
+after installing the simulator extra.
 These subcommands bypass onboarding, model services and configured hardware.
 - `doctor --json` checks packages and saved policy hashes without rendering.
 - `bench --list` lists fixed simulation suites. `bench smoke --open` checks the
   three reference seeds. Use `bench variation` for nine trials or `bench stack`
-  for five Stack cases. Override one sequence per scene with --policy SCENE=FILE.
+  for five Stack cases. `bench stack100` fixes seeds 2000–2099 and
+  `bench stack-next100` fixes 2100–2199. Use --no-video for long runs.
+  Override one sequence per scene with --policy SCENE=FILE.
   --out NEW_DIR writes plan.json, bench.json, bench.html, bench.md and junit.xml.
   --json prints the summary. --no-video retains sensor evidence. Count all
   requested trials, including failures, errors and unstarted trials.
@@ -123,6 +127,9 @@ These subcommands bypass onboarding, model services and configured hardware.
 - `compare stack --candidate FILE --seeds 1202 1203 --open` runs fresh pairs.
   Use --baseline FILE for a separate trusted reference. Inspect the per-seed
   replay.html when both recordings sync. It contains policy source and frames.
+  Add --orbit for Stack to record display-only poses and write orbit.html.
+  A single eligible pair opens in 3D with --open. Otherwise open the index.
+  The page contains policy source, camera samples and scene geometry.
   Review comparison.md for a PR. Check independent verdicts and cleanup separately.
 - `report DIR --summary-only --out summary.html` omits source and frames. Full
   reports can contain sensitive data. Review before sharing.

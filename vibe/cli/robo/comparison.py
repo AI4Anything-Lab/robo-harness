@@ -27,17 +27,15 @@ def print_pair(pair: dict[str, Any]) -> None:
     )
 
 
-def write_replay(
-    path: Path, pair: dict[str, Any], left: dict[str, Any], right: dict[str, Any]
-) -> None:
-    from vibe.cli.robo.report import write_page
-
+def replay_ready(
+    pair: dict[str, Any], left: dict[str, Any], right: dict[str, Any]
+) -> bool:
     if not pair["same_observation"] or not left["synced"] or not right["synced"]:
-        return
+        return False
     for report, side in ((left, "baseline"), (right, "candidate")):
         result = pair[side]
         if not result["clean"] or result["cancelled"]:
-            return
+            return False
         if (
             report.get("seed") != pair["seed"]
             or report.get("scene") != result["scene"]
@@ -46,7 +44,17 @@ def write_replay(
                 not result["error"] and report["verification"] != result["verification"]
             )
         ):
-            return
+            return False
+    return True
+
+
+def write_replay(
+    path: Path, pair: dict[str, Any], left: dict[str, Any], right: dict[str, Any]
+) -> None:
+    from vibe.cli.robo.report import write_page
+
+    if not replay_ready(pair, left, right):
+        return
     write_page(
         path / "replay.html",
         "replay.html",
@@ -83,6 +91,8 @@ def _row(root: Path, pair: dict[str, Any]) -> str:
         if (root / replay).is_file()
         else ""
     )
+    if (root / str(seed) / "orbit.html").is_file():
+        link += f'<a class="replay" href="{seed}/orbit.html">3D view ↗</a>'
     return (
         f"<section><div><b>#{seed}</b><small>{matched} start</small></div>"
         + _cell(root, seed, "baseline", pair["baseline"])

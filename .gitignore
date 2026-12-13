@@ -220,4 +220,5 @@ tests/playground/*
 snapshot_report.html
 
 # Private simulation evidence and local reports
+.venv-robo/
 robo-runs/

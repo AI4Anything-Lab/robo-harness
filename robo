@@ -1,0 +1,28 @@
+#!/bin/sh
+# Run just the local simulator commands. Keep the agent's environment untouched.
+set -eu
+repo=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+case "${1:-}" in
+    help|-h|--help|'')
+        printf '%s\n' 'Robo Harness  |  Local Panda simulation' '' \
+          '  ./robo demo stack --open       Run a saved policy' \
+          '  ./robo bench --list            List evaluation suites' \
+          '  ./robo compare --help          Test a policy against a reference' \
+          '  ./robo report --help           Inspect a trace' \
+          '  ./robo doctor                  Check installed packages and policies' '' \
+          'Requires uv. For model-driven sessions see docs/getting-started.md.'
+        exit 0 ;;
+    demo|bench|compare|report|doctor|-v|--version) ;;
+    *)
+        printf '%s\n' 'Unknown local command. See ./robo --help or docs/getting-started.md for agent mode.' >&2
+        exit 2 ;;
+esac
+if ! command -v uv >/dev/null 2>&1; then
+    printf '%s\n' 'Install uv first. See https://docs.astral.sh/uv/getting-started/installation/' >&2
+    exit 2
+fi
+# Load the checkout even when called from a different working directory.
+export UV_PROJECT_ENVIRONMENT="$repo/.venv-robo"
+export PYTHONPATH="$repo"
+exec uv run --locked --only-group robo-lab --python 3.12 --project "$repo" \
+    python -P -c 'from vibe.cli.entrypoint import main; main()' "$@"

@@ -2,6 +2,8 @@
 extend-ignore-re = ["(?m)^.*(#|//)\\s*typos:disable-line$", "datas"]
 
 [default.extend-words]
+# Three.js MeshStandardMaterial option.
+metalness = "metalness"
 iterm = "iterm"
 ITERM = "ITERM"
 asend = "asend"

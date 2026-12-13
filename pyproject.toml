@@ -182,6 +182,14 @@ override-dependencies = [
 ]
 
 [dependency-groups]
+# Used by ./robo without installing the agent, TUI or development tools.
+robo-lab = [
+    "anyio==4.14.1",
+    "mujoco==3.3.7",
+    "pydantic==2.13.4",
+    "robosuite==1.5.2",
+]
+
 dev = [
     "cryptography>=48.0.0",
     "pre-commit-uv>=4.3.0",

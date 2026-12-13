@@ -15,7 +15,7 @@ def test_cancelled_baseline_preserves_partial_comparison(
     policy.write_text("observe()")
     path = tmp_path / "pair"
 
-    def cancel(name, root, seed, source):
+    def cancel(name, root, seed, source, *, orbit_capture=None):
         assert source is None
         return DemoResult(
             name, seed, "lift_object", "replay", [], cancelled=True, error="cancelled"
@@ -63,7 +63,7 @@ def test_compare_custom_baseline_preserves_identity_and_hides_paths(
     root = tmp_path / "results"
     sources = []
 
-    def run(name, path, seed, policy):
+    def run(name, path, seed, policy, *, orbit_capture=None):
         sources.append(policy)
         return DemoResult(
             name,

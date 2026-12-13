@@ -48,7 +48,7 @@ body:
       label: Versions / environment
       description: >
         Include the Git revision and OS. For local simulation, add the scene,
-        seed and reviewed output of uv run --no-sync robo doctor --json in Logs.
+        seed and reviewed output of ./robo doctor --json in Logs. For 3D replay issues include the browser, OS and whether the Camera view works.
       placeholder: "Robo Git commit/tag, uv version, macOS version, model/API style, task and seed"
     validations:
       required: true

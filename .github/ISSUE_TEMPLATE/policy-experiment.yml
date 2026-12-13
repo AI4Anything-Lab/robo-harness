@@ -26,7 +26,7 @@ body:
     id: results
     attributes:
       label: Comparison
-      description: Paste the reviewed comparison.md from robo compare. For single runs give the scene, seed, task check and cleanup status.
+      description: Paste the reviewed comparison.md or bench.md. For Stack100 include matched starts, regressions, stops and the control cycle change on shared passes. For single runs give the scene, seed, task check and cleanup status.
     validations:
       required: true
   - type: textarea

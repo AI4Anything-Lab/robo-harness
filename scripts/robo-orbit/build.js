@@ -1,0 +1,16 @@
+import {build} from 'esbuild';
+import {readFile, writeFile} from 'node:fs/promises';
+import {gzipSync} from 'node:zlib';
+import {fileURLToPath} from 'node:url';
+
+const cwd = fileURLToPath(new URL('.', import.meta.url));
+const output = new URL('../../vibe/cli/robo/orbit.js.gz', import.meta.url);
+const license = await readFile(new URL('node_modules/three/LICENSE', import.meta.url), 'utf8');
+const result = await build({
+  absWorkingDir: cwd, entryPoints: ['main.js'], format: 'iife', bundle: true, write: false,
+  minify: true, target: 'es2022', legalComments: 'none',
+  banner: {js: '/*!\n'+license.trim()+'\n*/'}
+});
+const code = result.outputFiles[0].text;
+if (/<\/script/i.test(code) || code.includes('<!--ROBODATA-->')) throw new Error('Unexpected HTML in script');
+await writeFile(output, gzipSync(code, {level:9}));
