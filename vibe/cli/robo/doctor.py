@@ -54,6 +54,18 @@ def _package(name: str, module: str) -> str | None:
         return None
 
 
+def simulator_versions() -> dict[str, str | None]:
+    return {
+        name: _package(name, module)
+        for name, module in (
+            ("mujoco", "mujoco"),
+            ("robosuite", "robosuite"),
+            ("opencv-python", "cv2"),
+            ("numpy", "numpy"),
+        )
+    }
+
+
 def run_doctor(argv: list[str]) -> int:
     from vibe.hardware_sim.demo import SCENES, saved_policies
 
@@ -77,15 +89,7 @@ def run_doctor(argv: list[str]) -> int:
             policies[name] = "changed"
         else:
             policies[name] = "ok"
-    packages = {
-        name: _package(name, module)
-        for name, module in (
-            ("mujoco", "mujoco"),
-            ("robosuite", "robosuite"),
-            ("opencv-python", "cv2"),
-            ("numpy", "numpy"),
-        )
-    }
+    packages = simulator_versions()
     fixes = []
     if not all(packages.values()):
         fixes.append(

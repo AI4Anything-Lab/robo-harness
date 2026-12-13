@@ -135,7 +135,7 @@ def _markdown(data: dict[str, Any], custom: bool) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _checkpoint(output: Path, text: str) -> None:
+def checkpoint(output: Path, text: str) -> None:
     temporary = output.with_suffix(output.suffix + ".tmp")
     temporary.write_text(text, encoding="utf-8")
     temporary.replace(output)
@@ -143,9 +143,9 @@ def _checkpoint(output: Path, text: str) -> None:
 
 def write_comparison(root: Path, data: dict[str, Any]) -> None:
     """Checkpoint after every pair, including an interrupted baseline."""
-    _checkpoint(root / "comparison.json", json.dumps(data, indent=2) + "\n")
+    checkpoint(root / "comparison.json", json.dumps(data, indent=2) + "\n")
     custom = data["pairs"][0]["baseline"]["mode"] == "custom"
-    _checkpoint(root / "comparison.md", _markdown(data, custom))
+    checkpoint(root / "comparison.md", _markdown(data, custom))
     rows = "".join(_row(root, pair) for pair in data["pairs"])
     counts = "".join(
         f"<div><b>{data['counts'].get(key, 0)}</b> {key.replace('_', ' ')}</div>"
@@ -187,4 +187,4 @@ section{{display:grid;grid-template-columns:1fr 1.4fr 1.4fr 1fr;background:white
 <p>Select an outcome to inspect the recording, code and cleanup. A matched start uses the initial RGB-D, calibration, joint and gripper readings. Missing checks, errors or uncertain cleanup make a pair inconclusive.</p>
 <p>Keep this folder together. Linked reports contain camera frames and source code.</p></html>
 """
-    _checkpoint(root / "comparison.html", page)
+    checkpoint(root / "comparison.html", page)

@@ -67,6 +67,28 @@ The generated `comparison.md` keeps every recorded outcome for a pull request.
 Both examples pick up the red block and fail the independent stack check.
 A timestamp that explains the failure is a useful first contribution.
 
+## Run nine simulations with one command
+
+[![Nine Panda trials with a missed grasp selected, sampled frames and independent checks](docs/assets/robo-variation.png)](docs/assets/robo-variation.zip?raw=true)
+
+**[Download the offline dashboard](docs/assets/robo-variation.zip?raw=true)** and
+open `robo-variation.html`. Filter by **Failed** to see the two Stack misses.
+Lift and PickPlace each passed three layouts. Stack passed one of three.
+The same saved policies ran in every layout of their scene, with zero model calls.
+
+```sh
+uv run --no-sync robo bench variation --open
+uv run --no-sync robo bench variation --policy stack=examples/robo/stack-axis.py.txt --open
+```
+
+The first command returned 1 on the recorded run because two checks failed.
+The second replaces only Stack with a [hand-written policy](examples/robo/stack-axis.py.txt).
+It passed all nine on the same initial observations. These are development
+cases. See the [18 paired runs](docs/assets/stack-axis.json) for additional
+Stack layouts and the inconclusive pair.
+[Suite guide and CI outputs](docs/offline-lab.md#run-a-suite) ·
+[Evaluation design and references](docs/robotics-references.md)
+
 | Try this | What to look for |
 |---|---|
 | `robo demo lift --open` | How the [original policy](docs/demos/lift/policy-1.py.txt) estimates a grasp from a point cloud |

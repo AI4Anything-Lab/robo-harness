@@ -57,6 +57,7 @@ def parse_arguments() -> argparse.Namespace:
         epilog=(
             "Commands:\n"
             "  demo           Run a local Panda simulation without a model (robo demo --list).\n"
+            "  bench          Evaluate saved or local policies on fixed simulation suites.\n"
             "  compare        Compare two policies on matching seeds and replay both runs.\n"
             "  report         Inspect a hardware run in an offline HTML report.\n"
             "  doctor         Check simulator packages and published policy hashes.\n"
@@ -428,6 +429,11 @@ def main() -> None:
         from vibe.cli.robo.commands import run_demo
 
         raise SystemExit(run_demo(sys.argv[2:]))
+
+    if sys.argv[1:2] == ["bench"]:
+        from vibe.cli.robo.bench import run_bench
+
+        raise SystemExit(run_bench(sys.argv[2:]))
 
     if sys.argv[1:2] == ["compare"]:
         from vibe.cli.robo.commands import run_compare

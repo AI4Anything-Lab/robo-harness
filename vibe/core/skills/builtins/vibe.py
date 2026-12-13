@@ -112,6 +112,12 @@ Use `robo --version` or `-v` for the Robo source revision and Vibe version.
 Use `uv run --no-sync robo` in the source checkout after installing the simulator extra.
 These subcommands bypass onboarding, model services and configured hardware.
 - `doctor --json` checks packages and saved policy hashes without rendering.
+- `bench --list` lists fixed simulation suites. `bench smoke --open` checks the
+  three reference seeds. Use `bench variation` for nine trials or `bench stack`
+  for five Stack cases. Override one sequence per scene with --policy SCENE=FILE.
+  --out NEW_DIR writes plan.json, bench.json, bench.html, bench.md and junit.xml.
+  --json prints the summary. --no-video retains sensor evidence. Count all
+  requested trials, including failures, errors and unstarted trials.
 - `demo --list` shows scenes. `demo stack --open` runs the archived policies in fresh
   RGB-D simulation with H1 off. A new seed or trusted --policy is an experiment.
 - `compare stack --candidate FILE --seeds 1202 1203 --open` runs fresh pairs.

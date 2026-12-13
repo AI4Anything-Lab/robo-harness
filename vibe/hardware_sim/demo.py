@@ -209,7 +209,13 @@ async def _execute(
 
 
 async def simulate(
-    name: str, *, root: Path, seed: int, viewer: bool, policy: str | None
+    name: str,
+    *,
+    root: Path,
+    seed: int,
+    viewer: bool,
+    policy: str | None,
+    record_video: bool = True,
 ) -> DemoResult:
     scene = SCENES[name]
     sources = saved_policies(name) if policy is None else [policy]
@@ -233,7 +239,7 @@ async def simulate(
                 show_viewer=viewer,
                 observation_mode="rgbd",
                 geometry_library="off",
-                recording_dir=root / "recordings",
+                recording_dir=root / "recordings" if record_video else None,
                 evidence_dir=root / "evidence",
             )
         ],

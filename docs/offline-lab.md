@@ -38,6 +38,72 @@ restricted syntax and can still consume resources or issue simulated actions.
 Do not pass these programs to a Python shell. Large first-run downloads and
 initial simulator compilation can take time.
 
+## Run a suite
+
+Start with the [offline dashboard](assets/robo-variation.zip?raw=true).
+Unzip it, open `robo-variation.html` and select **Failed**. On Stack 1203
+the final image shows the two cubes still on the table. Select 1202 to
+see the successful stack. The samples show the order of events. For timing
+and source lines, open an episode report from your own local run.
+
+```sh
+uv run --no-sync robo bench --list
+uv run --no-sync robo bench smoke --no-video --out robo-runs/check
+uv run --no-sync robo bench variation --open
+uv run --no-sync robo bench variation --policy stack=examples/robo/stack-axis.py.txt --open
+```
+
+| Suite | Fixed scenes and seeds | Purpose |
+|---|---|---|
+| `smoke` (default) | Lift 911, Stack 1202, PickPlace 1302 | Check all three archived setups |
+| `variation` | Lift 911–913, Stack 1202–1204, PickPlace 1302–1304 | Test each sequence on two nearby seeds |
+| `stack` | Stack 1202, 1203, 1204, 1217, 1225 | Revisit known grasp and settling cases |
+
+Each episode gets a fresh simulator. `--policy SCENE=FILE` replaces the
+entire archived sequence for that scene. Repeat for different scenes.
+Robo reads each local file once before starting. Use trusted, reviewed
+policies. To run a pair with matched starting observations, use
+[`robo compare`](#compare-your-own-policies).
+
+On the Mac used for the download, the archived sequences passed 7 of 9
+requested trials. Lift and PickPlace passed all three each. Stack passed
+1202 and failed 1203 and 1204. Changing just Stack to the hand-written
+[axis example](../examples/robo/stack-axis.py.txt) gave 9 of 9 passes with
+matching initial observations. The example was developed on these Stack
+layouts. These runs evaluate saved code on selected scenes. They do not
+measure the ability of a model to write new policies.
+
+### Checkpoints and CI
+
+Use a fresh `--out` directory. Before the first trial, `plan.json` records
+the ordered cases, verification criteria, policy hashes, package versions
+and source label. The plan hash covers the suite, policies, episodes and
+observation settings. It excludes the machine, software revision and video
+setting. Compare versions and initial observation hashes as well as the plan.
+A dirty revision label requires a separate record of local changes.
+
+| Output | What it includes |
+|---|---|
+| `bench.json` | Every planned episode, its outcome, action and cycle counts, initial observation hash and cleanup. Also printed by `--json` |
+| `bench.html` | Filters, up to nine samples per recording, verifier checks and links to local reports |
+| `bench.md` | Per-episode PR table, hashes and rerun command with placeholders for local files |
+| `junit.xml` | One case per requested episode. Verification failures count as failures, unstarted episodes as skipped and other non-passes as errors |
+
+Robo updates these files after each trial. Cancellation and unconfirmed
+shutdown stop the suite. Remaining rows stay `not_run`. The score always
+uses the original number of trials, even with filters. An execution error
+and a failed independent task check have different statuses. An unconfirmed
+shutdown takes precedence over the verifier result, which remains visible.
+For CI, preserve the command's exit code. Expect 1 for the archived variation
+example above. Use `smoke` for a check intended to pass.
+
+**Save HTML** includes all rows and available camera samples, with local
+report links removed. **JSON** omits the samples. Neither export includes
+policy source or local paths. Review all evidence before sharing.
+`--no-video` skips MP4 recording and previews. Sensor evidence, traces
+and policy files remain in each episode directory. See the
+[evaluation references](robotics-references.md) for design choices.
+
 ## Stack experiment
 
 Why can six moves reach their targets while the task still fails? The archived
@@ -138,7 +204,7 @@ uv run --no-sync robo compare stack --baseline examples/robo/stack-clearance.py.
 ```
 
 <details>
-<summary>Worked example and an open problem</summary>
+<summary>Worked example and 18 paired trials</summary>
 
 Both runs on 1225 met the release check but only recorded 19 consecutive
 stable cycles. The unchanged Stack verifier requires 20. In the copy, change
@@ -148,6 +214,30 @@ The copy still passed 1203 and 1204. On seed 1217 both versions stopped on
 descent, before this change could affect the outcome. Can a different
 grasp orientation preserve the 1204 result and recover 1217? Treat all
 four seeds as development examples after looking at these results.
+
+The [axis example](../examples/robo/stack-axis.py.txt) tries this. It keeps
+the clearance variant's proximity checks, asks for X closure only when the
+estimated X separation is smaller than Y, and uses five settling steps on
+the final retreat. It leaves the controller, observation and scoring unchanged.
+
+```sh
+uv run --no-sync robo bench stack --policy stack=examples/robo/stack-axis.py.txt --open
+uv run --no-sync robo compare stack --baseline examples/robo/stack-clearance.py.txt \
+  --candidate examples/robo/stack-axis.py.txt --seeds 1202 1203 1204 1217 1224 1225 \
+  1226 1227 1228 1229 1230 1231 1232 1233 1234 1235 1236 1237 --open
+```
+
+| [Paired runs](assets/stack-axis.json) | Clearance verified | Axis verified |
+|---|---:|---:|
+| Development cases 1202, 1203, 1204, 1217, 1224, 1225 | 4 of 6 | 6 of 6 |
+| Additional seeds 1226–1237 with the policy held fixed | 11 of 12 | 12 of 12 |
+
+All 18 starts matched and all 36 runs confirmed cleanup. On 1217 the
+reference hit a motion limit before verification. That pair remains
+inconclusive and the command exits 1. On 1225 and 1235 the reference
+failed verification and the candidate passed. All other pairs passed on
+both sides. Two changes were tested together. The small sample and added
+control cycles limit what can be inferred about accuracy or efficiency.
 
 </details>
 
@@ -174,7 +264,7 @@ uv run --no-sync robo demo pickplace --policy docs/demos/pickplace/rejected-poli
 
 ## Files and sharing
 
-By default, `demo` and `compare` create unique directories under `robo-runs/`.
+By default, `demo`, `compare` and `bench` create unique directories under `robo-runs/`.
 Use `--out NEW_DIR` for a specific new path. Existing output is preserved.
 `--json` prints the run or comparison summary on stdout. For comparisons keep
 `comparison.html` with its seed directories. It links to both runs per seed.
@@ -225,7 +315,7 @@ unreviewed policies. No report is uploaded automatically.
 
 | Code | Meaning |
 |---|---|
-| 0 | Demo verified with clean shutdown, all requested comparisons conclusive with passing candidates, or requested diagnostic/report succeeded |
+| 0 | Demo or every requested suite episode verified with clean shutdown, all comparisons conclusive with passing candidates, or requested diagnostic/report succeeded |
 | 1 | Failed or inconclusive trial, incomplete cleanup, or missing doctor requirement |
 | 2 | Usage, prerequisites or file error |
 | 130 | Interrupted execution |

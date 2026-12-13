@@ -37,13 +37,23 @@ def _summary(result: DemoResult, root: Path) -> None:
     print(f"  Evidence   {root}")
 
 
-def _trial(
-    name: str, root: Path, seed: int, policy: str | None, *, viewer: bool = False
-) -> tuple[DemoResult, dict[str, Any] | None]:
+def require_simulator() -> None:
     if any(importlib.util.find_spec(m) is None for m in ("robosuite", "mujoco", "cv2")):
         raise ValueError(
             "Install the simulator with uv sync --locked --extra simulator"
         )
+
+
+def _trial(
+    name: str,
+    root: Path,
+    seed: int,
+    policy: str | None,
+    *,
+    viewer: bool = False,
+    record_video: bool = True,
+) -> tuple[DemoResult, dict[str, Any] | None]:
+    require_simulator()
     if root.exists():
         raise ValueError("Output already exists. Choose a new --out directory.")
     # Keep dependency banners out of machine-readable stdout.
@@ -54,7 +64,14 @@ def _trial(
         redirect_stdout(log),
     ):
         result = asyncio.run(
-            simulate(name, root=root, seed=seed, viewer=viewer, policy=policy)
+            simulate(
+                name,
+                root=root,
+                seed=seed,
+                viewer=viewer,
+                policy=policy,
+                record_video=record_video,
+            )
         )
         log.seek(0)
         (root / "simulator.log").write_text(log.read())

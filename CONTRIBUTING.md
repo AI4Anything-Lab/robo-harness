@@ -18,6 +18,12 @@ fixed. Paste the reviewed `comparison.md` into a pull request or a
 Include the source files, simulator versions, revision, failed and incomplete
 pairs, and which seeds informed your design. Keep new evaluation seeds separate.
 
+For a quick regression check, run `uv run --no-sync robo bench smoke --no-video`.
+For a Stack change, run `uv run --no-sync robo bench stack --policy stack=your.py`.
+Include the reviewed `bench.md` and the matching policy revision. Keep missing
+or interrupted episodes in the denominator. [Suite definitions and a sample
+report](docs/offline-lab.md#run-a-suite) describe how to check the evidence.
+
 ## Development
 
 Use Python 3.12+ and uv. Read [AGENTS.md](AGENTS.md) and the relevant

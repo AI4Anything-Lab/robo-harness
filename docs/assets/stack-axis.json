@@ -1,0 +1,457 @@
+{
+  "scene": "stack",
+  "source": "robo-v0.1.2-8-g2d75b5c-dirty",
+  "environment": {
+    "python": "3.12.7",
+    "system": "Darwin",
+    "arch": "arm64",
+    "packages": {
+      "mujoco": "3.3.7",
+      "robosuite": "1.5.2",
+      "opencv-python": "4.11.0.86",
+      "numpy": "1.26.4"
+    }
+  },
+  "counts": {
+    "both_passed": 15,
+    "inconclusive": 1,
+    "improvement": 2
+  },
+  "pairs": [
+    {
+      "seed": 1202,
+      "group": "development",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "1acf1f54ed9aeedf3ad6846dfaf0287d62f08cce99616b4f24f0c8fc7f38079e",
+      "baseline": {
+        "actions": 9,
+        "cycles": 138,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 21
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 140,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 23
+      }
+    },
+    {
+      "seed": 1203,
+      "group": "development",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "601eee6b4b9e6c0441b515f62acbe1c4fcab324dc35441b4803b08f6a4196202",
+      "baseline": {
+        "actions": 9,
+        "cycles": 142,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 20
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 144,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 22
+      }
+    },
+    {
+      "seed": 1204,
+      "group": "development",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "39166cc43e64a493e4977ae6bd8853715aead8a9cd0f7c08850273e02b31ece9",
+      "baseline": {
+        "actions": 9,
+        "cycles": 152,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 21
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 154,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 23
+      }
+    },
+    {
+      "seed": 1217,
+      "group": "development",
+      "verdict": "inconclusive",
+      "initial_observation_sha256": "8ac8113332e5d044da4e4e1fe4a5b9674fc0cfb6c24292f31cdcc174dfb89dcd",
+      "baseline": {
+        "actions": 3,
+        "cycles": null,
+        "verification": "not_verified",
+        "error": "action_failed",
+        "error_line": 56,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 131,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 23
+      }
+    },
+    {
+      "seed": 1224,
+      "group": "development",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "38f04c9e3ba463f071f1cdc9526885c3a33c3beb8423f74bb16130d956eeb13e",
+      "baseline": {
+        "actions": 9,
+        "cycles": 154,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 22
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 156,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 24
+      }
+    },
+    {
+      "seed": 1225,
+      "group": "development",
+      "verdict": "improvement",
+      "initial_observation_sha256": "c7314eaf74b5cb7b9e6fa989890cde3b82682e805e9253a791cbb6bbb8eca7c8",
+      "baseline": {
+        "actions": 9,
+        "cycles": 140,
+        "verification": "failed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 19
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 142,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 21
+      }
+    },
+    {
+      "seed": 1226,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "100bfc608c1aacfb139db357e87d8c4afadf93eb31ce39a75b8a97e121aa0238",
+      "baseline": {
+        "actions": 9,
+        "cycles": 130,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 21
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 132,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 23
+      }
+    },
+    {
+      "seed": 1227,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "4fcab8acaab2a4e5cc7a0139728b687f2acb557f964929ec4f4d987b8f9b37e2",
+      "baseline": {
+        "actions": 9,
+        "cycles": 149,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 22
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 151,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 24
+      }
+    },
+    {
+      "seed": 1228,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "7152acdeb53194459f80bec702234d9443fc380abbebd32fbf18ffb59b16881b",
+      "baseline": {
+        "actions": 9,
+        "cycles": 136,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 21
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 138,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 23
+      }
+    },
+    {
+      "seed": 1229,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "aba7181b9bbdfd3fce4a576977e6cd25cb72055182203e9228a3f8a0b765ee4d",
+      "baseline": {
+        "actions": 9,
+        "cycles": 149,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 20
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 151,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 22
+      }
+    },
+    {
+      "seed": 1230,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "9a45fcfe7a05e5bc5bf9738ef7f6567ed575018891015f7400f3242029e0ad48",
+      "baseline": {
+        "actions": 9,
+        "cycles": 131,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 21
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 133,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 23
+      }
+    },
+    {
+      "seed": 1231,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "f2a22be27c3c4b53774f3dfb193513e0171d2084df3490010d1fa74ebfb77672",
+      "baseline": {
+        "actions": 9,
+        "cycles": 133,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 21
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 135,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 23
+      }
+    },
+    {
+      "seed": 1232,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "802e72d0d5c25786742bce0f1cb49f51fc202830b66d77c30ee6db75a7001504",
+      "baseline": {
+        "actions": 9,
+        "cycles": 148,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 20
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 150,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 22
+      }
+    },
+    {
+      "seed": 1233,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "c6318f47b71c7b5633123b3b28c9ac249d4f7d23432ad2538d8e0262351bf8e9",
+      "baseline": {
+        "actions": 9,
+        "cycles": 156,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 20
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 158,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 22
+      }
+    },
+    {
+      "seed": 1234,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "14fea7be513048339bb4f2878ffa919c699903458d27ee651e0c8356e56218b2",
+      "baseline": {
+        "actions": 9,
+        "cycles": 151,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 20
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 153,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 22
+      }
+    },
+    {
+      "seed": 1235,
+      "group": "additional",
+      "verdict": "improvement",
+      "initial_observation_sha256": "027e7b9201e7574c218e8aa381a601a118f3645ef4a5e9355d73b9576f166e94",
+      "baseline": {
+        "actions": 9,
+        "cycles": 135,
+        "verification": "failed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 19
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 137,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 21
+      }
+    },
+    {
+      "seed": 1236,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "3d657b215a3c8f5c70ef59f8a0eb0f66d5ccdf0f4fc0e4087abe4ef0d2e0e15e",
+      "baseline": {
+        "actions": 9,
+        "cycles": 141,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 22
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 143,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 24
+      }
+    },
+    {
+      "seed": 1237,
+      "group": "additional",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "de8bf0bc2ec503aa4b7ae3337797b4946c66eae5397dcbc2887fc42b9e605a2c",
+      "baseline": {
+        "actions": 9,
+        "cycles": 142,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 20
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 144,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "stable_cycles": 22
+      }
+    }
+  ],
+  "baseline": "stack-clearance.py.txt",
+  "baseline_sha256": "b52f7ec9bbe488319cc2f0996ed9430c2dbf28f7091c1897aef5bcf5006341ce",
+  "candidate": "stack-axis.py.txt",
+  "candidate_sha256": "be30e831304401a867fb172b69249fef13a526493434188088a4b58098d720ec"
+}

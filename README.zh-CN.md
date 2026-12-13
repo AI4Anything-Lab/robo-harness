@@ -42,6 +42,21 @@ uv run --no-sync robo compare stack --seeds 1202 1203 \
 
 **[第一个贡献任务 · 让 1225 堆稳](docs/offline-lab.md#first-challenge)**。两个示例都能抓起红色积木，最后都没通过独立验收。可以先提交失败发生的时间和原因，再尝试改动策略。[查看 24 组对照数据](docs/assets/stack-clearance.json)
 
+## 一条命令跑九次仿真
+
+[![九次仿真及其中一次抓空的相机画面和独立验收结果](docs/assets/robo-variation.png)](docs/assets/robo-variation.zip?raw=true)
+
+**[下载免安装评测报告](docs/assets/robo-variation.zip?raw=true)**，解压后打开 `robo-variation.html`。选 **Failed** 查看两次堆叠失败，也可以点缩略图逐帧检查。每个场景用同一份已保存策略跑三个布局，抓取通过 3 次，堆叠通过 1 次，分拣通过 3 次。
+
+```sh
+uv run --no-sync robo bench variation --open
+uv run --no-sync robo bench variation --policy stack=examples/robo/stack-axis.py.txt --open
+```
+
+第一条在本次记录中因两次未通过验收返回 1。第二条只替换堆叠策略，使用[根据积木相对位置调整夹爪方向的手写示例](examples/robo/stack-axis.py.txt)。两条命令都不调用模型。报告会保留失败、报错和未运行的样本。提交 PR 时可附上检查过的 `bench.md`，CI 可以读取 `junit.xml`。[评测说明](docs/offline-lab.md#run-a-suite) · [参考项目](docs/robotics-references.md)
+
+这次更换示例后，九次初始观测与原运行一致，九次均通过。这些堆叠布局参与过开发。另有 [18 组配对记录](docs/assets/stack-axis.json)，其中 12 组是固定代码后追加的布局。结果仅代表所列仿真。
+
 ## 让模型现场写策略
 
 按照[首次运行指南](docs/getting-started.md)配置视觉模型和仿真服务，再启动交互界面。模型服务可能收费。

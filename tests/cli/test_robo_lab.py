@@ -30,6 +30,18 @@ def test_list_demos_before_setup(tmp_path: Path) -> None:
     assert not (tmp_path / "robo-runs").exists()
 
 
+def test_bench_catalog_is_available_before_setup(tmp_path: Path) -> None:
+    import json
+
+    result = run_robo(tmp_path, "bench", "--list", "--json")
+    assert result.returncode == 0, result.stderr
+    suites = json.loads(result.stdout)
+    assert suites["smoke"] == {"lift": [911], "stack": [1202], "pickplace": [1302]}
+    assert suites["stack"] == {"stack": [1202, 1203, 1204, 1217, 1225]}
+    assert sum(map(len, suites["variation"].values())) == 9
+    assert not (tmp_path / "robo-runs").exists()
+
+
 def test_report_separates_fallback_and_omits_private_fields(tmp_path: Path) -> None:
     import json
 

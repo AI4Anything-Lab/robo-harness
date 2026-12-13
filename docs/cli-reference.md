@@ -13,10 +13,18 @@ each command. These commands bypass model configuration and onboarding.
 | Command | Purpose |
 |---|---|
 | `robo demo [lift\|stack\|pickplace]` | Execute saved policies, or a trusted file with `--policy` |
+| `robo bench [smoke\|variation\|stack]` | Run a [fixed simulation suite](offline-lab.md#run-a-suite) and checkpoint JSON, HTML, Markdown and JUnit |
 | `robo compare SCENE [--baseline FILE] --candidate FILE --seeds N [N ...]` | Run paired simulations and write JSON, Markdown and paired replays when available |
 | `robo report DIR [--policies DIR] [--run ID]` | Render a local hardware trace as HTML |
 | `robo doctor [--json]` | Check package discovery and saved source hashes |
 | `robo --version` | Show the Robo checkout revision and upstream Vibe version |
+
+`robo bench --list [--json]` shows all suites and seeds without a simulator.
+The default suite is `smoke`. Repeat `--policy SCENE=FILE` once per scene
+to override its entire sequence. Use `--out NEW_DIR` to choose the output,
+`--open` to view the dashboard, `--json` for summary stdout and `--no-video`
+to skip recording. Unstarted trials remain in the total. Only a fully
+verified suite with confirmed cleanup exits 0.
 
 See the [offline guide](offline-lab.md) for flags, privacy, exit codes and examples.
 

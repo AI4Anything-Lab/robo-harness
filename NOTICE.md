@@ -48,7 +48,10 @@ backgrounds are presentation layers, not actor observations or physical faciliti
 The [offline replay](docs/assets/stack-1203.zip) contains a new pair of local
 simulations of the published policies and RGB-D example on seed 1203.
 The [clearance variant](examples/robo/stack-clearance.py.txt) is a separate
-hand-written experiment. The replay template embeds Lucide icons and their
+hand-written experiment. The [axis variant](examples/robo/stack-axis.py.txt)
+adapts its approach and settling time. The [suite dashboard](docs/assets/robo-variation.zip)
+and [preview](docs/assets/robo-variation.png) show nine fresh local simulations
+of the archived policies. The replay and benchmark templates embed Lucide icons and their
 ISC and MIT notices, which remain in the generated HTML.
 
 Unless a file or dependency carries a separate notice, this repository uses

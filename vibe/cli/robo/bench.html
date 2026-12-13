@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Robo · Benchmark</title>
+<!-- ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ -->
+<style>
+:root{--paper:#f5f8f7;--ink:#192c2e;--muted:#526768;--line:#d6dfdd;--green:#096650;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;color:var(--ink);background:var(--paper);font:14px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}
+h1{font-size:27px;line-height:1.25}
+h2{font-size:18px}
+h3{font-size:14px}
+svg{height:17px;width:17px;flex:none}
+button,select{font:inherit;background:none;color:inherit;cursor:pointer;border:none;border-radius:5px;padding:0}
+button:hover,select:hover{background:#e6eeeb}
+:focus-visible{outline:3px solid #2178bf;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+a{color:var(--green);text-underline-offset:3px}
+small,.muted,footer{color:var(--muted)}
+small,code,.badge,footer,.mono,.label{font:12px/1.45 var(--mono)}
+.label{font-size:11px;text-transform:uppercase;color:var(--muted);font-weight:650}
+header{background:white;border-bottom:1px solid var(--line)}
+main,nav{width:min(1240px,100%);margin:auto;padding:0 32px}
+nav,.line,.group,button,a{display:flex;align-items:center;gap:8px}
+nav,.line{justify-content:space-between}
+nav{height:62px}
+.brand{font-size:22px;font-weight:760;gap:4px}
+.brand svg{width:34px;height:34px;margin-left:-6px}
+.brand .label{margin-left:12px;padding-left:16px;border-left:1px solid var(--line)}
+.action{font-size:13px;height:34px;font-weight:600;padding:0 12px;border:1px solid var(--line)}
+.primary{background:var(--ink);color:white;border-color:var(--ink)}
+.primary:hover{background:var(--green)}
+.title{padding:24px 0 20px;align-items:flex-end;flex-wrap:wrap}
+.title p{margin-top:6px}
+#score{font-size:29px;font-weight:700;line-height:1.2}
+#score span{font-size:15px;color:var(--muted);font-weight:500}
+#scenes{display:flex;gap:24px;margin-bottom:24px}
+.scene{flex:1;min-width:0;flex-direction:column;align-items:stretch;border-radius:0;padding:4px 0 10px;border-bottom:2px solid transparent}
+.scene[aria-pressed=true]{color:var(--green);border-color:var(--green)}
+.scene .line{font-weight:650}
+.bar{display:flex;height:8px;gap:3px}
+.bar span{flex:1;background:var(--color);border-radius:2px}
+[data-status]{--color:#cb850f;--text:#7c4903;--bg:#fff0d6}
+[data-status=passed]{--color:#23977c;--text:#06604b;--bg:#dcf3e9}
+[data-status=failed]{--color:#ef6349;--text:#a9321a;--bg:#ffe6de}
+[data-status=not_run]{--color:#a5b2b1;--text:#526566;--bg:#e9eeed}
+.badge{background:var(--bg);color:var(--text);font-weight:600;border-radius:4px;padding:4px 8px;text-align:center}
+.workspace{display:grid;grid-template-columns:330px minmax(0,1fr);gap:28px}
+.toolbar{min-height:45px;padding-bottom:12px;flex-wrap:wrap}
+.toolbar h2{display:flex;align-items:center;gap:8px}
+select{height:32px;border:1px solid var(--line);padding:0 7px;background:#fff;font-size:13px;max-width:100%}
+#list{border-block:1px solid var(--line)}
+.episode{display:grid;grid-template-columns:38px 1fr auto 16px;padding:9px 10px;width:100%;text-align:left;gap:12px;border-radius:0;border-left:3px solid transparent}
+.episode+.episode{border-top:1px solid #e2e9e6}
+.episode[aria-current=true]{background:#e1efeb;border-left-color:var(--green)}
+.episode small{display:block}
+.episode img,.placeholder{width:38px;height:38px;border-radius:4px}
+.placeholder{display:grid;place-items:center;background:#e4eae9;color:var(--muted)}
+.episode svg{color:var(--muted)}
+#empty{padding:24px 0}
+#reset{margin-top:10px;padding:6px 0;color:var(--green);font-weight:600}
+.icon{width:32px;height:32px;justify-content:center}
+#detail{scroll-margin-top:12px}
+#selection{font-size:16px}
+#selection small{font-weight:400}
+.inspect{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(250px,1fr);gap:24px;align-items:start}
+#frame{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#243234;border-radius:7px}
+#blank{min-height:210px;background:#e9eeec;border:1px dashed #bacac5;display:grid;justify-items:center;align-content:center;gap:10px;border-radius:6px;color:var(--muted)}
+#blank svg{width:26px;height:26px}
+.controls{padding:12px 0;gap:12px}
+#play{background:var(--ink);border-radius:50%;color:#fff}
+#play:hover{background:var(--green)}
+#play svg{fill:currentColor;width:15px;height:15px}
+#seek{flex:1;width:40px;cursor:pointer;accent-color:var(--green)}
+#strip{display:flex;gap:5px}
+#strip button{flex:1;min-width:0;max-width:17%;aspect-ratio:1;opacity:.74}
+#strip img{display:block;width:100%;height:100%;border-radius:4px}
+#strip button:hover,#strip button[aria-current=true]{opacity:1}
+#strip button[aria-current=true]{outline:2px solid var(--green);outline-offset:1px}
+.readings{min-width:0;overflow-wrap:anywhere}
+.readings h3,.readings summary{padding:14px 0 9px;border-top:1px solid var(--line);font-weight:650}
+.stat{padding:5px 0;align-items:baseline;font-size:13px}
+.stat b{font:600 12px/1.5 var(--mono);text-align:right}
+.stat [data-status]{color:var(--text)}
+.readings section{margin-bottom:12px}
+#alert{margin-top:10px;color:#90351b}
+summary{cursor:pointer}
+#full{margin-top:18px;font-size:14px;width:fit-content;font-weight:600;gap:4px}
+#manifest{margin-top:24px;border-block:1px solid var(--line);overflow-wrap:anywhere}
+#manifest summary{padding:14px 0;font-weight:600}
+#manifest p{margin-bottom:12px}
+#manifest code{display:block;margin:4px 0 12px}
+footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:16px 0 28px;overflow-wrap:anywhere}
+@media(max-width:1080px){
+main,nav{padding:0 20px}
+.workspace{grid-template-columns:270px minmax(0,1fr);gap:20px}
+.inspect{gap:16px;grid-template-columns:minmax(0,1fr) 228px}
+.episode{padding:9px 5px;gap:7px}
+.episode .badge{font-size:11px}
+}
+@media(max-width:920px){
+.inspect{grid-template-columns:1fr}
+.readings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px}
+#full{margin:0;align-self:start}
+#scenes{gap:14px}
+}
+@media(max-width:680px){
+main,nav{padding:0 14px}
+nav{height:55px}
+.brand{font-size:20px}
+.brand svg{width:30px;height:30px}
+.brand .label,.wide{display:none}
+.action{padding:0 9px;font-size:12px;gap:5px}
+.title{padding:18px 0 12px;align-items:start}
+.title p{font-size:12px}
+h1{font-size:22px}
+#score{font-size:21px}
+#score span{font-size:13px}
+#scenes{display:grid;grid-template-columns:1fr 1fr;gap:5px 15px;margin-bottom:14px}
+.scene{gap:6px;padding-bottom:6px;font-size:13px}
+.workspace{display:flex;flex-direction:column;gap:16px}
+#detail{order:-1}
+#list{max-height:335px;overflow:auto}
+.episode{padding:9px 10px;gap:12px}
+.readings{gap:4px 16px}
+#selection{font-size:15px}
+.toolbar{padding-bottom:9px}
+}
+@media(max-width:470px){
+.readings{grid-template-columns:1fr}
+.readings section{margin-bottom:6px}
+#full{margin-top:8px}
+#selection small{font-size:11px}
+#selection,.toolbar .group{gap:5px}
+.toolbar .group{gap:2px}
+}
+</style>
+</head>
+<body>
+<header><nav>
+<div class="brand group"><svg viewBox="0 0 256 256" aria-hidden="true"><path fill="#46966a" d="M118 70C92 66 66 48 58 20C85 17 112 34 128 59C131 33 149 12 177 8C181 34 163 60 139 72"/><path fill="#68b973" d="M126 65C116 43 116 24 128 8C143 25 143 48 135 68"/><path fill="#f65b41" d="M128 58C177 58 207 88 204 131C201 169 176 196 140 209L128 238L116 211C77 202 51 174 51 132C51 87 80 58 128 58Z"/><path fill="#17323b" d="M87 117H106V136H87V117ZM150 117H169V136H150V117Z"/><path d="M93 158C111 175 145 175 163 158" fill="none" stroke="#17323b" stroke-width="10" stroke-linecap="round"/></svg>Robo<span class="label">Benchmark</span></div>
+<div class="group">
+<button class="action" id="json" title="Download results without camera samples"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg>JSON</button>
+<button class="action primary" id="export" title="Save a standalone HTML with all results and available camera samples"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg>Save HTML</button>
+</div>
+</nav></header>
+<main>
+<div class="title line">
+<div><h1 id="title"></h1><p class="muted" id="subtitle"></p></div>
+<div id="score"></div>
+</div>
+<div id="scenes" role="group" aria-label="Filter by scene"></div>
+<div class="workspace">
+<section>
+<div class="line toolbar">
+<h2>Episodes <small id="total"></small></h2>
+<select id="filter" aria-label="Filter by outcome"><option value="">All outcomes</option></select>
+</div>
+<div id="list"></div>
+<div id="empty" hidden>No matching episodes.<button id="reset"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Clear filters</button></div>
+</section>
+<section id="detail" aria-label="Episode details">
+<div class="line toolbar">
+<h2 id="selection" aria-live="polite"><span id="task"></span><small id="seed"></small><span class="badge" id="status"></span></h2>
+<div class="group">
+<button class="icon" id="back" aria-label="Previous episode" title="Previous episode"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+<button class="icon" id="next" aria-label="Next episode" title="Next episode"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+</div>
+</div>
+<div class="inspect">
+<div id="viewer">
+<img id="frame" alt="">
+<div class="line controls">
+<button class="icon" id="play" aria-label="Play samples" title="Play samples"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></button>
+<input type="range" id="seek" min="0" step="1" aria-label="Camera sample">
+<small id="index"></small>
+</div>
+<div id="strip" role="group" aria-label="Camera samples"></div>
+</div>
+<div id="blank" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></svg><span></span></div>
+<div class="readings">
+<section><h3>Independent verification</h3><div id="checks"></div><p id="alert" class="mono"></p></section>
+<section><h3>Execution</h3><div id="metrics"></div></section>
+<details id="cleanup"><summary id="shutdown"></summary><div id="events"></div></details>
+<a id="full" hidden>Open episode report <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
+</div>
+</div>
+</section>
+</div>
+<details id="manifest"><summary>Run details &amp; fingerprints</summary><div id="identity"></div></details>
+<footer><span id="env"></span><span>RGB-D · H1 off · 0 model calls</span></footer>
+</main>
+<script type="application/json" id="data"><!--ROBODATA--></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const {previews,...data} = JSON.parse($('data').textContent);
+const {episodes,policies,environment,counts} = data;
+const portable = document.documentElement.hasAttribute('data-portable');
+// Capture the unmodified template before rendering or attaching any local links.
+const snapshot = document.documentElement.cloneNode(true);
+snapshot.setAttribute('data-portable','');
+function save(ext,content,type) {
+  const url = URL.createObjectURL(new Blob([content],{type}));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'robo-'+data.suite+'.'+ext;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+$('json').onclick = ()=>save('json',JSON.stringify(data,null,2)+'\n','application/json');
+$('export').onclick = ()=>save('html','<!doctype html>\n'+snapshot.outerHTML,'text/html');
+const names = {lift:'Lift',stack:'Stack',pickplace:'PickPlace'};
+const labels = {passed:'Passed',failed:'Failed',cleanup_failed:'Cleanup failed',error:'Error',
+  unverified:'Unverified',not_verified:'Not verified',not_run:'Not run',cancelled:'Cancelled'};
+const title = s=>s[0].toUpperCase()+s.slice(1).replaceAll('_',' ');
+function add(parent,tag,value,cls) {
+  const el = document.createElement(tag);
+  if (value != null) el.textContent = value;
+  if (cls) el.className = cls;
+  parent.append(el);
+  return el;
+}
+function stat(group,key,value,status) {
+  const row = add($(group),'div',null,'line stat');
+  add(row,'span',key,'muted');
+  const val = add(row,'b',value ?? '—');
+  if(status) val.dataset.status = status;
+}
+function jpeg(img,value) {
+  img.src = 'data:image/jpeg;base64,'+value;
+}
+$('title').textContent = title(data.suite)+' suite';
+document.title = 'Robo · '+$('title').textContent;
+$('subtitle').textContent = Object.entries(counts).filter(([,n])=>n).map(([k,n])=>n+' '+labels[k].toLowerCase()).join(' · ');
+$('score').textContent = counts.passed;
+add($('score'),'span',' / '+data.planned+' requested passed');
+$('env').textContent = 'MuJoCo '+(environment.packages.mujoco || '–')+' · Robosuite '+(environment.packages.robosuite || '–');
+const info = $('identity');
+add(info,'p',[data.source,environment.system,environment.arch,'Python '+environment.python,
+  data.video?'Video enabled':'Video off'].join(' · '));
+add(info,'p',Object.entries(environment.packages).map(([k,v])=>k+' '+(v||'unknown')).join(' · '));
+add(info,'b','Plan SHA-256');
+add(info,'code',data.plan_sha256);
+for (const [scene,p] of Object.entries(policies)) {
+  add(info,'b',names[scene]+' · '+p.origin+' · SHA-256');
+  for(const hash of p.sha256) add(info,'code',hash);
+}
+add(info,'b','Initial observations · SHA-256');
+for(const row of episodes) add(info,'code',row.id+' · '+(row.initial_observation_sha256 || 'Unavailable'));
+let scene = '', rows = [], active = null, frames = [], timer;
+const tabs = new Map();
+for(const name of ['',...Object.keys(policies)]) {
+  const group = episodes.filter(row=>!name || name===row.scene);
+  const tab = add($('scenes'),'button',null,'scene');
+  tabs.set(name,tab);
+  const line = add(tab,'span',null,'line');
+  add(line,'span',names[name]||'All scenes');
+  add(line,'span',group.filter(r=>r.status==='passed').length+' / '+group.length,'mono');
+  const bar = add(tab,'span',null,'bar');
+  for(const row of group) {
+    const barPart = add(bar,'span');
+    barPart.dataset.status = row.status;
+    barPart.title = row.id+' · '+labels[row.status];
+  }
+  tab.onclick = ()=>{scene=name;filter()};
+}
+for(const [status,n] of Object.entries(counts)) {
+  if(n) $('filter').add(new Option(labels[status]+' ('+n+')',status));
+}
+$('filter').onchange = filter;
+$('reset').onclick = ()=>{scene='';$('filter').value='';filter()};
+function filter() {
+  pause();
+  for (const [name,tab] of tabs) tab.setAttribute('aria-pressed',name===scene);
+  rows = episodes.filter(r=>(!scene || r.scene===scene) && (!$('filter').value || r.status===$('filter').value));
+  $('total').textContent = rows.length;
+  $('list').replaceChildren();
+  $('empty').hidden = rows.length>0;
+  $('detail').hidden = !rows.length;
+  for (const row of rows) {
+    const entry = add($('list'),'button',null,'episode');
+    const image = previews[row.id]?.at(-1);
+    if (image) {
+      const img = add(entry,'img');
+      img.alt = '';
+      jpeg(img,image);
+    } else {
+      add(entry,'span',null,'placeholder').innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></svg>';
+    }
+    const label = add(entry,'span');
+    add(label,'b',names[row.scene]);
+    add(label,'small','Seed '+row.seed);
+    add(entry,'span',labels[row.status],'badge').dataset.status=row.status;
+    entry.insertAdjacentHTML('beforeend','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>');
+    entry.onclick = ()=>{
+      select(row);
+      if (matchMedia('(max-width:680px)').matches) $('detail').scrollIntoView({block:'start'});
+    };
+  }
+  if(rows.length) select(rows.includes(active)?active:rows.find(r=>r.status!=='passed' && r.status!=='not_run')||rows[0]);
+}
+function select(row) {
+  pause();
+  active = row;
+  const index = rows.indexOf(row);
+  [...$('list').children].forEach((el,i)=>el.setAttribute('aria-current',i===index));
+  $('back').disabled = index===0;
+  $('next').disabled = index===rows.length-1;
+  $('task').textContent = names[row.scene];
+  $('seed').textContent = 'Seed '+row.seed;
+  $('status').textContent = labels[row.status];
+  $('status').dataset.status = row.status;
+  frames = previews[row.id] || [];
+  $('strip').replaceChildren();
+  $('viewer').hidden = !frames.length;
+  $('blank').hidden = !!frames.length;
+  $('blank').lastElementChild.textContent = row.status==='not_run'?'Episode not run':data.video?'No camera samples':'Video off';
+  $('seek').max = frames.length-1;
+  $('play').disabled = $('seek').disabled = frames.length<2;
+  frames.forEach((image,i)=>{
+    const b = add($('strip'),'button');
+    const img = add(b,'img');
+    img.alt = b.title = 'Sample '+(i+1);
+    jpeg(img,image);
+    b.onclick = ()=>{pause();show(i)};
+  });
+  if(frames.length) show(frames.length-1);
+  for(const id of ['checks','metrics','events']) $(id).replaceChildren();
+  stat('checks',title(row.criterion),labels[row.verification] || (row.verification ? title(row.verification) : 'Unavailable'),row.verification);
+  for(const c of row.checks || []) {
+    stat('checks',title(c.name),c.cycles==null ? labels[c.status] || c.status : c.cycles+' cycles · '+(labels[c.status]||c.status),c.status);
+  }
+  $('alert').textContent = row.error ? row.error+(row.error_line?' · line '+row.error_line:'') : '';
+  stat('metrics','Policy',title(policies[row.scene].origin));
+  stat('metrics','Actions',row.actions);
+  if (row.motion) {
+    const m = row.motion;
+    stat('metrics','Motion targets reached',m.reached+' / '+m.targets);
+    if (m.reason) stat('metrics','Motion stopped',title(m.reason),'error');
+    if (m.error_mm!=null) stat('metrics','Max. axis error',m.error_mm.toFixed(2)+' mm','error');
+  }
+  stat('metrics','Control cycles',row.cycles);
+  stat('metrics','Wall time',row.seconds==null ? null : row.seconds.toFixed(3)+' s');
+  $('shutdown').textContent = 'Cleanup · '+(row.clean==null?'N/A':row.clean?'Confirmed':'Unconfirmed');
+  $('cleanup').open = row.clean===false;
+  if(row.cleanup) {
+    for(const k of ['stop_ack','disarmed','released','closed']) {
+      const confirmed = row.cleanup[k];
+      stat('events',k==='stop_ack'?'Stop ACK':title(k),confirmed?'Yes':'Unconfirmed',confirmed?'passed':'error');
+    }
+    if(row.cleanup.error) stat('events','Error',row.cleanup.error,'error');
+  } else add($('events'),'p','No cleanup record','muted');
+  $('full').hidden = portable || !row.report;
+  $('full').removeAttribute('href');
+  if(!$('full').hidden) $('full').href=encodeURIComponent(row.id)+'/report.html';
+}
+$('back').onclick=()=>select(rows[rows.indexOf(active)-1]);
+$('next').onclick=()=>select(rows[rows.indexOf(active)+1]);
+function show(i) {
+  $('seek').value=i;
+  $('index').textContent='Sample '+(i+1)+' / '+frames.length;
+  $('frame').alt=active.id+' · '+$('index').textContent;
+  jpeg($('frame'),frames[i]);
+  [...$('strip').children].forEach((el,j)=>el.setAttribute('aria-current',j===i));
+}
+function pause() {
+  clearInterval(timer);
+  timer=null;
+  $('play').innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>';
+  $('play').setAttribute('aria-label',$('play').title='Play samples');
+}
+$('seek').oninput=()=>{pause();show(+$('seek').value)};
+$('play').onclick=()=>{
+  if(timer) return pause();
+  if(+$('seek').value===frames.length-1) show(0);
+  $('play').innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></svg>';
+  $('play').setAttribute('aria-label',$('play').title='Pause samples');
+  timer=setInterval(()=>{
+    show(+$('seek').value+1);
+    if(+$('seek').value===frames.length-1) pause();
+  },400);
+};
+filter();
+</script>
+</body>
+</html>
