@@ -27,6 +27,7 @@ SUITES = {
     "stack": {"stack": [1202, 1203, 1204, 1217, 1225]},
     "stack100": {"stack": list(range(2000, 2100))},
     "stack-next100": {"stack": list(range(2100, 2200))},
+    "stack-release100": {"stack": list(range(2200, 2300))},
 }
 
 
