@@ -1296,9 +1296,10 @@ class RobosuiteSimulatorAdapter:
         self._video_writer.write(image[..., ::-1])
 
     def _finish_recording(self) -> None:
-        if self._video_writer is None:
+        writer = self._video_writer
+        if writer is None:
             return
-        self._video_writer.release()
+        writer.release()
         self._video_writer = None
 
     def _float_values(self, key: str) -> list[float]:
@@ -1331,26 +1332,43 @@ class RobosuiteSimulatorAdapter:
         return math.dist(first, second)
 
     def _close_environment(self) -> None:
-        self._finish_recording()
-        if self._scene_recorder is not None:
+        failure: Exception | None = None
+        try:
+            self._finish_recording()
+        except Exception as exc:
+            failure = exc
+
+        scene_recorder = self._scene_recorder
+        if scene_recorder is not None:
             try:
-                self._scene_recorder.close()
+                scene_recorder.close()
             except Exception:
                 logger.warning(
                     "Display-only state recording could not finalize", exc_info=True
                 )
-            self._scene_recorder = None
+            else:
+                self._scene_recorder = None
         self._presentation_failed = False
-        if self._environment is not None:
-            self._environment.close()
-        if self._viewer is not None:
+
+        environment = self._environment
+        if environment is not None:
             try:
-                self._viewer.close()
+                environment.close()
+            except Exception as exc:
+                if failure is None:
+                    failure = exc
+            else:
+                self._environment = None
+
+        viewer = self._viewer
+        if viewer is not None:
+            try:
+                viewer.close()
             except Exception:
                 logger.warning("Robo simulator Viewer cleanup failed", exc_info=True)
-            self._viewer = None
-        self._viewer_failed = False
-        self._environment = None
+            else:
+                self._viewer = None
+        self._viewer_failed = self._viewer is not None
         self._scene_initialized = False
         self._initialization_report = None
         self._perception_sequence = -1
@@ -1365,6 +1383,8 @@ class RobosuiteSimulatorAdapter:
         self._connected = False
         self._armed = False
         self._stopped = False
+        if failure is not None:
+            raise failure
 
     @staticmethod
     def _normalized_number(value: JsonValue) -> float:

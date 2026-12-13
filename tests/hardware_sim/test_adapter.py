@@ -8,7 +8,7 @@ import struct
 import sys
 import time
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 import zlib
 
 import pytest
@@ -125,6 +125,87 @@ def test_visible_simulator_publishes_state_to_independent_viewer(
 
     adapter._close_environment()
     assert viewer.closed is True
+
+
+def test_environment_close_failure_still_closes_viewer_and_resets_adapter() -> None:
+    events: list[str] = []
+
+    class Resource:
+        def __init__(self, name: str, *, fail: bool = False) -> None:
+            self.name = name
+            self.fail = fail
+
+        def close(self) -> None:
+            events.append(self.name)
+            if self.fail:
+                raise RuntimeError(f"{self.name} close failed")
+
+    class Writer:
+        def release(self) -> None:
+            events.append("recording")
+
+    adapter = RobosuiteSimulatorAdapter(show_viewer=False)
+    environment = Resource("environment", fail=True)
+    adapter._environment = environment
+    adapter._viewer = cast(Any, Resource("viewer"))
+    adapter._scene_recorder = cast(Any, Resource("scene recorder"))
+    adapter._video_writer = Writer()
+    adapter._connected = True
+    adapter._armed = True
+
+    with pytest.raises(RuntimeError, match="environment close failed"):
+        adapter._close_environment()
+
+    assert events == ["recording", "scene recorder", "environment", "viewer"]
+    assert adapter._environment is environment
+    assert adapter._viewer is None
+    assert adapter._scene_recorder is None
+    assert adapter._video_writer is None
+    assert adapter._connected is False
+    assert adapter._armed is False
+
+    environment.fail = False
+    adapter._close_environment()
+    assert adapter._environment is None
+    assert events[-1] == "environment"
+
+
+def test_recording_release_failure_does_not_skip_other_cleanup() -> None:
+    events: list[str] = []
+
+    class Writer:
+        fail = True
+
+        def release(self) -> None:
+            events.append("recording")
+            if self.fail:
+                raise RuntimeError("recording release failed")
+
+    class Resource:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def close(self) -> None:
+            events.append(self.name)
+
+    adapter = RobosuiteSimulatorAdapter(show_viewer=False)
+    adapter._environment = Resource("environment")
+    adapter._viewer = cast(Any, Resource("viewer"))
+    writer = Writer()
+    adapter._video_writer = writer
+
+    with pytest.raises(RuntimeError, match="recording release failed"):
+        adapter._close_environment()
+
+    assert events == ["recording", "environment", "viewer"]
+    assert adapter._environment is None
+    assert adapter._viewer is None
+    assert adapter._video_writer is writer
+
+    writer.fail = False
+    adapter._close_environment()
+    assert adapter._video_writer is None
+    assert events[-1] == "recording"
 
 
 def test_viewer_failure_does_not_fail_simulator_render(
