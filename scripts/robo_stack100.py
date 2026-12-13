@@ -15,6 +15,8 @@ SUITES = {
     "stack100": (2000, ("rgbd", "axis3", "rgbd5", "axis", "gentle")),
     "stack-next100": (2100, ("axis", "gentle")),
 }
+RELEASE_SUITE = "stack-release100"
+RELEASE_FIRST = 2200
 SIZE = 100
 STABLE = 20
 CLEAN = dict(stop_ack=True, disarmed=True, released=True, closed=True, error=None)
@@ -96,7 +98,7 @@ def _episode(row: dict[str, Any]) -> dict[str, Any]:
 
 def read_run(path: Path, suite: str, sha: str | None = None) -> dict[str, Any]:
     data = json.loads(path.read_bytes())
-    first, _ = SUITES[suite]
+    first = RELEASE_FIRST if suite == RELEASE_SUITE else SUITES[suite][0]
     hashes = data["policies"]["stack"]["sha256"]
     if len(hashes) != 1 or not re.fullmatch("[0-9a-f]{64}", hashes[0]):
         raise ValueError("Expected one reviewed local policy")
@@ -172,7 +174,12 @@ def compare(path: Path, reference: str) -> None:
     summary = path / "bench.json" if path.is_dir() else path
     suite = json.loads(summary.read_bytes())["suite"]
     run = read_run(summary, suite)
-    evidence = json.loads((ROOT / "docs/assets/stack100.json").read_bytes())
+    asset = (
+        "stack-release"
+        if suite == RELEASE_SUITE or reference == "selected"
+        else "stack100"
+    )
+    evidence = json.loads((ROOT / f"docs/assets/{asset}.json").read_bytes())
     benchmark = evidence["suites"][suite]
     baseline = benchmark["runs"][reference]
     print(
@@ -226,7 +233,9 @@ def main() -> None:
         "compare", help="Compare a local suite with a published run"
     )
     diff.add_argument("path", type=Path)
-    diff.add_argument("--against", choices=["axis", "gentle"], default="axis")
+    diff.add_argument(
+        "--against", choices=["axis", "gentle", "selected"], default="axis"
+    )
     args = parser.parse_args()
     try:
         if args.task == "variants":

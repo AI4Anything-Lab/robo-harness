@@ -152,6 +152,7 @@ def write_orbit(
     cases: list[dict[str, Any]],
     *,
     benchmark: dict[str, Any] | None = None,
+    sweep: dict[str, Any] | None = None,
 ) -> None:
     from vibe.cli.robo.doctor import simulator_versions, source_version
 
@@ -165,6 +166,7 @@ def write_orbit(
             cases=cases,
             curated=benchmark is not None,
             benchmark=benchmark,
+            sweep=sweep,
             mujoco=versions["mujoco"],
             robosuite=versions["robosuite"],
             source=source_version(),

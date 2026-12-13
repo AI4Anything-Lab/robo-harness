@@ -1,0 +1,71 @@
+# Restricted Robo policy for the simulated Stack workcell.
+# Read both top faces before the gripper can occlude them.
+state = observe()["state"]
+red = state["perception"]
+green = state["support_perception"]
+targets = []
+for cloud in [red, green]:
+    if cloud["ok"]:
+        points = cloud["points"]
+        # A few isolated depth samples can sit above the visible face.
+        # Try up to three descending 3 mm bands, retaining the first
+        # that has enough support. Ignore points from rejected bands.
+        ceiling = 10.0
+        for band in range(3):
+            top = -10.0
+            for p in points:
+                if p[2] < ceiling:
+                    top = max(top, p[2])
+            count = 0
+            for p in points:
+                if top - 0.003 <= p[2] <= top:
+                    count += 1
+            if count >= 8:
+                break
+            ceiling = top - 0.003
+        xmin = 10.0
+        ymin = 10.0
+        xmax = -10.0
+        ymax = -10.0
+        for p in points:
+            if top - 0.003 <= p[2] <= top:
+                xmin = min(xmin, p[0])
+                xmax = max(xmax, p[0])
+                ymin = min(ymin, p[1])
+                ymax = max(ymax, p[1])
+        # Reject tiny patches and widely scattered samples.
+        if count >= 8 and 0.02 < xmax - xmin < 0.08 and 0.02 < ymax - ymin < 0.08:
+            targets = targets + [[(xmin + xmax) / 2, (ymin + ymax) / 2, top]]
+
+if len(targets) == 2:
+    pick = targets[0]
+    place = targets[1]
+    # Stack-specific offsets in metres. Both cubes start upright.
+    high = place[2] + 0.09
+    tight = [0.005, 0.005, 0.006]
+    # Close across the smaller separation so the open fingers stay
+    # clear of the support. Keep the default yaw for distant cubes.
+    dx = abs(pick[0] - place[0])
+    dy = abs(pick[1] - place[1])
+    yaw = None
+    if dx < dy and dx < 0.06 and dy < 0.10:
+        yaw = 0.0
+    gripper_open()
+    above = move_to(target_yaw_rad=yaw, target_xyz=[pick[0], pick[1], high], settle_steps=3)
+    ready = above["result"]["motion"]["reached"]
+    if ready:
+        down = move_to(target_yaw_rad=yaw, target_xyz=[pick[0], pick[1], pick[2] - 0.018], tolerance_xyz=tight, settle_steps=3)
+        ready = down["result"]["motion"]["reached"]
+    if ready:
+        gripper_close()
+        lift = move_to(target_yaw_rad=yaw, target_xyz=[pick[0], pick[1], high], settle_steps=3)
+        ready = lift["result"]["motion"]["reached"]
+    if ready:
+        over = move_to(target_yaw_rad=yaw, target_xyz=[place[0], place[1], high], tolerance_xyz=tight, settle_steps=3)
+        ready = over["result"]["motion"]["reached"]
+    if ready:
+        lower = move_to(target_yaw_rad=yaw, target_xyz=[place[0], place[1], place[2] + 0.029], tolerance_xyz=tight, settle_steps=3)
+        ready = lower["result"]["motion"]["reached"]
+    if ready:
+        gripper_open()
+        move_to(target_yaw_rad=yaw, target_xyz=[place[0], place[1], high], settle_steps=4)

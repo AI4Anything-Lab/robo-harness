@@ -258,6 +258,7 @@ def _pair(
     source: str,
     *,
     orbit: bool = False,
+    release: dict[str, int] | None = None,
 ) -> dict[str, Any]:
     from vibe.cli.robo.comparison import write_replay
 
@@ -309,6 +310,8 @@ def _pair(
 
             try:
                 case = build_case(pair, (left, right), captures)
+                if release:
+                    case["release"] = release
                 write_orbit(path / "orbit.html", captures[0].model, [case])
             except Exception as exc:
                 print(
@@ -316,6 +319,31 @@ def _pair(
                     file=sys.stderr,
                 )
     return pair
+
+
+def _sources(args: argparse.Namespace) -> tuple[str | None, str, dict[str, int] | None]:
+    if args.release_mm is not None:
+        from vibe.cli.robo._stack import AXIS, release_policy
+
+        if args.scene != "stack" or args.baseline is not None:
+            raise ValueError(
+                "Use release settings with Stack and its built-in Axis baseline."
+            )
+        if args.settle_steps is None:
+            raise ValueError("Use --release-mm and --settle-steps together.")
+        recipe = dict(mm=args.release_mm, steps=args.settle_steps)
+        return (
+            release_policy(*AXIS),
+            release_policy(args.release_mm, args.settle_steps),
+            recipe,
+        )
+    if args.settle_steps is not None:
+        raise ValueError("Use --release-mm and --settle-steps together.")
+    source = args.candidate.expanduser().read_bytes().decode()
+    reference = (
+        args.baseline.expanduser().read_bytes().decode() if args.baseline else None
+    )
+    return reference, source, None
 
 
 def _comparison(args: argparse.Namespace) -> int:
@@ -330,10 +358,7 @@ def _comparison(args: argparse.Namespace) -> int:
         raise ValueError("Use --orbit with Stack.")
     if len(set(seeds)) != len(seeds) or not all(0 <= s < 2**32 for s in seeds):
         raise ValueError("Use distinct seeds between 0 and 4294967295.")
-    source = args.candidate.expanduser().read_bytes().decode()
-    reference = (
-        args.baseline.expanduser().read_bytes().decode() if args.baseline else None
-    )
+    reference, source, release = _sources(args)
     revision = source_version()
     digest = hashlib.sha256(source.encode()).hexdigest()
     root = _output(args.out, f"compare-{args.scene}")
@@ -348,7 +373,13 @@ def _comparison(args: argparse.Namespace) -> int:
     cancelled = False
     for seed in seeds:
         pair = _pair(
-            root / str(seed), args.scene, seed, reference, source, orbit=args.orbit
+            root / str(seed),
+            args.scene,
+            seed,
+            reference,
+            source,
+            orbit=args.orbit,
+            release=release,
         )
         baseline, candidate = pair["baseline"], pair["candidate"]
         counts[pair["verdict"]] += 1
@@ -364,6 +395,8 @@ def _comparison(args: argparse.Namespace) -> int:
             counts=counts,
             pairs=pairs,
         )
+        if release:
+            payload["release"] = release
         write_comparison(root, payload)
         cancelled = baseline["cancelled"] or bool(candidate and candidate["cancelled"])
         if cancelled or not candidate or not candidate["clean"]:
@@ -386,6 +419,8 @@ def _comparison(args: argparse.Namespace) -> int:
 
 
 def run_compare(argv: list[str]) -> int:
+    from vibe.cli.robo._stack import HEIGHTS, STEPS
+
     parser = argparse.ArgumentParser(
         prog="robo compare",
         description="Evaluate a trusted policy against an archived or local baseline. Each side runs in a new simulator.",
@@ -401,8 +436,21 @@ def run_compare(argv: list[str]) -> int:
         type=Path,
         help="One trusted local policy to use in place of the archived sequence",
     )
+    candidate = parser.add_mutually_exclusive_group(required=True)
+    candidate.add_argument("--candidate", type=Path, help="One restricted policy file")
+    candidate.add_argument(
+        "--release-mm",
+        type=int,
+        choices=HEIGHTS,
+        metavar="24..30",
+        help="Stack target above the estimated support in mm. Compare with Axis (30 mm, 5 steps).",
+    )
     parser.add_argument(
-        "--candidate", type=Path, required=True, help="One restricted policy file"
+        "--settle-steps",
+        type=int,
+        choices=STEPS,
+        metavar="3..7",
+        help="Final retreat settling steps, required with --release-mm",
     )
     parser.add_argument(
         "--seeds",

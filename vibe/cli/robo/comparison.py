@@ -105,7 +105,17 @@ def _markdown(data: dict[str, Any], custom: bool) -> str:
     """Keep paths, policy text, device identifiers and frames out of PRs."""
     pairs, seeds = data["pairs"], data["seeds"]
     baseline = pairs[0]["baseline"]
-    flags = "--baseline baseline.py " if custom else ""
+    flags = ("--baseline baseline.py " if custom else "") + "--candidate candidate.py"
+    reference = "baseline.py" if custom else "archived"
+    candidate = "candidate.py"
+    instruction = "Use the reviewed policy files under the example names below. Check SHA-256 before running."
+    if release := data.get("release"):
+        reference = "Axis"
+        candidate = f"{release['mm']} mm, {release['steps']} steps"
+        flags = (
+            f"--release-mm {release['mm']} --settle-steps {release['steps']} --orbit"
+        )
+        instruction = "Run from the Robo source checkout with uv installed. Check the policy hashes below."
     lines = [
         f"## Robo / {data['scene']} / {len(pairs)} of {len(seeds)} pairs recorded",
         "",
@@ -130,17 +140,17 @@ def _markdown(data: dict[str, Any], custom: bool) -> str:
         "",
         "### Reproduce",
         "",
-        "Use the reviewed policy files under the example names below. Check SHA-256 before running.",
+        instruction,
         "",
         "```sh",
-        f"uv run --no-sync robo compare {data['scene']} {flags}--candidate candidate.py --seeds {' '.join(map(str, seeds))}",
+        f"./robo compare {data['scene']} --seeds {' '.join(map(str, seeds))} {flags}",
         "```",
         "",
         *[
-            f"- Baseline {i} (`{'baseline.py' if custom else 'archived'}`) · `{digest}`"
+            f"- Baseline {i} (`{reference}`) · `{digest}`"
             for i, digest in enumerate(baseline["policy_sha256"], 1)
         ],
-        f"- Candidate (`candidate.py`) · `{data['candidate_sha256']}`",
+        f"- Candidate (`{candidate}`) · `{data['candidate_sha256']}`",
     ])
     return "\n".join(lines) + "\n"
 
@@ -168,6 +178,13 @@ def write_comparison(root: Path, data: dict[str, Any]) -> None:
         )
     )
     scene = escape(data["scene"].title())
+    description = (
+        "Custom baseline" if custom else "Saved policy"
+    ) + " vs. local candidate"
+    if release := data.get("release"):
+        description = (
+            f"Axis (30 mm, 5 steps) vs. {release['mm']} mm, {release['steps']} steps"
+        )
     total = len(data["seeds"])
     seen = len(data["pairs"])
     page = f"""<!doctype html>
@@ -191,7 +208,7 @@ section{{display:grid;grid-template-columns:1fr 1.4fr 1.4fr 1fr;background:white
 </style>
 <header><b>Robo</b><span>Policy comparison</span></header>
 <h1>{scene} · {seen} of {total} seeds</h1>
-<p>{"Custom baseline" if custom else "Saved policy"} vs. local candidate · Panda / RGB-D · 0 model calls · <a download href="comparison.md">PR summary ↓</a></p>
+<p>{escape(description)} · Panda / RGB-D · 0 model calls · <a download href="comparison.md">PR summary ↓</a></p>
 <div class="totals">{counts}</div>
 {rows}
 <p>Select an outcome to inspect the recording, code and cleanup. A matched start uses the initial RGB-D, calibration, joint and gripper readings. Missing checks, errors or uncertain cleanup make a pair inconclusive.</p>
