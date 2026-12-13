@@ -291,3 +291,45 @@ def test_only_the_latest_query_can_render_results(file_tree: Path) -> None:
     controller._handle_completion_result(current, query, generation=2)
 
     assert view.suggestions[-1][0][0].label == "@src/main.py"
+
+
+@pytest.mark.parametrize("key", ["tab", "enter"])
+def test_pending_path_lookup_cannot_accept_previous_result(file_tree, key, monkeypatch):
+    controller, view = make_controller()
+    controller.on_text_changed("@", 1)
+    callbacks = []
+
+    class DeferredApp:
+        def call_after_refresh(self, callback, *args):
+            callbacks.append(lambda: callback(*args))
+
+    monkeypatch.setattr(view, "app", DeferredApp(), raising=False)
+    future = Future()
+    monkeypatch.setattr(controller._executor, "submit", lambda *args: future)
+    controller.on_text_changed("@sr", 3)
+    event = events.Key(key, None)
+    assert controller.on_key(event, "@sr", 3) == CompletionResult.HANDLED
+    assert not view.replacements
+    future.set_result([CompletionEntry("@src/", "")])
+    assert not view.replacements
+    callbacks.pop()()
+    controller.on_key(event, "@sr", 3)
+    assert view.replacements == [(0, 3, "@src/")]
+
+
+def test_cancel_before_refresh_discards_ready_path_result(file_tree, monkeypatch):
+    controller, view = make_controller()
+    callbacks = []
+
+    class DeferredApp:
+        def call_after_refresh(self, callback, *args):
+            callbacks.append(lambda: callback(*args))
+
+    monkeypatch.setattr(view, "app", DeferredApp(), raising=False)
+    future = Future()
+    future.set_result([CompletionEntry("@src/", "")])
+    monkeypatch.setattr(controller._executor, "submit", lambda *args: future)
+    controller.on_text_changed("@sr", 3)
+    controller.reset()
+    callbacks.pop()()
+    assert not view.suggestions

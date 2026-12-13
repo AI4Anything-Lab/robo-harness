@@ -206,3 +206,24 @@ async def test_connected_robot_buttons_remain_reachable_after_resize(
         assert screen.focused is screen.query_one("#robot-close", Button)
         await pilot.press("enter")
         assert await wait_until(pilot, lambda: not isinstance(app.screen, RobotScreen))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("size", [(120, 40), (80, 24)])
+async def test_stop_notifications_leave_robot_controls_clickable(size):
+    app = build_test_vibe_app()
+    async with app.run_test(size=size, notifications=True) as pilot:
+        await app.push_screen(
+            RobotScreen(AsyncMock(return_value=response(connected=True)))
+        )
+        screen = app.screen
+        screen.query_one("#robot-close", Button).focus()
+        await pilot.pause(0.6)
+        app.notify("Robo emergency stop requested…", severity="warning")
+        app.notify("Robo emergency stop acknowledged by 1 device(s).")
+        await pilot.pause(0.3)
+        assert len(screen.query("Toast")) == 2
+        for toast in screen.query("Toast"):
+            assert not toast.region.overlaps(screen.query_one("#robot-actions").region)
+        assert await pilot.click("#robot-close")
+        assert await wait_until(pilot, lambda: not isinstance(app.screen, RobotScreen))

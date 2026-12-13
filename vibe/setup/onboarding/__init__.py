@@ -286,6 +286,10 @@ def run_onboarding(
         resolved_orchestrator = asyncio.run(build_default_orchestrator())
     onboarding_app = app
     if onboarding_app is None:
+        if not sys.stdin.isatty():
+            sys.exit(
+                "Setup requires an interactive terminal. Run --setup in a terminal."
+            )
         onboarding_app = OnboardingApp(
             config=resolved_orchestrator.config, launch_context=launch_context
         )

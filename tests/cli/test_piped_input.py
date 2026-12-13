@@ -75,3 +75,26 @@ def test_actual_pipe_completes_against_configured_backend(tmp_path, args, expect
         assert user_messages == [expected]
     finally:
         server.stop()
+
+
+@pytest.mark.parametrize("command", ["robo", "robo-acp"])
+def test_setup_with_closed_stdin_exits_before_starting_ui(tmp_path, command):
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    (profile / "config.toml").write_text("enable_telemetry=false\n")
+    env = {k: v for k, v in os.environ.items() if k in {"PATH", "TMPDIR", "LANG"}}
+    env.update(
+        HOME=str(tmp_path), VIBE_HOME=str(profile), VIBE_TEST_DISABLE_KEYRING="1"
+    )
+    result = subprocess.run(
+        [str(Path(sys.executable).with_name(command)), "--setup"],
+        cwd=tmp_path,
+        env=env,
+        input="",
+        text=True,
+        capture_output=True,
+        timeout=5,
+    )
+    assert result.returncode == 1
+    assert "interactive terminal" in result.stderr
+    assert "\x1b[?1049h" not in result.stderr

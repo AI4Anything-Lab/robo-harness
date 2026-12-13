@@ -40,6 +40,7 @@ class RobotScreen(ModalScreen[None]):
     BINDINGS: ClassVar = [Binding("escape", "close", "Close")]
     DEFAULT_CSS = """
     RobotScreen { align: center middle; background: $background 85%; }
+    RobotScreen ToastRack { dock: top; align: right top; margin: 0; }
     #robot-content { width: 92%; max-width: 110; height: auto; max-height: 90%; border: solid $primary; padding: 1 2; }
     #robot-content Static { height: auto; margin-bottom: 1; }
     #robot-content Select { margin-bottom: 1; }

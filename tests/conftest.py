@@ -203,6 +203,7 @@ def config_dir(
     config_file = config_dir / "config.toml"
     config_file.write_text(tomli_w.dumps(get_base_config()), encoding="utf-8")
 
+    monkeypatch.delenv("VIBE_HOME", raising=False)
     monkeypatch.setattr("vibe.utils.paths._DEFAULT_VIBE_HOME", config_dir)
     agents_dir = tmp_path / ".agents"
     agents_dir.mkdir(parents=True, exist_ok=True)

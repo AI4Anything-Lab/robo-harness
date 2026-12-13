@@ -26,6 +26,7 @@ class PathCompletionController:
         self._last_query: tuple[str, int] | None = None
         self._query_lock = Lock()
         self._generation = 0
+        self._rendered_generation = -1
 
     def can_handle(self, text: str, cursor_index: int) -> bool:
         if cursor_index < 0 or cursor_index > len(text):
@@ -83,13 +84,16 @@ class PathCompletionController:
 
         app = getattr(self._view, "app", None)
         if app:
-            with self._query_lock:
-                self._pending_future = self._executor.submit(
-                    self._compute_completions, text, cursor_index, generation
+            future = self._executor.submit(
+                self._compute_completions, text, cursor_index, generation
+            )
+            self._pending_future = future
+            # A completed Future can invoke its callback synchronously.
+            future.add_done_callback(
+                lambda f: app.call_after_refresh(
+                    self._handle_completion_result, f, query, generation
                 )
-                self._pending_future.add_done_callback(
-                    lambda f: self._handle_completion_result(f, query, generation)
-                )
+            )
         else:
             suggestions = self._compute_completions(text, cursor_index, generation)
             self._update_suggestions(suggestions)
@@ -108,43 +112,29 @@ class PathCompletionController:
     def _handle_completion_result(
         self, future: Future, query: tuple[str, int], generation: int
     ) -> None:
-        if future.cancelled():
+        if (
+            future.cancelled()
+            or self._is_stale(generation)
+            or query != self._last_query
+        ):
             return
-
+        self._pending_future = None
         try:
             suggestions = future.result()
-            with self._query_lock:
-                if query == self._last_query and generation == self._generation:
-                    self._update_suggestions(suggestions)
         except Exception:
-            with self._query_lock:
-                self._pending_future = None
-                self._last_query = None
+            self.reset()
+            return
+        self._update_suggestions(suggestions)
 
     def _update_suggestions(self, suggestions: list[CompletionEntry]) -> None:
-        app = getattr(self._view, "app", None)
-
-        if suggestions:
-            # Keep the highlighted item across re-renders that don't change the
-            # list (e.g. a caret move), so Up/Down navigation survives cursor
-            # moves.
-            if suggestions != self._suggestions:
-                self._selected_index = 0
-            self._suggestions = suggestions
-            if app:
-                app.call_after_refresh(
-                    self._view.render_completion_suggestions,
-                    self._suggestions,
-                    self._selected_index,
-                )
-            else:
-                self._view.render_completion_suggestions(
-                    self._suggestions, self._selected_index
-                )
-        elif app:
-            app.call_after_refresh(self.reset)
-        else:
+        if not suggestions:
             self.reset()
+            return
+        if suggestions != self._suggestions:
+            self._selected_index = 0
+        self._suggestions = suggestions
+        self._rendered_generation = self._generation
+        self._view.render_completion_suggestions(suggestions, self._selected_index)
 
     def on_key(
         self, event: events.Key, text: str, cursor_index: int
@@ -152,11 +142,25 @@ class PathCompletionController:
         if not self._suggestions:
             return CompletionResult.IGNORED
 
+        # Consume acceptance keys while the visible list belongs to older input.
+        # In particular, Enter must not fall through to submitting the prompt.
+        if self._rendered_generation != self._generation or self._last_query != (
+            text,
+            cursor_index,
+        ):
+            return (
+                CompletionResult.HANDLED
+                if event.key in {"tab", "enter"}
+                else CompletionResult.IGNORED
+            )
+
         match event.key:
             case "tab" | "enter":
-                if self._apply_selected_completion(text, cursor_index):
-                    return CompletionResult.HANDLED
-                return CompletionResult.IGNORED
+                return (
+                    CompletionResult.HANDLED
+                    if self._apply_selected_completion(text, cursor_index)
+                    else CompletionResult.IGNORED
+                )
             case "down":
                 self._move_selection(1)
                 return CompletionResult.HANDLED
