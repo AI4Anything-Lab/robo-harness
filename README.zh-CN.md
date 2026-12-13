@@ -14,10 +14,10 @@ Robo 是一个开源机器人智能体运行框架。用 MuJoCo 执行策略，�
 
 ## 在本机复现抓空
 
-当前源码预览版面向 Apple Silicon Mac。先装 Git 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。请使用 **robo-lab** 分支，已有该分支源码时从第三行开始。
+当前源码预览版面向 Apple Silicon Mac。先装 Git 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。已在新版仓库目录里时，从第三行开始。
 
 ```sh
-git clone --depth 1 --branch robo-lab https://github.com/AI4Anything-Lab/robo-harness.git
+git clone --depth 1 https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
 ./robo compare stack --seeds 1203 --candidate examples/robo/stack-rgbd.py.txt --orbit --open
 ```

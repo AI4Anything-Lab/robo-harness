@@ -112,9 +112,9 @@ const preview=`<section id="preview">
   <div><b>Robo · Stack Lab</b><small id="caseNumber"></small></div>
   <div class="previewHead"><h2 id="previewTitle"></h2><button id="earlyChanges"><span data-text="compareCode"></span></button></div>
   <figure><img id="poster" alt="" fetchpriority="high" width="1005" height="523"><b id="leftName"></b><b id="rightName"></b></figure>
-  <div class="preActions"><a id="skipToCode" href="https://github.com/AI4Anything-Lab/robo-harness/tree/robo-lab">GitHub ↗</a>
+  <div class="preActions"><a id="skipToCode" href="https://github.com/AI4Anything-Lab/robo-harness">GitHub ↗</a>
   <small id="stillTime"></small><small id="pendingTime" role="status"></small>
-  <a id="offline" href="https://github.com/AI4Anything-Lab/robo-harness/blob/robo-lab/docs/assets/robo-lab.zip?raw=true">Offline ZIP ↗</a></div>
+  <a id="offline" href="https://github.com/AI4Anything-Lab/robo-harness/blob/main/docs/assets/robo-lab.zip?raw=true">Offline ZIP ↗</a></div>
   <p id="previewNote"></p>
 </section>
 <div id="loadStatus" role="status"><span>Loading replay…</span><button id="loadRetry" onclick="location.reload()" hidden>Retry</button></div>

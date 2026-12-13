@@ -94,6 +94,9 @@ try{
   const p=await context.newPage();
   await p.goto(origin);
   await p.waitForSelector('#surface:visible');
+  const repository='https://github.com/AI4Anything-Lab/robo-harness';
+  assert.equal(await p.getAttribute('#repo','href'),repository);
+  assert.equal(await p.getAttribute('#method','href'),repository+'/blob/main/docs/stack100.md');
   await fits(p);
   const first=await framing(p);
   assert.equal(await p.locator('#seek').inputValue(),'88');
@@ -184,6 +187,8 @@ try{
       await p.click('#close');
     }
     await p.click('#repro');
+    assert.equal(await p.getAttribute('#checkout','href'),repository);
+    assert(!(await p.innerText('#disclosure')).includes('robo-lab'));
     const cmd=await p.innerText('#cmd');
     assert(cmd.includes('--seeds '+seed+' ') && cmd.endsWith('--orbit --open'));
     await p.click('#copy');

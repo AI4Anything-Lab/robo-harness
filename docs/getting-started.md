@@ -11,7 +11,7 @@ hardware disconnected. You can finish step 1 without a model account.
 ## 1. Run a saved policy locally
 
 ```sh
-git clone --depth 1 --branch robo-lab https://github.com/AI4Anything-Lab/robo-harness.git
+git clone --depth 1 https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
 ./robo doctor
 ./robo demo stack --open

@@ -7,7 +7,7 @@ they are not additional robot platforms validated by this preview.
 
 ## Local Robo commands
 
-In a checkout of the `robo-lab` branch, replace `robo` below with `./robo` to
+From the repository root, replace `robo` below with `./robo` to
 use the dedicated simulation environment. With the full simulator extra
 installed use `uv run --no-sync robo`. Both routes skip model configuration
 and onboarding for local commands.

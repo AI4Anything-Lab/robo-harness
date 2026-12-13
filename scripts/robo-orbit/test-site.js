@@ -9,6 +9,9 @@ if(!root||!archive)throw Error('Pass the generated site directory and original H
 const origin='https://lab.example/stack/';
 const extract=text=>JSON.parse(text.split('id="data">')[1].split('</script>')[0]);
 const index=await readFile(join(root,'index.html'),'utf8');
+const repository='https://github.com/AI4Anything-Lab/robo-harness';
+assert(index.includes('id="skipToCode" href="'+repository+'"'));
+assert(index.includes('id="offline" href="'+repository+'/blob/main/docs/assets/robo-lab.zip?raw=true"'));
 const core=extract(index);
 const original=extract(await readFile(archive,'utf8'));
 const {assets,...expanded}=core;

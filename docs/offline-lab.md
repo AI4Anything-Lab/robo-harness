@@ -8,7 +8,7 @@ on Apple Silicon Mac. The old `robo-v0.1.2` release predates these commands.
 
 ## First run
 
-Use `./robo` with uv in the `robo-lab` checkout. It creates a separate
+Use `./robo` with uv from the repository root. It creates a separate
 Python 3.12 environment. If you have already installed the full CLI with
 the simulator extra, you can substitute `uv run --no-sync robo`.
 

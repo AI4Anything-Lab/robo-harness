@@ -14,11 +14,11 @@ the exact view on the published site.
 
 For a code change, try [using fewer control cycles](docs/stack100.md#first-contribution).
 The [earlier settling example](docs/offline-lab.md#first-challenge) includes a
-worked solution and several failures. Use the `robo-lab` branch for these
-commands and identify the base revision in your contribution.
+worked solution and several failures. Start from `main` and identify the
+base revision in your contribution.
 
 For a policy change, use `robo compare --baseline` to keep the reference
-fixed. Paste the reviewed `comparison.md` into a pull request or a
+fixed. Paste the reviewed `comparison.md` into a pull request or an
 [experiment report](https://github.com/AI4Anything-Lab/robo-harness/issues/new).
 Include the source files, simulator versions, revision, failed and incomplete
 pairs, and which seeds informed your design. Keep new evaluation seeds separate.

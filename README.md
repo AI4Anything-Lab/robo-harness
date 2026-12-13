@@ -25,11 +25,10 @@ simulation data. No install, account or API key required.
 ## Run the same experiment
 
 On an Apple Silicon Mac, install Git and [uv](https://docs.astral.sh/uv/getting-started/installation/).
-The lab is on the **robo-lab** branch. From a checkout of this branch,
-start at the third line.
+Already in the repository? Start at the third line.
 
 ```sh
-git clone --depth 1 --branch robo-lab https://github.com/AI4Anything-Lab/robo-harness.git
+git clone --depth 1 https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
 ./robo compare stack --seeds 1203 --candidate examples/robo/stack-rgbd.py.txt --orbit --open
 ```

@@ -21,7 +21,7 @@ const labels={
   noFull:['Fullscreen unavailable','该浏览器无法全屏'],fallback:['No WebGL 2 · Camera samples','当前环境不支持 WebGL 2，已切换到相机采样'],
   checkout:['Get the source on GitHub','在 GitHub 获取源码'],
   note:['Two runs from the same initial observation. The simulator checks the stack after the final action.','从同一初始观测开始的两次仿真。模拟器在最后一个动作结束后独立验收。'],
-  originals:['Requires uv and the robo-lab branch. The archived policies came from earlier model runs. The other examples are hand-written.','需要 uv 和 robo-lab 分支的源码。归档策略由模型在原实验中生成，其他示例为手写。'],
+  originals:['Run from the repository root with uv installed. The archived policies came from earlier model runs. The other examples are hand-written.','安装 uv 后，在仓库根目录运行。归档策略由模型在原实验中生成，其他示例为手写。'],
   local:['From a source checkout with uv installed. Replace the example filenames with the reviewed policies matching the recorded hashes.','需已安装 uv 的源码目录。将示例文件名换成与记录哈希一致、已审查的策略文件。'],
   scope:['The 3D view reconstructs 20 Hz simulation poses. Table graphics, lighting and materials are illustrative. The camera view samples the recording. Policies had RGB-D access with H1 off.','3D 场景由 20 Hz 记录的仿真姿态重建。桌面图案、灯光和材质仅用于展示。相机视图取自录屏采样。策略可读 RGB-D 观测，H1 已关闭。'],
   start:['Initial observation','初始观测'],verdict:['Pair verdict','配对结论'],
