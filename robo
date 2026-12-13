@@ -1,16 +1,59 @@
 #!/bin/sh
-# Run just the local simulator commands. Keep the agent's environment untouched.
+# Local replay and simulation commands. Keep the agent's environment untouched.
 set -eu
-repo=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
 case "${1:-}" in
     help|-h|--help|'')
         printf '%s\n' 'Robo Harness  |  Local Panda simulation' '' \
+          '  ./robo lab --open              Replay the offline 3D lab with unzip' \
           '  ./robo demo stack --open       Run a saved policy' \
           '  ./robo bench --list            List evaluation suites' \
           '  ./robo compare --help          Test a policy against a reference' \
           '  ./robo report --help           Inspect a trace' \
           '  ./robo doctor                  Check installed packages and policies' '' \
-          'Requires uv. For model-driven sessions see docs/getting-started.md.'
+          'Simulations require uv. For model-driven sessions see docs/getting-started.md.'
+        exit 0 ;;
+    lab)
+        usage='Usage: ./robo lab [--open]'
+        if [ "$#" -gt 2 ]; then
+            printf '%s\n' "$usage" >&2
+            exit 2
+        fi
+        case "${2-}" in
+            -h|--help)
+                printf '%s\n' "$usage" 'Extract the recorded 3D lab to a temporary folder and print its path.' \
+                  'Use --open to launch your browser. Requires unzip. No simulation or downloads.'
+                exit 0 ;;
+            ''|--open) ;;
+            *) printf '%s\n' "$usage" >&2; exit 2 ;;
+        esac
+        if ! command -v unzip >/dev/null 2>&1; then
+            printf '%s\n' 'Install unzip or manually extract docs/assets/robo-lab.zip and open robo-lab.html.' >&2
+            exit 2
+        fi
+        # Extract just the viewer, never archive paths or an existing user file.
+        tmp=${TMPDIR:-/tmp}
+        case "$tmp" in /*) ;; *) tmp="$PWD/$tmp" ;; esac
+        dir=$(mktemp -d "${tmp%/}/robo-lab.XXXXXXXX")
+        page="$dir/robo-lab.html"
+        unset UNZIP UNZIPOPT
+        if ! (cd "$repo" && unzip -p docs/assets/robo-lab.zip robo-lab.html) >"$page" || [ ! -s "$page" ]; then
+            rm -f "$page"
+            rmdir "$dir"
+            printf '%s\n' 'Could not extract robo-lab.html. Check docs/assets/robo-lab.zip.' >&2
+            exit 1
+        fi
+        printf '%s\n' "$page"
+        if [ "${2-}" = --open ]; then
+            if command -v xdg-open >/dev/null 2>&1; then
+                opener=xdg-open
+            else
+                opener=open
+            fi
+            if ! command -v "$opener" >/dev/null 2>&1 || ! "$opener" "$page" >&2; then
+                printf '%s\n' 'Open the printed file in your browser.' >&2
+            fi
+        fi
         exit 0 ;;
     demo|bench|compare|report|doctor|-v|--version) ;;
     *)
@@ -18,7 +61,8 @@ case "${1:-}" in
         exit 2 ;;
 esac
 if ! command -v uv >/dev/null 2>&1; then
-    printf '%s\n' 'Install uv first. See https://docs.astral.sh/uv/getting-started/installation/' >&2
+    printf '%s\n' 'Install uv first. See https://docs.astral.sh/uv/getting-started/installation/' \
+      'For a recorded 3D replay without uv, run ./robo lab --open.' >&2
     exit 2
 fi
 # Load the checkout even when called from a different working directory.

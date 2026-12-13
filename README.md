@@ -17,6 +17,9 @@ depth samples to find both cubes. Rotate the view, switch to **Top** or
 select a source line to inspect the decision. The browser replays recorded
 simulation data. No install, account or API key required.
 
+Already cloned the repo? Run **`./robo lab --open`** to explore all six
+recorded cases offline. This only needs `unzip` and a browser.
+
 [Try 35 release settings](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en&panel=tune) ·
 [Find the outlier](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=en&panel=cloud) ·
 [Explore 1,700 trials](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=en&panel=scores&layout=2297&policy=selected) ·

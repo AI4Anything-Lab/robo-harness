@@ -2,7 +2,9 @@
 
 [Open the 3D lab](https://ai4anything-lab.github.io/robo-showcase/lab/#lang=en&mode=both) or
 [download it](assets/robo-lab.zip?raw=true) and open `robo-lab.html` after
-unzipping. The viewer needs no installation. For a fresh simulation, follow step 1.
+unzipping. Already have a checkout? Run `./robo lab --open` to use the
+bundled recordings with just `unzip` and a browser. For a fresh simulation,
+follow step 1.
 
 Start on an Apple Silicon Mac with Git, [uv](https://docs.astral.sh/uv/) and
 Python 3.12+. The robot in this guide is a simulated Panda. Keep physical

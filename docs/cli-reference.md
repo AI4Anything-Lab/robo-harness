@@ -7,6 +7,10 @@ they are not additional robot platforms validated by this preview.
 
 ## Local Robo commands
 
+The checkout launcher also supports `./robo lab [--open]`. It extracts
+the bundled 3D recordings with `unzip` and prints a temporary HTML path.
+`--open` launches a browser. This works offline before installing uv.
+
 From the repository root, replace `robo` below with `./robo` to
 use the dedicated simulation environment. With the full simulator extra
 installed use `uv run --no-sync robo`. Both routes skip model configuration

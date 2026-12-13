@@ -1,5 +1,11 @@
 # Run and compare robot policies locally
 
+To inspect the six saved comparisons without installing simulation packages,
+run `./robo lab --open` from a checkout. The shell launcher uses `unzip` to
+extract one HTML file to a new temporary directory. Omit `--open` to print
+the path without starting a browser. You can keep a copy of that file.
+The lab replays recorded poses, camera samples and verdicts.
+
 The offline commands use the existing hardware runtime, restricted policy
 interpreter and independent simulator verifier. They do not load a model profile,
 contact a model service or attach to devices configured via MCP. Installing

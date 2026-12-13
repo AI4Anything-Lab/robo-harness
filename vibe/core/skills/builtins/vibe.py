@@ -109,7 +109,11 @@ Use `robo --version` or `-v` for the Robo source revision and Vibe version.
 
 ### Local simulator commands
 
-In a source checkout use `./robo` with uv for local commands. It manages a separate
+In a source checkout, `./robo lab --open` opens the six recorded comparisons
+offline using unzip and a browser. Omit --open to print the temporary HTML path.
+This launcher-only command needs no uv, Python or simulator.
+
+For fresh local runs use `./robo` with uv. It manages a separate
 `.venv-robo` with Python 3.12. The full agent environment uses `uv run --no-sync robo`
 after installing the simulator extra.
 These subcommands bypass onboarding, model services and configured hardware.
