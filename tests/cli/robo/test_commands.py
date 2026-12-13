@@ -19,7 +19,7 @@ def test_cancelled_baseline_preserves_partial_comparison(
         assert source is None
         return DemoResult(
             name, seed, "lift_object", "replay", [], cancelled=True, error="cancelled"
-        )
+        ), None
 
     monkeypatch.setattr(commands, "_trial", cancel)
     code = commands.run_compare([
@@ -39,6 +39,74 @@ def test_cancelled_baseline_preserves_partial_comparison(
     assert data["counts"] == {"inconclusive": 1}
     assert data["pairs"][0]["candidate"] is None
     assert "Not run" in (path / "comparison.html").read_text()
+    summary = (path / "comparison.md").read_text()
+    assert "1 of 2" in summary and "Not run" in summary
+    assert "cancelled" in summary and "inconclusive" in summary
+    assert str(tmp_path) not in summary
+    assert "observe()" not in summary
+    assert "--seeds 1 2" in summary
+
+
+def test_compare_custom_baseline_preserves_identity_and_hides_paths(
+    tmp_path: Path, monkeypatch, capsys
+) -> None:
+    import hashlib
+    import json
+
+    from vibe.cli.robo import commands
+    from vibe.hardware_sim.demo import DemoResult
+
+    baseline = tmp_path / "PRIVATE-baseline.py"
+    candidate = tmp_path / "PRIVATE-candidate.py"
+    baseline.write_text("observe()\n# PRIVATE LEFT")
+    candidate.write_text("observe()\n# PRIVATE RIGHT")
+    root = tmp_path / "results"
+    sources = []
+
+    def run(name, path, seed, policy):
+        sources.append(policy)
+        return DemoResult(
+            name,
+            seed,
+            "stack_objects",
+            "custom",
+            [hashlib.sha256(policy.encode()).hexdigest()],
+            initial_observation_sha256="f" * 64,
+            verification="passed",
+            stop_ack=True,
+            disarmed=True,
+            released=True,
+            closed=True,
+        ), None
+
+    monkeypatch.setattr(commands, "_trial", run)
+    assert (
+        commands.run_compare([
+            "stack",
+            "--baseline",
+            str(baseline),
+            "--candidate",
+            str(candidate),
+            "--out",
+            str(root),
+            "--seeds",
+            "42",
+            "--json",
+        ])
+        == 0
+    )
+    assert sources == [baseline.read_text(), candidate.read_text()]
+    assert json.loads(capsys.readouterr().out)["counts"] == {"both_passed": 1}
+    summary = (root / "comparison.md").read_text()
+    for p in (baseline, candidate):
+        assert hashlib.sha256(p.read_bytes()).hexdigest() in summary
+    assert "--baseline baseline.py" in summary
+    assert "--candidate candidate.py" in summary
+    assert "both_passed" in summary
+    html = (root / "comparison.html").read_text()
+    assert "Custom baseline" in html
+    assert "PRIVATE" not in html + summary and str(tmp_path) not in html + summary
+    assert "replay.html" not in html
 
 
 def test_unmatched_initial_observations_and_incomplete_cleanup_are_inconclusive() -> (

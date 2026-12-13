@@ -1,5 +1,9 @@
 # Run Robo on your Mac
 
+For a first look without installation, [download the recorded comparison](assets/stack-1203.zip?raw=true).
+Unzip and open `stack-1203.html` in a desktop browser. To run new simulations,
+follow the setup below.
+
 Start on an Apple Silicon Mac with Git, [uv](https://docs.astral.sh/uv/) and
 Python 3.12+. The robot in this guide is a simulated Panda. Keep physical
 hardware disconnected. You can finish step 1 without a model account.

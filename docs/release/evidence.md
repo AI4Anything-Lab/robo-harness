@@ -6,6 +6,12 @@ physical-robot validation.
 
 ## Local policy comparison
 
+The [second experiment](../offline-lab.md#compare-your-own-policies) compares
+two hand-written RGB-D policies. The clearance variant passed 22 of 24
+individual trials and the baseline passed 21. On the 12 additional seeds
+both passed 10. Twenty pairs passed on both sides, one failed on both and
+three had an unverified motion failure on one side. See [all outcomes](../assets/stack-clearance.json).
+
 The [Stack experiment](../offline-lab.md#stack-experiment) compares two saved
 model-written programs against a hand-written RGB-D example. Twelve paired
 seeds yielded one shared pass, six baseline failures with passing candidates

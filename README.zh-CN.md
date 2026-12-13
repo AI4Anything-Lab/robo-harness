@@ -1,6 +1,10 @@
 # Robo Harness
 
-**用自然语言给机械臂布置任务，再从录像、代码和独立验收结果里看清它做了什么。**
+**六个运动目标都到了，机械臂为什么还会抓空？**
+
+**[下载免安装双路回放](docs/assets/stack-1203.zip?raw=true)** · [看 10 秒录像](docs/assets/robo-stack-1203.mp4) · [改一份策略试试](docs/offline-lab.md#compare-your-own-policies)
+
+解压后用桌面浏览器打开 `stack-1203.html`，画面会停在仿真时间 4.40 秒。看两边红色方块的位置，点动作检查对应代码。回放来自两次已录制的仿真，无需安装 Python、模拟器或配置 API Key。
 
 Robo 是 AI4Anything-Lab 基于 Mistral Vibe 开发的开源机器人智能体运行框架。当前预览版面向 Apple Silicon Mac 上的 MuJoCo / Robosuite Panda 仿真。想先试一下，可以直接用已保存的策略，**无需 API Key**。
 
@@ -23,7 +27,7 @@ Robo 会启动一个新仿真，用种子 1202 执行当时模型写下的两段
 
 想看抓取和分拣，可以把 `stack` 换成 `lift` 或 `pickplace`。遇到安装问题，先试 `uv run --no-sync robo doctor`。运行产物默认保存在 `robo-runs/`，完整报告内含源码和相机画面，分享前请检查。
 
-## 六个动作目标都到了，积木叠上了吗？
+## 在本机复现抓空
 
 [看 10 秒并排录像](docs/assets/robo-stack-1203.mp4)。换到 1203 的布局后，原策略沿用模型在 1202 里选的坐标，夹爪抓了个空。手写示例从 RGB-D 点云估计两块积木的顶面，再计算抓取和放置位置。两套策略都到达了六个运动目标，只有后一套通过了堆叠验收。
 
@@ -34,7 +38,9 @@ uv run --no-sync robo compare stack --seeds 1202 1203 \
 
 每组都会核对起始相机画面、深度、标定、关节和夹爪读数。1202 两边都通过。把 1204 加进去，还能复现一次下降动作未到位。完整的 [12 组记录](docs/assets/stack-comparison.json) 包括未完成验收的样本。小样本结果只描述这些布局。
 
-复制[示例策略](examples/robo/stack-rgbd.py.txt) 后可以自行修改。保留原始策略、失败记录和种子，方便其他人复查。[实验说明](docs/offline-lab.md) · [贡献指南](CONTRIBUTING.md)
+在对照表中选择 **Replay pair** 可以查看双路画面。复制[示例策略](examples/robo/stack-rgbd.py.txt) 后可用 `--baseline` 指定原版，`--candidate` 指定修改版。将生成的 `comparison.md` 检查后贴到 PR，其他人就能看到每组结果和复现命令。[实验说明](docs/offline-lab.md) · [贡献指南](CONTRIBUTING.md)
+
+**[第一个贡献任务 · 让 1225 堆稳](docs/offline-lab.md#first-challenge)**。两个示例都能抓起红色积木，最后都没通过独立验收。可以先提交失败发生的时间和原因，再尝试改动策略。[查看 24 组对照数据](docs/assets/stack-clearance.json)
 
 ## 让模型现场写策略
 

@@ -1,0 +1,36 @@
+name: Policy experiment
+description: Share a reproducible success, failure or unexpected result from a simulation
+title: "experiment: "
+body:
+  - type: markdown
+    attributes:
+      value: >
+        Keep failed and inconclusive pairs. A single reproducible failure is useful.
+        Review the Markdown summary before posting. Raw traces and replay pages
+        can contain local paths, source code or camera frames.
+  - type: input
+    id: hypothesis
+    attributes:
+      label: What changed?
+      placeholder: Rotate the gripper when the support cube is close to the grasp.
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Reproduction
+      description: Include the revision, OS, simulator versions and links to reviewed policies. Identify tuning seeds and any new seeds tested afterwards.
+    validations:
+      required: true
+  - type: textarea
+    id: results
+    attributes:
+      label: Comparison
+      description: Paste the reviewed comparison.md from robo compare. For single runs give the scene, seed, task check and cleanup status.
+    validations:
+      required: true
+  - type: textarea
+    id: observation
+    attributes:
+      label: What did you see?
+      description: A timestamp, action number or line in the policy helps others inspect the same moment.

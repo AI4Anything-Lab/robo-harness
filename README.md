@@ -1,10 +1,18 @@
 # Robo Harness
 
-**Give a robot a task. See the code that moved it. Check what actually happened.**
+**A robot can reach every target and still grab thin air.**
 
-Robo turns language into restricted Python policies for a simulated Panda arm.
-It records each action, the camera view and the independent task verdict.
-Run a saved policy locally with **no API key**, or connect a vision model to write a new one.
+Robo is an open-source robotics harness. Ask a vision model to write a
+policy for a simulated Panda arm, run it in MuJoCo and trace each movement
+back to its Python source. An independent check tells you if the task succeeded.
+
+**[Download the interactive replay](docs/assets/stack-1203.zip?raw=true)** ·
+[Watch 10 seconds](docs/assets/robo-stack-1203.mp4) ·
+[Try a policy change](docs/offline-lab.md#compare-your-own-policies)
+
+Unzip and open `stack-1203.html` in a desktop browser. At 4.40 seconds,
+look at the red block in each view. Both runs are recorded simulations.
+You can inspect the code and scrub either run with no install or API key.
 
 [简体中文](README.zh-CN.md) · [Live agent setup](docs/getting-started.md) · [Video gallery](https://ai4anything-lab.github.io/robo-showcase/) · [Evidence](docs/release/evidence.md) · [Contribute](CONTRIBUTING.md)
 
@@ -37,9 +45,8 @@ This preview uses MuJoCo and Robosuite. The offline commands require the
 source revision containing this guide. The older `robo-v0.1.2` tag lacks them.
 [Installation help](docs/getting-started.md#slow-package-downloads) · [Offline guide](docs/offline-lab.md)
 
-## Six targets reached. Did the blocks stack?
+## Reproduce the missed grasp
 
-[Watch the two runs side by side (10 seconds)](docs/assets/robo-stack-1203.mp4).
 On seed 1203, both policies reach all six motion targets. The original policy
 closes the gripper on empty space. It uses coordinates the model chose for
 seed 1202. The [hand-written example](examples/robo/stack-rgbd.py.txt) locates
@@ -50,6 +57,15 @@ Try both on matching starting views.
 uv run --no-sync robo compare stack --seeds 1202 1203 \
   --candidate examples/robo/stack-rgbd.py.txt --open
 ```
+
+Open **Replay pair** on seed 1203. Select a movement to compare its target,
+actual position and source line. Change one policy and [run your own A/B
+test](docs/offline-lab.md#compare-your-own-policies) with `--baseline`.
+The generated `comparison.md` keeps every recorded outcome for a pull request.
+
+**[First challenge · Can you solve seed 1225?](docs/offline-lab.md#first-challenge)**
+Both examples pick up the red block and fail the independent stack check.
+A timestamp that explains the failure is a useful first contribution.
 
 | Try this | What to look for |
 |---|---|

@@ -8,10 +8,54 @@ from pathlib import Path
 from typing import Any
 
 
+def _outcome(result: dict[str, Any] | None) -> str:
+    if not result:
+        return "Not run"
+    if result["cancelled"]:
+        return "cancelled"
+    return result["error"] or result["verification"]
+
+
+def print_pair(pair: dict[str, Any]) -> None:
+    a, b = pair["baseline"], pair["candidate"]
+    print(
+        f"  {pair['seed']:6}   {_outcome(a):14} →  {_outcome(b):14} {pair['verdict']}"
+        f"   ·   cycles {a['cycles'] or '-'} → {(b or {}).get('cycles') or '-'}",
+        flush=True,
+    )
+
+
+def write_replay(
+    path: Path, pair: dict[str, Any], left: dict[str, Any], right: dict[str, Any]
+) -> None:
+    from vibe.cli.robo.report import write_page
+
+    if not pair["same_observation"] or not left["synced"] or not right["synced"]:
+        return
+    for report, side in ((left, "baseline"), (right, "candidate")):
+        result = pair[side]
+        if not result["clean"] or result["cancelled"]:
+            return
+        if (
+            report.get("seed") != pair["seed"]
+            or report.get("scene") != result["scene"]
+            or [p["hash"] for p in report["policies"]] != result["policy_sha256"]
+            or (
+                not result["error"] and report["verification"] != result["verification"]
+            )
+        ):
+            return
+    write_page(
+        path / "replay.html",
+        "replay.html",
+        dict(baseline=left, candidate=right, verdict=pair["verdict"]),
+    )
+
+
 def _cell(root: Path, seed: int, side: str, result: dict[str, Any] | None) -> str:
     if not result:
         return '<div class="side">Not run</div>'
-    status = result["error"] or result["verification"]
+    status = _outcome(result)
     detail = []
     if result["error_line"]:
         detail.append(f"line {result['error_line']}")
@@ -31,12 +75,62 @@ def _row(root: Path, pair: dict[str, Any]) -> str:
     seed = int(pair["seed"])
     verdict = escape(pair["verdict"])
     matched = "Matched" if pair["same_observation"] else "Unconfirmed"
+    replay = f"{seed}/replay.html"
+    link = (
+        f'<a class="replay" href="{replay}">Replay pair ↗</a>'
+        if (root / replay).is_file()
+        else ""
+    )
     return (
         f"<section><div><b>#{seed}</b><small>{matched} start</small></div>"
         + _cell(root, seed, "baseline", pair["baseline"])
         + _cell(root, seed, "candidate", pair["candidate"])
-        + f'<div><strong class="{verdict}">{verdict.replace("_", " ")}</strong></div></section>'
+        + f'<div><strong class="{verdict}">{verdict.replace("_", " ")}</strong>{link}</div></section>'
     )
+
+
+def _markdown(data: dict[str, Any], custom: bool) -> str:
+    """Keep paths, policy text, device identifiers and frames out of PRs."""
+    pairs, seeds = data["pairs"], data["seeds"]
+    baseline = pairs[0]["baseline"]
+    flags = "--baseline baseline.py " if custom else ""
+    lines = [
+        f"## Robo / {data['scene']} / {len(pairs)} of {len(seeds)} pairs recorded",
+        "",
+        f"`{data['source']}` · Panda · RGB-D · H1 off · 0 model calls",
+        "",
+        "| Seed | Start matched | Baseline | Candidate | Cleanup (A / B) | Verdict |",
+        "| ---: | --- | --- | --- | --- | --- |",
+    ]
+    for pair in pairs:
+        a, b = pair["baseline"], pair["candidate"]
+        match = "yes" if pair["same_observation"] else "unconfirmed"
+        cleanup = " / ".join(
+            "n/a" if side is None else "ok" if side["clean"] else "unconfirmed"
+            for side in (a, b)
+        )
+        lines.append(
+            f"| {pair['seed']} | {match} | {_outcome(a)} | {_outcome(b)} | {cleanup} | {pair['verdict']} |"
+        )
+    lines.extend([
+        "",
+        "Only matched, verified pairs with confirmed cleanup count toward comparisons.",
+        "",
+        "### Reproduce",
+        "",
+        "Use the reviewed policy files under the example names below. Check SHA-256 before running.",
+        "",
+        "```sh",
+        f"uv run --no-sync robo compare {data['scene']} {flags}--candidate candidate.py --seeds {' '.join(map(str, seeds))}",
+        "```",
+        "",
+        *[
+            f"- Baseline {i} (`{'baseline.py' if custom else 'archived'}`) · `{digest}`"
+            for i, digest in enumerate(baseline["policy_sha256"], 1)
+        ],
+        f"- Candidate (`candidate.py`) · `{data['candidate_sha256']}`",
+    ])
+    return "\n".join(lines) + "\n"
 
 
 def write_comparison(root: Path, data: dict[str, Any]) -> None:
@@ -44,6 +138,10 @@ def write_comparison(root: Path, data: dict[str, Any]) -> None:
     temporary = root / "comparison.json.tmp"
     temporary.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     temporary.replace(root / "comparison.json")
+    custom = data["pairs"][0]["baseline"]["mode"] == "custom"
+    temporary = root / "comparison.md.tmp"
+    temporary.write_text(_markdown(data, custom), encoding="utf-8")
+    temporary.replace(root / "comparison.md")
     rows = "".join(_row(root, pair) for pair in data["pairs"])
     counts = "".join(
         f"<div><b>{data['counts'].get(key, 0)}</b> {key.replace('_', ' ')}</div>"
@@ -72,13 +170,14 @@ p,small{{color:#536567}}small,.side span{{display:block}}.side span,header span{
 a{{color:#155f55;text-underline-offset:4px}}.totals{{background:#18292c;color:#e0e9e9;flex-wrap:wrap;padding:20px;border-radius:12px;margin:24px 0;font-size:13px}}
 .totals b{{font:22px monospace;margin-right:3px;color:#fff}}
 section{{display:grid;grid-template-columns:1fr 1.4fr 1.4fr 1fr;background:white;margin:9px 0;border:1px solid #d7dedc;border-radius:10px;padding:17px}}
+.replay{{display:block;margin-top:10px;font-size:14px;font-weight:650}}
 .side b{{display:block;margin:3px 0}}strong{{background:#f9eee1;color:#874812;padding:6px 9px;border-radius:5px;font:13px monospace}}
 .both_passed,.improvement{{color:#116447;background:#d9f3e5}}.regression,.both_failed{{background:#ffe3dc;color:#9b2c18}}
 @media(max-width:690px){{section{{grid-template-columns:1fr 1fr;font-size:14px}}section div:last-child{{grid-column:2;grid-row:1;text-align:right}}.totals{{justify-content:flex-start}}}}
 </style>
 <header><b>Robo</b><span>Policy comparison</span></header>
 <h1>{scene} · {seen} of {total} seeds</h1>
-<p>Saved policy vs. local candidate · Panda / RGB-D · 0 model calls</p>
+<p>{"Custom baseline" if custom else "Saved policy"} vs. local candidate · Panda / RGB-D · 0 model calls · <a download href="comparison.md">PR summary ↓</a></p>
 <div class="totals">{counts}</div>
 {rows}
 <p>Select an outcome to inspect the recording, code and cleanup. A matched start uses the initial RGB-D, calibration, joint and gripper readings. Missing checks, errors or uncertain cleanup make a pair inconclusive.</p>

@@ -115,7 +115,9 @@ These subcommands bypass onboarding, model services and configured hardware.
 - `demo --list` shows scenes. `demo stack --open` runs the archived policies in fresh
   RGB-D simulation with H1 off. A new seed or trusted --policy is an experiment.
 - `compare stack --candidate FILE --seeds 1202 1203 --open` runs fresh pairs.
-  Check initial observations, independent verdicts and cleanup separately.
+  Use --baseline FILE for a separate trusted reference. Inspect the per-seed
+  replay.html when both recordings sync. It contains policy source and frames.
+  Review comparison.md for a PR. Check independent verdicts and cleanup separately.
 - `report DIR --summary-only --out summary.html` omits source and frames. Full
   reports can contain sensitive data. Review before sharing.
 Saved policy runs do not generate new model policies. For language tasks follow the

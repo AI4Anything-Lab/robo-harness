@@ -256,7 +256,10 @@ $('criterion').textContent=d.criterion||'';
 const origins={runtime:'Runtime verification',policy:'Inside policy',independent:'Independent verification'};
 d.checks.forEach(c=>fact('checks',origins[c.origin],c.status,c.criterion!==d.criterion?c.criterion:''));
 if(!d.checks.length)fact('checks','No verification recorded','unknown');
-(d.details||[]).forEach(c=>fact('checks',readable(c.name),c.status,c.expected==='true'?null:c.expected));
+(d.details||[]).forEach(c=>{
+  const measured=c.cycles==null?'':'Observed '+c.cycles+' stable cycles. Required ';
+  fact('checks',readable(c.name),c.status,c.expected==='true'?null:measured+c.expected);
+});
 fact('cleanup','Stop ACK',d.stop);
 fact('cleanup','Disarm',d.disarmed?'confirmed':'unknown');
 fact('cleanup','Lease release',d.released?'confirmed':'unknown');

@@ -7,12 +7,16 @@ changes in an issue before implementing them.
 
 ## First contribution
 
-Try the [Stack experiment](docs/offline-lab.md#stack-experiment). Copy the
-[RGB-D example](examples/robo/stack-rgbd.py.txt) to a new file, change one
-assumption and run `robo compare` with the same seeds. Include failures, record
-the Git revision and explain what the change was meant to fix. Keep held-out
-scenes separate from tuning scenes. A small, reproducible failure makes a
-useful issue even if you do not have a fix.
+Start with the [first challenge](docs/offline-lab.md#first-challenge).
+Both example policies pick up the red block on seed 1225 and fail the
+independent stack check. Reproduce it and report the action or timestamp
+that explains the failure. A focused observation is welcome even without a fix.
+
+For a policy change, use `robo compare --baseline` to keep the reference
+fixed. Paste the reviewed `comparison.md` into a pull request or a
+[policy experiment](https://github.com/AI4Anything-Lab/robo-harness/issues/new?template=policy-experiment.yml).
+Include the source files, simulator versions, revision, failed and incomplete
+pairs, and which seeds informed your design. Keep new evaluation seeds separate.
 
 ## Development
 

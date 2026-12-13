@@ -1,0 +1,37 @@
+name: Feature request
+description: Describe a task you want Robo to support
+title: "feat: "
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - CLI
+        - ACP
+        - Simulator / Viewer
+        - Policy / verification
+        - Model / gateway
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Where do you get stuck?
+      description: Include the scene, interface or step that blocks your task.
+      placeholder: I can compare two Stack policies, but I need to find the first failed grasp across many seeds.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: What would a successful result look like?
+      description: A small example or a proposed command helps us test a change.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Alternatives or prior experiments
+      description: Remove private paths, credentials and camera data before sharing.

@@ -4,6 +4,8 @@
 
 ## 文档目录
 
+- [免安装双路回放](assets/stack-1203.zip) · 解压后用浏览器打开 HTML，查看抓空和成功堆叠的差异。
+- [本地仿真与策略对照](offline-lab.md) · 从改动一份策略到复现实验结果。
 - **Architecture Decision Records** - Agent-facing architecture decisions in `adr/`; see [AGENTS.md](../AGENTS.md#architecture-decisions) for the routing table.
 - **[ACP 配置](acp-setup.md)** - 在支持 Agent Client Protocol 的编辑器和 IDE 中使用 Robo。
 - **[硬件 Harness 本地运行](robo-harness-local-runbook.md)** - 在 Mac 上运行模拟设备、CaP-X Bridge 和测试。

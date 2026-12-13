@@ -141,6 +141,51 @@ def test_stack_candidate_uses_a_fresh_scene(tmp_path: Path) -> None:
     assert data["actions"] == 9 and data["model_calls"] == 0
 
 
+def test_compare_writes_a_portable_replay_with_both_clocks(tmp_path: Path) -> None:
+    policy = Path(__file__).parents[2] / "examples/robo/stack-rgbd.py.txt"
+    candidate = tmp_path / "private-name.py"
+    candidate.write_text(policy.read_text() + "\n# </script><b>inert</b>\n")
+    path = tmp_path / "pair"
+    result = subprocess.run(
+        [
+            str(Path(sys.executable).with_name("robo")),
+            "compare",
+            "stack",
+            "--seeds",
+            "1203",
+            "--candidate",
+            str(candidate),
+            "--out",
+            str(path),
+            "--json",
+        ],
+        input="",
+        capture_output=True,
+        text=True,
+        timeout=90,
+        env={
+            **os.environ,
+            **simulator_rendering_env(),
+            "VIBE_HOME": str(tmp_path / "empty"),
+        },
+    )
+    pair = json.loads(result.stdout)["pairs"][0]
+    assert 'href="1203/replay.html"' in (path / "comparison.html").read_text()
+    page = (path / "1203/replay.html").read_text()
+    assert "private-name" not in page and str(path) not in page
+    assert "</script><b>inert" not in page and "inert" in page
+    replay = json.loads(page.split('id="data">', 1)[1].split("</script>", 1)[0])
+    assert replay["verdict"] == pair["verdict"]
+    for side in ("baseline", "candidate"):
+        track = replay[side]
+        assert track["frames"][0][0] == 0
+        assert track["frames"][-1][0] == track["count"] - 1
+        assert track["actions"][-1]["end"] == pair[side]["cycles"]
+        assert track["verification"] == pair[side]["verification"]
+        assert track["fps"] > 0
+        assert track["policies"][0]["hash"] == pair[side]["policy_sha256"][0]
+
+
 @pytest.mark.parametrize("phase", ["disarm", "release_lease", "aclose"])
 @pytest.mark.asyncio
 async def test_interrupt_during_cleanup_preserves_confirmation(

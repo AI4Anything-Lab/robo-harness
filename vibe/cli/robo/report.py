@@ -13,6 +13,7 @@ from typing import Any
 
 from vibe.core.hardware import HardwarePolicyStep, RunEvent, VerificationReport
 
+_XYZ_DIMENSIONS = 3
 _MAX_FRAMES = 180
 _MAX_SOURCE = 32 * 1024
 _MAX_PREVIEW_SIZE = 384
@@ -112,6 +113,19 @@ def _outcomes(events: list[RunEvent]) -> dict[str, Any]:
     )
 
 
+def _xyz(value: object) -> list[float] | None:
+    if (
+        not isinstance(value, list)
+        or len(value) != _XYZ_DIMENSIONS
+        or not all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+            for v in value
+        )
+    ):
+        return None
+    return value
+
+
 def _action(step: HardwarePolicyStep, number: int) -> dict[str, Any]:
     receipt = step.output if isinstance(step.output, dict) else {}
     result = receipt.get("result")
@@ -127,6 +141,8 @@ def _action(step: HardwarePolicyStep, number: int) -> dict[str, Any]:
         "name": _label(step.name),
         "line": step.line,
         "policy": number,
+        "target": _xyz(motion.get("target_xyz")),
+        "position": _xyz(motion.get("position_xyz")),
         "reason": _label(motion.get("reason"), ""),
         "cycles": cycles if type(cycles) is int else None,
         "end": end if type(end) is int else None,
@@ -285,7 +301,14 @@ def _details(root: Path, data: dict[str, Any], device_id: str) -> None:
         and report.criterion == data["criterion"]
     ):
         data["details"] = [
-            {"name": _label(c.name), "status": c.status.value, "expected": c.expected}
+            {
+                "name": _label(c.name),
+                "status": c.status.value,
+                "expected": c.expected,
+                "cycles": c.observed
+                if c.name == "stable_stack" and type(c.observed) is int
+                else None,
+            }
             for c in report.checks
         ]
 
@@ -383,6 +406,9 @@ def build_report(
         )
     if summary_only:
         data.pop("details", None)
+        for action in actions:
+            action.pop("target", None)
+            action.pop("position", None)
     return data
 
 
@@ -393,11 +419,16 @@ def write_report(
     run: str | None = None,
     policies: Path | None = None,
     summary_only: bool = False,
-) -> None:
+) -> dict[str, Any]:
     data = build_report(root, run=run, policies=policies, summary_only=summary_only)
+    write_page(output, "report.html", data)
+    return data
+
+
+def write_page(output: Path, template_name: str, data: dict[str, Any]) -> None:
     payload = json.dumps(data, separators=(",", ":"), allow_nan=False).replace(
         "<", "\\u003c"
     )
-    template = Path(__file__).with_name("report.html").read_text(encoding="utf-8")
+    template = Path(__file__).with_name(template_name).read_text(encoding="utf-8")
     with output.open("x", encoding="utf-8") as stream:
         stream.write(template.replace("<!--ROBODATA-->", payload))

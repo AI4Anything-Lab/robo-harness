@@ -11,11 +11,13 @@ body:
     id: component
     attributes:
       label: Component
-      description: Which part of Mistral Vibe would this feature apply to?
+      description: Which part of Robo Harness would this feature apply to?
       options:
         - CLI
         - ACP
-        - Both
+        - Simulator / Viewer
+        - Policy / verification
+        - Model / gateway
         - Other
     validations:
       required: true
@@ -26,7 +28,7 @@ body:
       label: Problem statement
       description: >
         What use case is blocked? Provide a clear and concise description of the problem.
-      placeholder: "I want to be able to use the agent to write a blog post about the benefits of using Mistral Vibe"
+      placeholder: "I want to compare grasp policies across workcells with different camera positions."
     validations:
       required: true
 

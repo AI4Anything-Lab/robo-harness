@@ -1,0 +1,572 @@
+{
+  "scene": "stack",
+  "baseline": "stack-rgbd.py.txt",
+  "candidate": "stack-clearance.py.txt",
+  "baseline_sha256": "8e1dac9e2622407c0a2cd388bd287d4f0538d902dfd773dac1e1935d4cfbbc96",
+  "candidate_sha256": "b52f7ec9bbe488319cc2f0996ed9430c2dbf28f7091c1897aef5bcf5006341ce",
+  "environment": {
+    "python": "3.12.7",
+    "system": "macOS arm64",
+    "mujoco": "3.3.7",
+    "robosuite": "1.5.2"
+  },
+  "counts": {
+    "both_passed": 20,
+    "inconclusive": 3,
+    "both_failed": 1
+  },
+  "pairs": [
+    {
+      "seed": 1202,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "1acf1f54ed9aeedf3ad6846dfaf0287d62f08cce99616b4f24f0c8fc7f38079e",
+      "baseline": {
+        "actions": 9,
+        "cycles": 138,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 138,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1203,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "601eee6b4b9e6c0441b515f62acbe1c4fcab324dc35441b4803b08f6a4196202",
+      "baseline": {
+        "actions": 9,
+        "cycles": 142,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 142,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1204,
+      "group": "previous",
+      "verdict": "inconclusive",
+      "initial_observation_sha256": "39166cc43e64a493e4977ae6bd8853715aead8a9cd0f7c08850273e02b31ece9",
+      "baseline": {
+        "actions": 3,
+        "cycles": null,
+        "verification": "not_verified",
+        "error": "action_failed",
+        "error_line": 50,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 152,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": 0.0
+      }
+    },
+    {
+      "seed": 1205,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "5f12275636641112437c8322b2bcacbde81a9090b64bf646c47e960ed83b25a9",
+      "baseline": {
+        "actions": 9,
+        "cycles": 129,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 129,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1206,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "f6af2858a223e6dc35a09197b40b0c2c4ff334ca42f81d774026b57238498883",
+      "baseline": {
+        "actions": 9,
+        "cycles": 129,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 129,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1207,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "74bd777b76266b6dd14b8aa5a430317a2418618449b7e347bce7920da3a471a3",
+      "baseline": {
+        "actions": 9,
+        "cycles": 126,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 126,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1208,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "f0b60827ea799f46daf42f78ba6039b17f72743a93f364538323118ef786f226",
+      "baseline": {
+        "actions": 9,
+        "cycles": 138,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 138,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1209,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "1bcd0e149c27cb44ac37a34711d35af6f0739f79f408ae087e5c2d1fbb7482e6",
+      "baseline": {
+        "actions": 9,
+        "cycles": 132,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 132,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1210,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "3fd27a593923968b3cdfa7537afe255607cf4fd1c34b99b4eb0909637946db86",
+      "baseline": {
+        "actions": 9,
+        "cycles": 135,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 135,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1211,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "c29359e8150d83a5ea4c397b9ac0db147de3068f57827037b19f2a349d0a1572",
+      "baseline": {
+        "actions": 9,
+        "cycles": 135,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 135,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1212,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "60f760f03114ad787681afb90228c36eb31ab73b171ae1038a9787242f1a523b",
+      "baseline": {
+        "actions": 9,
+        "cycles": 132,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 152,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": 0.0
+      }
+    },
+    {
+      "seed": 1213,
+      "group": "previous",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "34a34f54e8e85a5a4aa3fbf4da9643f580b4d39b451acc4e1019ada7de44f23d",
+      "baseline": {
+        "actions": 9,
+        "cycles": 135,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 135,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1214,
+      "group": "new",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "e6ec329c7d43ee66d3d32397517a4f239b562bad63385642581c0ea6a16c733f",
+      "baseline": {
+        "actions": 9,
+        "cycles": 132,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 132,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1215,
+      "group": "new",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "8e9339239d824f3012cf89555b6833536cd8e210a85580bfe1143bac377d29f9",
+      "baseline": {
+        "actions": 9,
+        "cycles": 126,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 126,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1216,
+      "group": "new",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "85327eb9d659c172e6d2fca4c1fb7702fc4a3276080e56e8e8f24ea8a393e2e5",
+      "baseline": {
+        "actions": 9,
+        "cycles": 134,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 155,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": 0.0
+      }
+    },
+    {
+      "seed": 1217,
+      "group": "new",
+      "verdict": "inconclusive",
+      "initial_observation_sha256": "8ac8113332e5d044da4e4e1fe4a5b9674fc0cfb6c24292f31cdcc174dfb89dcd",
+      "baseline": {
+        "actions": 9,
+        "cycles": 129,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 3,
+        "cycles": null,
+        "verification": "not_verified",
+        "error": "action_failed",
+        "error_line": 56,
+        "clean": true,
+        "yaw_rad": 0.0
+      }
+    },
+    {
+      "seed": 1218,
+      "group": "new",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "d19b71ba289814ed5bc787bf1c01f565536b99750ef05b527625895f47ff1fc9",
+      "baseline": {
+        "actions": 9,
+        "cycles": 137,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 137,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1219,
+      "group": "new",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "8419ed2932a06dd199328454b080dae363b543b8b2a2fdf5709bbbff864ee795",
+      "baseline": {
+        "actions": 9,
+        "cycles": 138,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 138,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1220,
+      "group": "new",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "0b16aefd5a341a62d49228ace0e5830054eed718228e8a41bf452d146447ce5c",
+      "baseline": {
+        "actions": 9,
+        "cycles": 126,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 161,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": 0.0
+      }
+    },
+    {
+      "seed": 1221,
+      "group": "new",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "05735b60fd4acedf958761a79d0c1fc4a1d6429162e33af10f7a3f0c7b8b49b6",
+      "baseline": {
+        "actions": 9,
+        "cycles": 134,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 148,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": 0.0
+      }
+    },
+    {
+      "seed": 1222,
+      "group": "new",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "2c8c91d860f5334bfac7a6c004068d2bdeeee858bc7988b9c617842ff79b0bd3",
+      "baseline": {
+        "actions": 9,
+        "cycles": 131,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 153,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": 0.0
+      }
+    },
+    {
+      "seed": 1223,
+      "group": "new",
+      "verdict": "both_passed",
+      "initial_observation_sha256": "a17f77194619caa83c1f63a0af4474e03e823273ac80bd5a3b29e1b47263993e",
+      "baseline": {
+        "actions": 9,
+        "cycles": 134,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 134,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    },
+    {
+      "seed": 1224,
+      "group": "new",
+      "verdict": "inconclusive",
+      "initial_observation_sha256": "38f04c9e3ba463f071f1cdc9526885c3a33c3beb8423f74bb16130d956eeb13e",
+      "baseline": {
+        "actions": 3,
+        "cycles": null,
+        "verification": "not_verified",
+        "error": "action_failed",
+        "error_line": 50,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 154,
+        "verification": "passed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": 0.0
+      }
+    },
+    {
+      "seed": 1225,
+      "group": "new",
+      "verdict": "both_failed",
+      "initial_observation_sha256": "c7314eaf74b5cb7b9e6fa989890cde3b82682e805e9253a791cbb6bbb8eca7c8",
+      "baseline": {
+        "actions": 9,
+        "cycles": 140,
+        "verification": "failed",
+        "error": null,
+        "error_line": null,
+        "clean": true
+      },
+      "candidate": {
+        "actions": 9,
+        "cycles": 140,
+        "verification": "failed",
+        "error": null,
+        "error_line": null,
+        "clean": true,
+        "yaw_rad": null
+      }
+    }
+  ]
+}

@@ -80,16 +80,76 @@ tuning. The full command above returned exit code 1 because it included
 inconclusive pairs. These observations describe the listed scenes only.
 The results do not measure autonomous model performance or general success rates.
 
-## Test your own change
+## Compare your own policies
+
+[Download the 1203 replay](assets/stack-1203.zip?raw=true) and open
+`stack-1203.html` in a desktop browser. The two recordings start together.
+The page opens at the end of the candidate's lift, 4.40 seconds into the
+simulation. Choose an action to seek both views to its end time. A shorter
+recording holds its last frame. The code icon opens the original policy at
+that action. Downloading it saves text and never executes the policy.
+
+Use `--baseline FILE` to compare two trusted local policies. Omitting it
+keeps the archived sequence. Both files use Robo's restricted policy syntax.
+Here is a small experiment that exposes a trade-off in the Stack workcell.
+
+```sh
+uv run --no-sync robo compare stack --baseline examples/robo/stack-rgbd.py.txt \
+  --candidate examples/robo/stack-clearance.py.txt --seeds 1204 1217 1224 1225 --open
+```
+
+Both examples use the same visible depth samples. When the estimated top
+centres differ by less than 60 mm along X and 100 mm along Y, the [clearance
+variant](../examples/robo/stack-clearance.py.txt) asks the gripper to close
+along X. It sets the orientation on approach and keeps it during transfer.
+The thresholds are specific to this workcell. The controller, motion limits
+and independent scoring stay fixed.
+
+The [24 pairs](assets/stack-clearance.json) include 12 previously explored
+seeds followed by 12 additional seeds with the candidate held fixed.
+
+| Seeds | RGB-D baseline verified | Clearance variant verified |
+|---|---:|---:|
+| 1202–1213 | 11 of 12 | 12 of 12 |
+| 1214–1225 | 10 of 12 | 10 of 12 |
+
+Both passed 20 times. On 1204 and 1224, the baseline motion stopped and
+the candidate passed. On 1217 the reverse happened. All three pairs are
+inconclusive under the verification rule. Both failed independent verification
+on 1225. All 48 runs confirmed cleanup. The four-seed command above returned 1
+on this setup. These results give no evidence of a higher pass count on the
+new seeds. The variant remains an example.
+
+### First challenge
+
+On seed 1225 the red block reaches the green one. Can you get a stable
+stack after release while keeping 1203 working? Start by reproducing the
+failure. Change one assumption in a copy, keep the baseline fixed and
+declare any extra seeds before running. Do not pass hidden simulator state,
+per-seed coordinates or relaxed grading to the policy.
 
 ```sh
 mkdir -p robo-runs
-cp -n examples/robo/stack-rgbd.py.txt robo-runs/my-stack.py
+cp -n examples/robo/stack-clearance.py.txt robo-runs/my-stack.py
 # Edit the copy, then record the revision and rerun the same pairs.
 git rev-parse HEAD
-uv run --no-sync robo compare stack --candidate robo-runs/my-stack.py \
-  --seeds 1202 1203 --open
+uv run --no-sync robo compare stack --baseline examples/robo/stack-clearance.py.txt \
+  --candidate robo-runs/my-stack.py --seeds 1203 1225 --open
 ```
+
+<details>
+<summary>Worked example and an open problem</summary>
+
+Both runs on 1225 met the release check but only recorded 19 consecutive
+stable cycles. The unchanged Stack verifier requires 20. In the copy, change
+only the **last** `move_to` after release from `settle_steps=3` to
+`settle_steps=5`. Repeating the run produced 21 stable cycles and a pass.
+The copy still passed 1203 and 1204. On seed 1217 both versions stopped on
+descent, before this change could affect the outcome. Can a different
+grasp orientation preserve the 1204 result and recover 1217? Treat all
+four seeds as development examples after looking at these results.
+
+</details>
 
 Each seed gets two fresh simulators using the same task and settings. A match
 requires equal initial RGB-D and calibration hashes plus joint and gripper
@@ -118,7 +178,17 @@ By default, `demo` and `compare` create unique directories under `robo-runs/`.
 Use `--out NEW_DIR` for a specific new path. Existing output is preserved.
 `--json` prints the run or comparison summary on stdout. For comparisons keep
 `comparison.html` with its seed directories. It links to both runs per seed.
-`comparison.json` checkpoints after each pair. In each run, inspect these files.
+`comparison.json` checkpoints after each pair.
+
+For an issue or pull request, review `comparison.md`. It contains requested
+seeds, recorded outcomes, cleanup, the revision label and policy hashes.
+The command uses placeholder names `baseline.py` and `candidate.py` so private
+paths stay local. Link to the reviewed source and include the simulator
+versions. Record any uncommitted changes separately. The full index links
+to `SEED/replay.html` when starting observations match, both recordings
+align with the actions, policy hashes match and both runs shut down cleanly.
+That single file includes camera frames, XYZ readings and policy source.
+Review it before sharing. Individual reports remain available separately.
 
 | Path | Contents |
 |---|---|

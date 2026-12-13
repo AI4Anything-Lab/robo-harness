@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import sys
 import tempfile
+from typing import Any
 from uuid import uuid4
 import webbrowser
 
@@ -38,7 +39,7 @@ def _summary(result: DemoResult, root: Path) -> None:
 
 def _trial(
     name: str, root: Path, seed: int, policy: str | None, *, viewer: bool = False
-) -> DemoResult:
+) -> tuple[DemoResult, dict[str, Any] | None]:
     if any(importlib.util.find_spec(m) is None for m in ("robosuite", "mujoco", "cv2")):
         raise ValueError(
             "Install the simulator with uv sync --locked --extra simulator"
@@ -63,15 +64,16 @@ def _trial(
         {"directory": str(root), "passed": result.passed, **asdict(result)}, indent=2
     )
     (root / "result.json").write_text(payload + "\n")
+    report = None
     if (root / f"{name}.jsonl").is_file():
         try:
-            write_report(root, root / "report.html")
+            report = write_report(root, root / "report.html")
         except (OSError, ValueError, TypeError):
             print(
                 "Report unavailable. Check the run artifacts with robo report.",
                 file=sys.stderr,
             )
-    return result
+    return result, report
 
 
 def _output(path: Path | None, prefix: str) -> Path:
@@ -96,7 +98,7 @@ def _run(args: argparse.Namespace) -> int:
             f"  {scene.goal}\n  {'Local policy' if policy is not None else 'Saved policy'}   ·   0 model calls   ·   Ctrl+C to stop\n",
             flush=True,
         )
-    result = _trial(args.scene, root, seed, policy, viewer=args.viewer)
+    result, _ = _trial(args.scene, root, seed, policy, viewer=args.viewer)
     if args.json:
         print((root / "result.json").read_text(), end="")
     else:
@@ -228,15 +230,60 @@ def _verdict(baseline: DemoResult, candidate: DemoResult, *, matched: bool) -> s
     return "improvement" if candidate.passed else "regression"
 
 
+def _pair(
+    path: Path, scene: str, seed: int, reference: str | None, source: str
+) -> dict[str, Any]:
+    from vibe.cli.robo.comparison import write_replay
+
+    baseline, left = _trial(scene, path / "baseline", seed, reference)
+    candidate = None
+    right = None
+    matched = False
+    verdict = "inconclusive"
+    if not baseline.cancelled and baseline.clean:
+        candidate, right = _trial(scene, path / "candidate", seed, source)
+        matched = bool(
+            baseline.initial_observation_sha256
+            and baseline.initial_observation_sha256
+            == candidate.initial_observation_sha256
+        )
+        verdict = _verdict(baseline, candidate, matched=matched)
+    pair = dict(
+        seed=seed,
+        baseline={**asdict(baseline), "clean": baseline.clean},
+        candidate={**asdict(candidate), "clean": candidate.clean}
+        if candidate
+        else None,
+        same_observation=matched,
+        verdict=verdict,
+    )
+    if matched and left and right:
+        try:
+            write_replay(path, pair, left, right)
+        except (OSError, ValueError):
+            print(
+                f"Replay unavailable for seed {seed}. See the individual reports.",
+                file=sys.stderr,
+            )
+    return pair
+
+
 def _comparison(args: argparse.Namespace) -> int:
     from collections import Counter
+    import hashlib
 
-    from vibe.cli.robo.comparison import write_comparison
+    from vibe.cli.robo.comparison import print_pair, write_comparison
+    from vibe.cli.robo.doctor import source_version
 
     seeds = args.seeds
     if len(set(seeds)) != len(seeds) or not all(0 <= s < 2**32 for s in seeds):
         raise ValueError("Use distinct seeds between 0 and 4294967295.")
     source = args.candidate.expanduser().read_bytes().decode()
+    reference = (
+        args.baseline.expanduser().read_bytes().decode() if args.baseline else None
+    )
+    revision = source_version()
+    digest = hashlib.sha256(source.encode()).hexdigest()
     root = _output(args.out, f"compare-{args.scene}")
     root.mkdir(mode=0o700, parents=True, exist_ok=False)
     counts: Counter[str] = Counter()
@@ -248,53 +295,30 @@ def _comparison(args: argparse.Namespace) -> int:
         )
     cancelled = False
     for seed in seeds:
-        path = root / str(seed)
-        baseline = _trial(args.scene, path / "baseline", seed, None)
-        candidate = None
-        matched = False
-        verdict = "inconclusive"
-        if not baseline.cancelled and baseline.clean:
-            candidate = _trial(args.scene, path / "candidate", seed, source)
-            matched = bool(
-                baseline.initial_observation_sha256
-                and baseline.initial_observation_sha256
-                == candidate.initial_observation_sha256
-            )
-            verdict = _verdict(baseline, candidate, matched=matched)
-        counts[verdict] += 1
-        pairs.append(
-            dict(
-                seed=seed,
-                baseline={**asdict(baseline), "clean": baseline.clean},
-                candidate={**asdict(candidate), "clean": candidate.clean}
-                if candidate
-                else None,
-                same_observation=matched,
-                verdict=verdict,
-            )
-        )
+        pair = _pair(root / str(seed), args.scene, seed, reference, source)
+        baseline, candidate = pair["baseline"], pair["candidate"]
+        counts[pair["verdict"]] += 1
+        pairs.append(pair)
         if not args.json:
-            outcome = candidate.verification if candidate else "not_run"
-            cycles = candidate.cycles if candidate else None
-            print(
-                f"  {seed:6}   {baseline.verification:14} →  {outcome:14} {verdict}   ·   cycles {baseline.cycles} → {cycles}",
-                flush=True,
-            )
+            print_pair(pair)
         payload = dict(
             scene=args.scene,
+            source=revision,
+            candidate_sha256=digest,
             directory=str(root),
             seeds=seeds,
             counts=counts,
             pairs=pairs,
         )
         write_comparison(root, payload)
-        cancelled = baseline.cancelled or bool(candidate and candidate.cancelled)
-        if cancelled or not candidate or not candidate.clean:
+        cancelled = baseline["cancelled"] or bool(candidate and candidate["cancelled"])
+        if cancelled or not candidate or not candidate["clean"]:
             break
     if args.json:
         print((root / "comparison.json").read_text(), end="")
     else:
         print(f"  Compare    {(root / 'comparison.html').as_uri()}")
+        print(f"  Markdown   {root / 'comparison.md'}")
     if args.open:
         webbrowser.open((root / "comparison.html").as_uri())
     if cancelled:
@@ -305,9 +329,14 @@ def _comparison(args: argparse.Namespace) -> int:
 def run_compare(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="robo compare",
-        description="Evaluate a trusted local policy against the saved baseline. Each side runs in a new simulator.",
+        description="Evaluate a trusted policy against an archived or local baseline. Each side runs in a new simulator.",
     )
     parser.add_argument("scene", choices=SCENES)
+    parser.add_argument(
+        "--baseline",
+        type=Path,
+        help="One trusted local policy to use in place of the archived sequence",
+    )
     parser.add_argument(
         "--candidate", type=Path, required=True, help="One restricted policy file"
     )

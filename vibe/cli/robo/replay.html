@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Robo · Policy replay</title>
+<style>
+:root{--ink:#18292c;--muted:#516667;--paper:#f6f8f7;--line:#d6dfdd;--a:#be422a;--b:#076752;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{background:#fff;border-bottom:1px solid var(--line)}
+main,.top{max-width:1250px;margin:auto;padding:0 32px}
+.top,.row,.brand,.controls,.cluster,.strip,.identity,button,.icon{display:flex;align-items:center}
+.top,.row,.strip{justify-content:space-between;gap:10px}
+.top{height:62px}
+.brand{font-size:23px;font-weight:760;gap:4px}
+.brand svg{width:34px;height:34px;margin-left:-6px}
+.identity,.cluster,.controls{gap:12px}
+.divider{height:18px;border-left:1px solid var(--line);margin:0 6px}
+small,.micro,.tag,code,time,footer{font:12px/1.4 var(--mono);font-variant-numeric:tabular-nums}
+small,.micro,footer{color:var(--muted)}
+.panel .line{white-space:pre-wrap;overflow-wrap:anywhere}
+.micro,footer{text-transform:uppercase;font-size:11px;font-weight:600}
+h1,h2,p,pre{margin:0}
+h1{font-size:30px;line-height:1.2}
+h2{font-size:16px}
+.heading{padding:23px 0 19px}
+.heading p{color:var(--muted);margin-top:6px;font-size:14px}
+.tag{padding:5px 9px;font-weight:600;border-radius:5px;white-space:nowrap;background:#f9edda;color:#854600}
+.good{color:#08624b;background:#dcf2e7}.bad{color:#a8311b;background:#ffe6dd}
+button,select,.icon{font:inherit;color:inherit;border:0;background:none;cursor:pointer;justify-content:center;padding:0}
+button:hover,.icon:hover,select:hover{background:#e6eeec}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #1877b7;outline-offset:2px}
+svg{width:18px;height:18px;flex:none}
+.icon{width:34px;height:34px;border-radius:5px;flex-shrink:0}
+.workspace{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+.cameras,.details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.viewport,.track,.panel,.controls{background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.strip{height:50px;padding:0 14px;font-size:15px;font-weight:650}
+.letter{display:inline-grid;place-items:center;min-width:23px;height:23px;border-radius:4px;font:600 13px var(--mono);color:white;background:var(--side)}
+[data-side="0"]{--side:var(--a);--tint:#fff0ea}
+[data-side="1"]{--side:var(--b);--tint:#ddf3eb}
+.frame{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:#232c2c}
+.readout{padding:0 14px;background:#19292b;color:#fff;font:13px var(--mono);height:44px}
+.readout small{color:#b7cac9}
+.controls{margin:12px 0 0;padding:10px 14px;gap:8px}
+#play{border-radius:50%;width:38px;height:38px;color:white;background:var(--ink)}
+#play:hover{background:var(--b)}
+#play svg{fill:currentColor}
+button span.start,button span.pause{line-height:0}
+button.playing span.start,button:not(.playing) .pause{display:none!important}
+input[type=range]{margin:0 4px;min-width:40px;height:24px;cursor:pointer;flex:1;accent-color:#dc482e}
+time{white-space:nowrap;min-width:100px;text-align:center}
+select{font:13px var(--mono);height:31px;border-radius:4px}
+.track{display:flex;flex-direction:column}
+.track h2{padding:15px 16px;border-bottom:1px solid var(--line)}
+#events{height:clamp(340px,40vw,518px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:5px 0}
+.event{width:100%;padding:7px 13px;display:grid;grid-template-columns:24px minmax(0,1fr) 50px;gap:12px;text-align:left;border-left:3px solid transparent;font:13px var(--mono)}
+.event .letter{height:22px}
+.event[aria-current=true]{background:var(--tint);border-color:var(--side);font-weight:600;color:var(--side)}
+.event span:nth-child(2){overflow-wrap:anywhere}
+.event small{text-align:right}
+.details{margin:14px 0 22px}
+.panel .row{padding:8px 13px}
+.panel .row b{font-size:14px}
+.line{padding:11px 14px;display:block;white-space:pre;overflow:auto;background:#19292b;color:#f5fbfa;line-height:1.65;scrollbar-width:thin}
+.metrics{display:grid;grid-template-columns:1fr auto;gap:6px;padding:12px 14px;font-size:13px}
+.metrics code{white-space:pre;text-align:right}
+#checks{background:#fff;border:1px solid var(--line);border-radius:8px}
+summary{cursor:pointer;padding:13px 15px;font-weight:600}
+#evidence{padding:0 16px 16px;font-size:14px}
+#evidence p{margin-top:6px}
+footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:22px 0;padding:17px 0 6px;border-top:1px solid var(--line)}
+a{color:var(--b);text-underline-offset:3px}
+dialog{width:min(950px,95%);border:0;border-radius:8px;padding:0;color:var(--ink);max-height:91vh}
+dialog::backdrop{background:#10232799}
+dialog .row{padding:10px 16px}
+dialog .cluster{gap:5px}
+#code{max-height:63vh;overflow:auto;background:var(--ink);color:#f0f6f4;font:13px/1.8 var(--mono);padding:10px 0}
+#code div{white-space:pre-wrap;overflow-wrap:anywhere;display:grid;grid-template-columns:54px minmax(0,1fr);padding-right:10px}
+#code span{color:#b4c7c5;text-align:right;margin-right:14px;user-select:none}
+#code .active{background:#3d504e;box-shadow:inset 4px 0 #ff7b60}
+#hash{display:block;padding:15px 16px;overflow-wrap:anywhere}
+@media(max-width:1020px){
+.workspace{display:flex;flex-direction:column;gap:4px;align-items:stretch}
+.track{order:2}.details{margin-bottom:10px}#events{height:250px}
+main,.top{padding:0 20px}
+}
+@media(max-width:660px){
+main,.top{padding:0 12px}
+.top{height:54px}.brand{font-size:20px}.brand svg{width:30px;height:30px}
+.identity{gap:5px}.identity .micro{font-size:10px}.desktop{display:none}
+.heading{padding:16px 0 13px;align-items:start;flex-wrap:wrap;gap:7px}
+h1{font-size:22px}.heading p{font-size:12px}
+.strip{align-items:flex-start;flex-direction:column;justify-content:center;gap:5px;height:67px;font-size:13px;padding:0 9px}
+.tag{font-size:11px;padding:3px 6px}.cluster{gap:6px}.letter{min-width:20px;height:20px;font-size:12px}
+.cameras{gap:6px}.readout{font-size:11px;height:50px;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;padding:0 9px}
+.readout small{font-size:10px}.controls{display:grid;grid-template-columns:auto auto auto 1fr auto;gap:3px;padding:7px 9px;margin-top:7px}
+#seek{grid-column:1/-1;grid-row:1;width:100%;margin:0}
+time{font-size:11px;min-width:0}.details{grid-template-columns:1fr;gap:8px;margin-top:8px}
+.line{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 12px}
+.metrics{font-size:12px;gap:4px;padding:8px 12px}.metrics code{font-size:11px}.panel .row{padding:5px 12px}
+dialog .row{flex-wrap:wrap;gap:5px;padding:9px 10px}dialog .row h2{font-size:14px}
+}
+</style>
+</head>
+<body>
+<header><div class="top">
+<div class="identity"><div class="brand"><svg viewBox="0 0 256 256" aria-hidden="true"><path fill="#46966a" d="M118 70C92 66 66 48 58 20C85 17 112 34 128 59C131 33 149 12 177 8C181 34 163 60 139 72"/><path fill="#68b973" d="M126 65C116 43 116 24 128 8C143 25 143 48 135 68"/><path fill="#f65b41" d="M128 58C177 58 207 88 204 131C201 169 176 196 140 209L128 238L116 211C77 202 51 174 51 132C51 87 80 58 128 58Z"/><path fill="#17323b" d="M87 117H106V136H87V117ZM150 117H169V136H150V117Z"/><path d="M93 158C111 175 145 175 163 158" fill="none" stroke="#17323b" stroke-width="10" stroke-linecap="round"/></svg>Robo</div><span class="divider"></span><span class="micro">Policy replay</span></div>
+<div class="cluster"><small class="desktop">MuJoCo · Panda · RGB-D</small><a href="https://github.com/AI4Anything-Lab/robo-harness" rel="noreferrer" class="cluster" target="_blank">GitHub <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a></div>
+</div></header>
+<main>
+<div class="heading row"><div><h1 id="title"></h1><p id="subtitle"></p></div><span class="tag" id="verdict"></span></div>
+<div class="workspace">
+<div>
+<div class="cameras"></div>
+<div class="controls">
+<button id="back" class="icon" title="Previous action" aria-label="Previous action"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/><path d="M3 20V4"/></svg></button>
+<button id="play" class="icon" title="Play" aria-label="Play"><span class="start"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg></span><span class="pause"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></svg></span></button>
+<button id="next" class="icon" title="Next action" aria-label="Next action"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4v16"/><path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/></svg></button>
+<input id="seek" type="range" min="0" step="any" value="0" aria-label="Simulation time">
+<time id="time"></time>
+<select id="speed" aria-label="Playback speed" title="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+</div>
+<div class="details"></div>
+</div>
+<aside class="track"><h2 class="row">Actions <span class="micro">End time</span></h2><div id="events"></div></aside>
+</div>
+<details id="checks"><summary>Independent verification &amp; cleanup</summary><div id="evidence"></div></details>
+<footer><span>Matched initial observations · 0 model calls</span><span>Simulation time · Sampled frames</span></footer>
+</main>
+<template id="camera"><section class="viewport">
+<div class="strip"><div class="cluster"><span class="letter"></span><span class="name"></span></div><span class="tag status"></span></div>
+<img class="frame" alt="">
+<div class="row readout"><b></b><small></small></div>
+</section></template>
+<template id="info"><section class="panel">
+<div class="row"><div class="cluster"><span class="letter"></span><b></b></div><button class="icon source" aria-label="View policy" title="View policy"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg></button></div>
+<code class="line"></code>
+<div class="metrics"></div>
+</section></template>
+<dialog aria-labelledby="policyTitle">
+<div class="row"><h2 id="policyTitle"></h2><div class="cluster">
+<select id="policies" aria-label="Select policy"></select>
+<button id="download" class="icon" aria-label="Download policy as text" title="Download policy as text"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></button>
+<button id="close" class="icon" aria-label="Close" title="Close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+</div></div>
+<div id="code"></div><small id="hash"></small>
+</dialog>
+<noscript>JavaScript is required for this offline replay.</noscript>
+<script type="application/json" id="data"><!--ROBODATA--></script>
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const data = JSON.parse($('#data').textContent);
+const tracks = [data.baseline, data.candidate];
+const names = ['Baseline', 'Candidate'];
+const letters = ['A', 'B'];
+const scene = {stack:'Stack red on green',lift:'Lift the red cube',pickplace:'Sort the can'}[tracks[0].scene];
+const duration = t => (t.count - 1) / t.fps;
+const limit = Math.max(...tracks.map(duration));
+const play = $('#play'), seek = $('#seek'), dialog = $('dialog'), policies = $('#policies');
+let clock = 0, animation = null, last, inspected;
+const format = x => x.toFixed(2) + 's';
+const label = x => x.replaceAll('_', ' ');
+const lineText = (t, a) => t.policies[a.policy].source.split('\n')[a.line-1]?.trim() || 'Source unavailable';
+function node(tag, value, cls='') {
+  const el = document.createElement(tag);
+  el.textContent = value;
+  el.className = cls;
+  return el;
+}
+function section(id, mount, side) {
+  const el = $(id).content.firstElementChild.cloneNode(true);
+  el.dataset.side = side;
+  el.querySelector('.letter').textContent = letters[side];
+  $(mount).append(el);
+  return el;
+}
+function styleTag(el, value, positive, negative) {
+  el.textContent = label(value);
+  el.classList.toggle('good', positive);
+  el.classList.toggle('bad', negative);
+}
+document.title = 'Robo · ' + scene + ' · ' + tracks[0].seed;
+$('#title').textContent = scene;
+$('#subtitle').textContent = 'Seed ' + tracks[0].seed + ' · ' +
+  (tracks[0].mode==='custom' ? 'Custom baseline' : 'Archived baseline') + ' vs. local candidate';
+styleTag($('#verdict'), data.verdict, ['improvement','both_passed'].includes(data.verdict),
+  ['regression','both_failed'].includes(data.verdict));
+seek.max = limit;
+const views = tracks.map((t, side) => {
+  const camera = section('#camera','.cameras',side);
+  const info = section('#info','.details',side);
+  const img = camera.querySelector('img');
+  img.alt = names[side] + ' simulated Panda camera';
+  camera.querySelector('.name').textContent = names[side];
+  const verified = ['passed','failed'].includes(t.verification);
+  styleTag(camera.querySelector('.status'), verified ? 'Task '+t.verification : 'Unverified',
+    t.verification==='passed', t.verification==='failed');
+  const moves = t.actions.filter(a => a.name==='move_to');
+  const metrics = moves.length && moves.every(m => m.reached!==null)
+    ? moves.filter(a => a.reached).length+'/'+moves.length+' motion targets reached' : t.actions.length + ' actions';
+  const evidence = $('#evidence');
+  evidence.append(node('p',names[side]+' · '+metrics+' · '+(verified ? 'task '+t.verification : 'task unverified')));
+  for (const check of t.details || []) {
+    const cycles = check.cycles==null ? '' : ' · '+check.cycles+' stable cycles. Required '+check.expected;
+    evidence.append(node('p',label(check.name)+' · '+check.status+cycles));
+  }
+  const checks = [t.stop==='acknowledged',t.disarmed,t.released,t.closed];
+  evidence.append(node('p',checks.every(Boolean)
+    ? 'Stop acknowledged · Disarmed · Lease released · Runtime closed' : 'Cleanup unconfirmed'));
+  const source = info.querySelector('.source');
+  source.title = 'View '+names[side].toLowerCase()+' source';
+  source.setAttribute('aria-label',source.title);
+  source.onclick = () => openSource(side);
+  return {camera, info, img, active:-1, buttons:[]};
+});
+const events = tracks.flatMap((t, side) =>
+  t.actions.map((a,index)=>({a,side,index,time:a.end/t.fps}))).sort((a,b)=>a.time-b.time);
+for (const {a,side,index,time} of events) {
+  const btn = node('button','','event');
+  btn.dataset.side = side;
+  btn.append(node('span',letters[side],'letter'),node('span',a.name),node('small',format(time)));
+  btn.title = names[side]+' · '+a.name+' · Line '+a.line;
+  btn.onclick = () => jump(time);
+  $('#events').append(btn);
+  views[side].buttons.push(btn);
+}
+function details(side, index) {
+  const {info, buttons} = views[side], t = tracks[side], a = t.actions[index];
+  buttons.forEach((button,i)=>button.setAttribute('aria-current',String(i===index)));
+  info.querySelector('b').textContent = 'Policy '+(a.policy+1)+' · L'+a.line;
+  info.querySelector('.line').textContent = lineText(t,a);
+  const box = info.querySelector('.metrics');
+  box.replaceChildren();
+  const metric = (k,v) => box.append(node('span',k),node('code',v));
+  const mm = v => v.map(n=>(1000*n).toFixed(1)).join('  ');
+  metric('Receipt',label(a.reason||a.status)+' · '+(a.end-(t.actions[index-1]?.end||0))+' cycles');
+  if (a.target && a.position) {
+    metric('Target (mm)',mm(a.target));
+    metric('Actual (mm)',mm(a.position));
+  }
+  if (a.error!==null) metric('Max error',a.error.toFixed(2)+' mm');
+  if (animation!==null) {
+    const list = $('#events'), btn = buttons[index];
+    const offset = btn.getBoundingClientRect().top - list.getBoundingClientRect().top;
+    if(offset<0 || offset+btn.offsetHeight>list.clientHeight) list.scrollTop += offset - list.clientHeight/2;
+  }
+}
+function render(seconds) {
+  clock = Math.min(limit, Math.max(0,seconds));
+  seek.value = clock;
+  seek.setAttribute('aria-valuetext',format(clock)+' of '+format(limit));
+  $('#time').textContent = clock.toFixed(2)+' / '+format(limit);
+  $('#back').disabled = clock<=0;
+  $('#next').disabled = clock>=limit;
+  tracks.forEach((t, side) => {
+    const view = views[side];
+    const frameNumber = Math.min(t.count-1, Math.floor(clock*t.fps+1e-6));
+    const frame = t.frames.findLast(f=>f[0]<=frameNumber) || t.frames[0];
+    if (view.img.dataset.frame!==String(frame[0])) {
+      view.img.src = 'data:image/jpeg;base64,'+frame[1];
+      view.img.dataset.frame = frame[0];
+    }
+    const current = t.actions.findIndex(a=>a.end>=frameNumber);
+    const index = current===-1 ? t.actions.length-1 : current;
+    if (view.active!==index) {
+      view.active = index;
+      details(side,index);
+      view.camera.querySelector('.readout b').textContent = t.actions[index].name;
+    }
+    const a = t.actions[index];
+    const failed = a.status==='failed' && frameNumber>=a.end;
+    view.camera.querySelector('.readout small').textContent = failed ? label(a.reason||'failed')
+      : frameNumber===t.count-1 ? 'Final frame' : 'Action '+(index+1)+' / '+t.actions.length;
+  });
+}
+function toggle(playing) {
+  play.classList.toggle('playing',playing);
+  play.title = playing ? 'Pause' : 'Play';
+  play.setAttribute('aria-label',play.title);
+  if (playing) {
+    if (clock>=limit) render(0);
+    last = performance.now();
+    animation = requestAnimationFrame(tick);
+  } else {
+    cancelAnimationFrame(animation);
+    animation = null;
+  }
+}
+function tick(now) {
+  render(clock + Math.max(0,now-last)*Number($('#speed').value)/1000);
+  last = now;
+  if (clock>=limit) toggle(false);
+  else animation = requestAnimationFrame(tick);
+}
+function jump(seconds) {
+  toggle(false);
+  render(seconds);
+}
+$('#back').onclick = () => jump(events.findLast(e=>e.time<clock-.0001)?.time ?? 0);
+$('#next').onclick = () => jump(events.find(e=>e.time>clock+.0001)?.time ?? limit);
+seek.oninput = () => jump(Number(seek.value));
+play.onclick = () => toggle(animation===null);
+function showSource() {
+  const t = tracks[inspected], a = t.actions[views[inspected].active];
+  const p = t.policies[policies.selectedIndex];
+  $('#hash').textContent = 'SHA-256  '+p.hash;
+  const code = $('#code');
+  code.replaceChildren();
+  p.source.split('\n').forEach((s,i)=>{
+    const line = node('div','');
+    line.append(node('span',i+1),document.createTextNode(s));
+    if (policies.selectedIndex===a.policy && i+1===a.line) line.className = 'active';
+    code.append(line);
+  });
+  const current = code.querySelector('.active');
+  code.scrollTop = current ? current.offsetTop-code.offsetTop-code.clientHeight/2 : 0;
+}
+function openSource(side) {
+  toggle(false);
+  inspected = side;
+  const t = tracks[side];
+  $('#policyTitle').textContent = names[side]+' source';
+  policies.replaceChildren(...t.policies.map((_,i)=>new Option('Policy '+(i+1))));
+  policies.selectedIndex = t.actions[views[side].active].policy;
+  policies.disabled = t.policies.length===1;
+  dialog.showModal();
+  showSource();
+}
+policies.onchange = showSource;
+$('#close').onclick = () => dialog.close();
+$('#download').onclick = () => {
+  const index = policies.selectedIndex;
+  const url = URL.createObjectURL(new Blob([tracks[inspected].policies[index].source],{type:'text/plain'}));
+  const a = document.createElement('a');
+  a.download = names[inspected].toLowerCase()+'-'+(index+1)+'.py.txt';
+  a.href = url;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+};
+const failure = events.find(e=>e.a.status==='failed');
+const lift = events.find(e=>e.side===1 && e.a.name==='gripper_close');
+const afterGrasp = lift && events.find(e=>e.side===1 && e.index>lift.index);
+render(failure?.time ?? afterGrasp?.time ?? 0);
+</script>
+<!-- Lucide icons
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->
+</body></html>

@@ -45,6 +45,12 @@ for policy hashes and results. Earlier videos and summaries carry per-run proven
 They are selected evidence, not a complete benchmark dataset. Rendered industrial
 backgrounds are presentation layers, not actor observations or physical facilities.
 
+The [offline replay](docs/assets/stack-1203.zip) contains a new pair of local
+simulations of the published policies and RGB-D example on seed 1203.
+The [clearance variant](examples/robo/stack-clearance.py.txt) is a separate
+hand-written experiment. The replay template embeds Lucide icons and their
+ISC and MIT notices, which remain in the generated HTML.
+
 Unless a file or dependency carries a separate notice, this repository uses
 [Apache-2.0](LICENSE). Keep separate dependency and media notices with redistributed
 assets.

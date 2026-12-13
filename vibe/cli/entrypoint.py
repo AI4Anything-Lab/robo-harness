@@ -57,7 +57,7 @@ def parse_arguments() -> argparse.Namespace:
         epilog=(
             "Commands:\n"
             "  demo           Run a local Panda simulation without a model (robo demo --list).\n"
-            "  compare        Compare a local policy with a saved policy on matching seeds.\n"
+            "  compare        Compare two policies on matching seeds and replay both runs.\n"
             "  report         Inspect a hardware run in an offline HTML report.\n"
             "  doctor         Check simulator packages and published policy hashes.\n"
             "  update         Show Robo source update instructions (same as --check-upgrade).\n"
