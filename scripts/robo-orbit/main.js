@@ -1,6 +1,5 @@
-import {createScene} from './scene.js';
 import {tr,story} from './words.js';
-import {createLoader} from './web.js';
+import {createLoader,localizeStatus} from './web.js';
 import {createComparison} from './changes.js';
 
 const $=id=>document.getElementById(id);
@@ -9,6 +8,7 @@ const data=JSON.parse($('data').textContent);
 const cases=data.cases;
 const icons={play:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>',pause:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></svg>',passed:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',failed:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>',unknown:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',error:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',max:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',min:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>'};
 const hosted=/^https?:$/.test(location.protocol);
+let waiting=!!(hosted&&data.assets);
 const initial=new URLSearchParams(location.hash.slice(1)||document.documentElement.dataset.view);
 // Save the original, self-contained file without transient UI state or paths.
 const original=hosted?null:document.documentElement.cloneNode(true);
@@ -23,7 +23,7 @@ const finalFrame=track=>track.actions.at(-1).end;
 const sampleAt=(track,n)=>track.samples.findLast(([idx])=>idx<=n)||track.samples[0];
 function shownFrame(track){
   const at=Math.min(frame,finalFrame(track));
-  return camera==='samples'?sampleAt(track,at)[0]:at;
+  return !waiting&&camera==='samples'?sampleAt(track,at)[0]:at;
 }
 const seconds=n=>(n/20).toFixed(2);
 const moment=(track,n)=>track.actions.find(a=>n<=a.end)||track.actions.at(-1);
@@ -62,6 +62,7 @@ function markGroup(group,key,value){
 }
 function localize(){
   document.documentElement.lang=lang?'zh-CN':'en';
+  localizeStatus(lang);
   document.title='Robo · '+t('lab')+' · '+current.seed;
   for(const node of all('[data-text]'))node.textContent=t(node.dataset.text);
   for(const node of all('[data-tip]'))tooltip(node,node.dataset.tip);
@@ -81,6 +82,16 @@ function localize(){
     b.onclick=()=>changeView(c,camera,()=>selectCase(c));
   }
   const copy=data.curated ? story(current.seed,lang) : null;
+  if(waiting){
+    $('previewTitle').textContent=copy[1];
+    $('previewNote').textContent=copy[2];
+    $('poster').alt=copy[1];
+    $('caseNumber').textContent=t('seed')+' '+current.seed;
+    $('leftName').textContent='A · '+label(0);
+    $('rightName').textContent='B · '+label(1);
+    $('offline').textContent=lang?'离线包 ↗':'Offline ZIP ↗';
+    if($('pendingTime').textContent)queueTime();
+  }
   $('seed').textContent=word(t('seed'),current.seed)+'  /  '+t('matched');
   $('question').textContent=copy?.[1]||t('pair');
   $('desc').textContent=copy?.[2]||t('note');
@@ -127,6 +138,7 @@ function selectCase(c,stamp=null) {
   draw();
 }
 function draw() {
+  if(waiting)return;
   const tracks=current.tracks;
   const visible=activeTracks();
   const frames=tracks.map(shownFrame);
@@ -197,10 +209,14 @@ function seek(n){
   frame=limit(n,0,last);
   draw();
 }
+function queueTime(){
+  $('pendingTime').textContent=(lang?'将跳转至 ':'Queued for ')+seconds(frame)+' s';
+}
 const showChanges=createComparison({t,seconds,seek:n=>{
   mode='both';
   seek(n);
-  $('viewer').scrollIntoView({block:'nearest'});
+  if(waiting)queueTime();
+  else $('viewer').scrollIntoView({block:'nearest'});
 }});
 $('compareCode').onclick=()=>{
   setPlaying(false);
@@ -384,7 +400,7 @@ $('full').onclick=async()=>{
 };
 document.addEventListener('fullscreenchange',()=>$('full').innerHTML=icons[document.fullscreenElement?'min':'max']);
 document.addEventListener('keydown',e=>{
-  if(!current||e.altKey||e.ctrlKey||e.metaKey||document.querySelector('dialog[open]')||e.target.matches('input,select,textarea'))return;
+  if(waiting||!current||e.altKey||e.ctrlKey||e.metaKey||document.querySelector('dialog[open]')||e.target.matches('input,select,textarea'))return;
   if(e.key===' ' && !e.target.closest('button,a')){e.preventDefault();$('play').click()}
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(frame+(e.key==='ArrowLeft'?-1:1))}
 });
@@ -396,37 +412,61 @@ for(const b of all('[data-camera]'))b.onclick=()=>changeView(current,b.dataset.c
 });
 function fallback(){
   all('[data-camera]').filter(b=>b.dataset.camera!=='samples').forEach(b=>b.disabled=true);
-  if(current)changeView(current,'samples',()=>{camera='samples';draw();notice(t('fallback'))});
+  if(!waiting&&current)changeView(current,'samples',()=>{camera='samples';draw();notice(t('fallback'))});
   else camera='samples';
 }
-try {scene=createScene($('surface'),data.geometry)}catch{scene=null}
-// The single-file CLI export never creates a loader or makes network requests.
-const loader=hosted&&data.assets?createLoader(data.assets,scene,()=>lang):null;
+let loader;
 function changeView(c,view,show){
   if(loader){
     setPlaying(false);
     loader(c,view,show);
   }else show();
 }
-if(!scene)fallback();
 if(['a','both','b'].includes(initial.get('mode')))mode=initial.get('mode');
-if(scene&&['detail','wide','top','samples'].includes(initial.get('view')))camera=initial.get('view');
+if(['detail','wide','top','samples'].includes(initial.get('view')))camera=initial.get('view');
 const c=cases.find(c=>String(c.seed)===initial.get('seed'))||cases[0];
+const stamp=/^\d+$/.test(initial.get('f'))?Number(initial.get('f')):null;
+function initialPanel(){
+  if(initial.get('panel')==='changes')$('compareCode').click();
+  if(initial.get('panel')==='scores'&&data.benchmark)$('results').click();
+}
 function start(){
-  selectCase(c,/^\d+$/.test(initial.get('f'))?Number(initial.get('f')):null);
+  if(waiting){
+    // Keep a comparison open and honor any seek made before Three.js arrived.
+    waiting=false;
+    draw();
+  }else{
+    selectCase(c,stamp);
+    initialPanel();
+  }
   if(!scene)notice(t('fallback'));
   if(camera!=='samples'){
     scene.reset(camera);
     if(initial.has('pose'))scene.restore(initial.get('pose'));
   }
-  if(initial.get('panel')==='changes')$('compareCode').click();
 }
-$('surface').addEventListener('webglcontextlost',e=>{
-  e.preventDefault();
-  // Keep the inert scene available to controls until camera data arrives.
-  if(!current)scene=null;
-  fallback();
-  // Invalidate the pending 3D request if the context is lost before frame one.
-  if(!current)changeView(c,'samples',start);
-});
-changeView(c,camera,start);
+async function boot(){
+  if(waiting){
+    selectCase(c,stamp);
+    $('earlyChanges').onclick=()=>$('compareCode').click();
+    $('earlyChanges').prepend($('compareCode').querySelector('svg').cloneNode(true));
+    document.body.dataset.interactive='';
+    initialPanel();
+  }
+  try{
+    const {createScene}=await import('./scene.js');
+    scene=createScene($('surface'),data.geometry);
+  }catch{scene=null}
+  // The single-file CLI export bundles the scene and never fetches resources.
+  if(waiting)loader=createLoader(data.assets,scene,()=>lang);
+  if(!scene)fallback();
+  $('surface').addEventListener('webglcontextlost',e=>{
+    e.preventDefault();
+    // Keep the inert scene available to controls until camera data arrives.
+    if(waiting)scene=null;
+    fallback();
+    if(waiting)changeView(c,'samples',start);
+  });
+  changeView(c,camera,start);
+}
+boot();

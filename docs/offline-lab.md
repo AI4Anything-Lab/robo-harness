@@ -411,8 +411,12 @@ npm --prefix scripts/robo-orbit run site -- "$PWD/robo-runs/lab/robo-lab.html" "
 node scripts/robo-orbit/test-site.js robo-runs/site robo-runs/lab/robo-lab.html
 ```
 
-The hosted page shows a preview for the selected layout, then loads the
-player, recorded poses, gripper and a simplified arm from the same origin.
+The hosted page shows a preview for the selected layout. You can inspect
+the [code changes](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en&panel=changes)
+and [Stack100 results](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en&panel=scores)
+while the page loads Three.js, recorded poses, the gripper and a simplified
+arm from the same origin. A time you select in the comparison is queued
+until the scene is ready.
 **Arm** loads the full meshes. **Camera** loads the recorded samples.
 Meshoptimizer runs only during the build and changes only the preview
 geometry. Poses, policy source and verification data stay intact. The

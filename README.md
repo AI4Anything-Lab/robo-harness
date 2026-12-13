@@ -18,7 +18,7 @@ select a source line to inspect the decision. The browser replays recorded
 simulation data. No install, account or API key required.
 
 [Six millimetres that changed the result](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en) ·
-[700 trial records](docs/stack100.md) ·
+[Explore 700 trials](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en&panel=scores) ·
 [Agent videos](https://ai4anything-lab.github.io/robo-showcase/) ·
 [Model setup](docs/getting-started.md#2-configure-a-vision-model-and-simulator)
 

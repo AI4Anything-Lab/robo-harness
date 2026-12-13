@@ -1,5 +1,12 @@
 import {gunzipSync} from 'fflate';
 
+export function localizeStatus(zh){
+  const status=document.getElementById('loadStatus');
+  if(!status)return;
+  status.querySelector('span').textContent=zh?(status.dataset.zh||'正在加载回放…'):(status.dataset.en||'Loading replay…');
+  document.getElementById('loadRetry').textContent=zh?'重试':'Retry';
+}
+
 // Only the hosted page supplies this manifest. Each resource is a compressed
 // JSON fragment from the offline artifact, named by a digest of its bytes.
 export function createLoader(assets,scene,language){
@@ -30,9 +37,10 @@ export function createLoader(assets,scene,language){
   }
   function message(en,zh,retryLoad){
     status.hidden=false;
-    status.querySelector('span').textContent=language()?zh:en;
+    status.dataset.en=en;
+    status.dataset.zh=zh;
+    localizeStatus(language());
     retry.hidden=!retryLoad;
-    retry.textContent=language()?'重试':'Retry';
     retry.onclick=retryLoad||(()=>location.reload());
   }
   async function fullArm(token){

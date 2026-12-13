@@ -1,7 +1,8 @@
 import {build} from 'esbuild';
 import {readFile, writeFile} from 'node:fs/promises';
 import {gzipSync} from 'node:zlib';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {basename} from 'node:path';
 
 const cwd = fileURLToPath(new URL('.', import.meta.url));
 const output = new URL('../../vibe/cli/robo/orbit.js.gz', import.meta.url);
@@ -9,12 +10,22 @@ const licenses = await Promise.all(['three','fflate','diff'].map(async name=>{
   const license=await readFile(new URL('node_modules/'+name+'/LICENSE',import.meta.url),'utf8');
   return name+'\n'+license.trim();
 }));
-const result = await build({
-  absWorkingDir: cwd, entryPoints: ['main.js'], format: 'iife', bundle: true, write: false,
-  minify: true, target: 'es2022', legalComments: 'none',
-  banner: {js: '/*!\n'+licenses.join('\n\n')+'\n*/'}
-});
-// GLSL template literals can carry trailing whitespace into the published HTML.
-const code = result.outputFiles[0].text.replace(/[ \t]+$/gm, '');
-if (/<\/script/i.test(code) || code.includes('<!--ROBODATA-->')) throw new Error('Unexpected HTML in script');
-await writeFile(output, gzipSync(code, {level:9}));
+export async function player(split=false){
+  const result=await build({
+    absWorkingDir:cwd,entryPoints:['main.js'],bundle:true,write:false,
+    format:split?'esm':'iife',splitting:split,outdir:'dist',chunkNames:'viewer-[hash]',
+    minify:true,target:'es2022',legalComments:'none',
+    banner:{js:'/*!\n'+licenses.join('\n\n')+'\n*/'}
+  });
+  const files={};
+  for(const file of result.outputFiles){
+    // GLSL template literals can carry trailing whitespace into the published HTML.
+    const code=file.text.replace(/[ \t]+$/gm,'');
+    if(/<\/script/i.test(code)||code.includes('<!--ROBODATA-->'))throw Error('Unexpected HTML in script');
+    files[basename(file.path)]=code;
+  }
+  return files;
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
+  await writeFile(output,gzipSync((await player())['main.js'],{level:9}));
+}

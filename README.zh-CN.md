@@ -10,7 +10,7 @@ Robo 是一个开源机器人智能体运行框架。用 MuJoCo 执行策略，�
 
 画面停在 **4.40 秒**。A 沿用上一布局的固定坐标，B 从深度数据估算两块积木的位置。拖动旋转视角，切到「俯视」看夹指位置，或点击动作对应的源码。网页回放的是已记录的仿真，无需安装、注册或配置 API Key。
 
-[看降低 6 毫米的区别](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=zh) · [700 次仿真记录](docs/stack100.md) · [自主任务录像](https://ai4anything-lab.github.io/robo-showcase/) · [接入视觉模型](docs/getting-started.md#2-configure-a-vision-model-and-simulator)
+[看降低 6 毫米的区别](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=zh) · [查看 700 次仿真结果](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=zh&panel=scores) · [自主任务录像](https://ai4anything-lab.github.io/robo-showcase/) · [接入视觉模型](docs/getting-started.md#2-configure-a-vision-model-and-simulator)
 
 ## 在本机复现抓空
 

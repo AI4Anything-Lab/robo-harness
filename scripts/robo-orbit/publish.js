@@ -8,6 +8,7 @@ import {gzipSync, gunzipSync} from 'node:zlib';
 import {chromium} from 'playwright-core';
 import {MeshoptSimplifier} from 'meshoptimizer';
 import {story,tr} from './words.js';
+import {player} from './build.js';
 
 const [, , input, output]=process.argv;
 if(!input || !output) throw Error('Pass the standalone HTML and a new output directory');
@@ -26,8 +27,11 @@ async function save(name,bytes){
 function fingerprint(bytes){
   return createHash('sha256').update(bytes).digest('hex').slice(0,16);
 }
-const viewer='viewer-'+fingerprint(bundle)+'.js';
-await save(viewer,bundle);
+assert(bundle===(await player())['main.js'],'Rebuild the player before publishing');
+const files=await player(true);
+const viewer=Object.keys(files).find(name=>name.startsWith('viewer-'));
+assert(viewer&&files['main.js']&&Object.keys(files).length===2);
+await save(viewer,files[viewer]);
 const assets={};
 async function pack(key,value){
   const json=JSON.stringify(value);
@@ -55,7 +59,8 @@ try{
     await save(photo,bytes);
     const title=[0,1].map(lang=>story(c.seed,lang)[1]);
     const labels=[0,1].map(lang=>c.files.map(name=>tr(name||'saved',lang)));
-    posters[c.seed]={photo,title,labels};
+    const stamp=(Number(await p.inputValue('#seek'))/20).toFixed(2);
+    posters[c.seed]={photo,title,labels,stamp};
     await pack('poses-'+c.seed,c.tracks.map(t=>t.poses));
     await pack('camera-'+c.seed,c.tracks.map(t=>t.samples));
     for(const track of c.tracks){
@@ -90,7 +95,7 @@ data.geometry.meshes=[];
 data.assets=assets;
 const website='https://ai4anything-lab.github.io/robo-showcase/lab/';
 const head=`<link rel="canonical" href="${website}">
-<link rel="preload" as="script" href="${viewer}">
+<link rel="modulepreload" href="${viewer}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Robo Stack Lab · Replay robot policies in 3D">
 <meta property="og:description" content="Why did the gripper miss? Compare two simulated Panda arms, inspect their Python policies and explore 700 trials.">
@@ -105,10 +110,12 @@ const head=`<link rel="canonical" href="${website}">
 <meta name="twitter:image" content="${website}social.jpg">`;
 const preview=`<section id="preview">
   <div><b>Robo · Stack Lab</b><small id="caseNumber"></small></div>
-  <h2 id="previewTitle"></h2>
+  <div class="previewHead"><h2 id="previewTitle"></h2><button id="earlyChanges"><span data-text="compareCode"></span></button></div>
   <figure><img id="poster" alt="" fetchpriority="high" width="1005" height="523"><b id="leftName"></b><b id="rightName"></b></figure>
   <div class="preActions"><a id="skipToCode" href="https://github.com/AI4Anything-Lab/robo-harness/tree/robo-lab">GitHub ↗</a>
+  <small id="stillTime"></small><small id="pendingTime" role="status"></small>
   <a id="offline" href="https://github.com/AI4Anything-Lab/robo-harness/blob/robo-lab/docs/assets/robo-lab.zip?raw=true">Offline ZIP ↗</a></div>
+  <p id="previewNote"></p>
 </section>
 <div id="loadStatus" role="status"><span>Loading replay…</span><button id="loadRetry" onclick="location.reload()" hidden>Retry</button></div>
 <script>
@@ -126,6 +133,7 @@ const preview=`<section id="preview">
   $('previewTitle').textContent=item.title[lang];
   $('poster').src=item.photo;
   $('poster').alt=item.title[lang];
+  $('stillTime').textContent=item.stamp+' s';
   for(const key of first){
     const link=document.createElement('link');
     link.rel='preload';
@@ -153,7 +161,14 @@ const preview=`<section id="preview">
 })();
 </script>`;
 const css=`
-body[data-waiting]>:not(#preview,#loadStatus,script){display:none}
+body[data-waiting]>:not(#preview,#loadStatus,script,dialog,header){display:none}
+body[data-waiting]:not([data-interactive]) header,body:not([data-interactive]) #earlyChanges{display:none}
+body[data-interactive] #preview>div:first-child>b,body[data-interactive] #skipToCode{display:none}
+body[data-waiting] header{position:absolute;top:0;left:0;right:0}
+body[data-waiting][data-interactive] #preview{padding-top:76px}
+#earlyChanges{color:var(--green);min-height:34px;font-size:13px;gap:6px}
+#earlyChanges svg{width:16px}
+#preview .previewHead{gap:4px 12px;flex-wrap:wrap;margin-bottom:8px}
 #preview{max-width:1040px;margin:0 auto;padding:28px 20px 80px}
 #preview>div{display:flex;align-items:center;justify-content:space-between}
 #preview>div>b{font-size:19px}
@@ -163,7 +178,12 @@ body[data-waiting]>:not(#preview,#loadStatus,script){display:none}
 #preview figure b{position:absolute;top:10px;background:#fff;padding:6px 8px;font-size:13px;border-radius:4px}
 #leftName{left:10px}#rightName{left:calc(50% + 10px)}
 #preview figure:after{content:'';position:absolute;top:0;bottom:0;left:50%;border-left:1px solid white}
-#preview .preActions{margin-top:12px;color:var(--green)}
+#preview .preActions{margin-top:12px;color:var(--green);flex-wrap:wrap;gap:6px 12px}
+#previewNote{margin-top:16px;color:var(--muted);line-height:1.6}
+#stillTime:before{content:'Preview · '}
+html[lang=zh-CN] #stillTime:before{content:'预览 · '}
+#pendingTime{margin-right:auto;color:var(--green)}
+#pendingTime:empty{display:none}
 #loadStatus{display:flex;gap:14px;align-items:center;position:fixed;z-index:10;bottom:16px;left:50%;transform:translateX(-50%);padding:10px 14px;background:var(--ink);color:white;border-radius:5px;font-size:13px;white-space:nowrap}
 #loadRetry{color:#a6f4d4;text-decoration:underline}
 #loadRetry:hover{background:none}
@@ -176,6 +196,6 @@ const site=template
   .replace('</style>',css+'</style>')
   .replace('<body>',()=>'<body data-waiting>\n'+preview)
   .replace('<!--ROBODATA-->',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
-  .replace('<script><!--ROBO_SCRIPT--></script>','<script id="viewerCode" src="'+viewer+'"></script>');
+  .replace('<script><!--ROBO_SCRIPT--></script>',()=>'<script id="viewerCode" type="module">'+files['main.js']+'</script>');
 await save('index.html',site);
 console.log('index',Buffer.byteLength(site),'compressed',gzipSync(site).length,'resources',Object.keys(assets).length);
