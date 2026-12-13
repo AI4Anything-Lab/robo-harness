@@ -6,6 +6,16 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright-core';
+import {policyChanges} from './changes.js';
+
+for(const [a,b] of [['a\nb\nc\n','a\nb\nc\n'],['a\nb\nc','d\nb\na'],['\n','a\n\n'],['a\rb\nc','a\rb\nd']]){
+  const result=policyChanges(a,b,true);
+  for(const [source,key] of [[a,'a'],[b,'b']]){
+    const kept=result.rows.filter(r=>r[key]!=null);
+    assert.deepEqual(kept.map(r=>r.source),source.replace(/\n$/,'').split('\n'));
+    assert(kept.every((row,i)=>row[key]===i+1));
+  }
+}
 
 if (!process.argv[2]) throw Error('Pass a path to the extracted robo-lab.html');
 const file=resolve(process.argv[2]);
@@ -141,8 +151,29 @@ try{
     assert((await p.innerText('#seed')).includes(String(seed)));
     await fits(p);
     if(seed===2025)await shot(p,'check-release');
+    await p.click('#compareCode');
+    await fits(p);
+    assert(await p.locator('#patch .add').count()>0);
+    if(seed===1203){
+      assert.equal(await p.locator('#policyA option').count(),2);
+      await p.selectOption('#policyA','1');
+      await p.check('#showAll');
+      assert.equal(await p.locator('#patch .gap').count(),0);
+    }
+    if(seed===2025){
+      assert.equal(await p.textContent('#counts'),'+2  −1');
+      assert.equal(await p.innerText('#patch .remove span'),'− A67');
+      assert.equal(await p.innerText('#patch .remove button'),'5.20 s');
+      assert.equal(await p.innerText('#patch .add button'),'5.25 s');
+      assert.equal(await p.innerText('#patch .remove mark'),'0.03');
+      assert.equal(await p.innerText('#patch .add mark'),'0.024');
+      assert((await p.innerText('#patch .add:has(button) code')).includes('0.024'));
+      await shot(p,'check-changes');
+    }
+    await p.click('#changeClose');
     for(const side of [0,1]){
       await p.locator('.code').nth(side).click();
+      await fits(p);
       assert.equal(await p.locator('#code .active').count(),1);
       const line=await p.innerText('#code .active span');
       assert((await p.locator('.code').nth(side).innerText()).startsWith('L'+line+' '));
@@ -206,6 +237,21 @@ try{
   assert.equal(await offline.getAttribute('[data-camera=top]','aria-pressed'),'true');
   assert(Math.abs((await pixels(offline)).red-view.red)<15);
   await offline.close();
+  const changed=await context.newPage();
+  await changed.setViewportSize({width:320,height:710});
+  await changed.goto(url+'#lang=zh&seed=2025&view=detail&mode=b&panel=changes');
+  assert.equal(await changed.innerText('#changeTitle'),'对比代码');
+  await fits(changed);
+  await shot(changed,'check-changes-mobile');
+  await changed.click('#patch .add button');
+  assert.equal(await changed.locator('#seek').inputValue(),'105');
+  assert.equal(await changed.getAttribute('[data-mode=both]','aria-pressed'),'true');
+  assert((await changed.locator('.code').nth(1).innerText()).startsWith('L68 '));
+  await changed.click('#compareCode');
+  await changed.click('#patch .remove button');
+  assert.equal(await changed.locator('#seek').inputValue(),'104');
+  assert((await changed.locator('.code').first().innerText()).startsWith('L67 '));
+  await changed.close();
   const fallback=await context.newPage();
   await fallback.addInitScript(()=>{
     const get=HTMLCanvasElement.prototype.getContext;

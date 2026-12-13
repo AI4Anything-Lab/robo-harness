@@ -59,6 +59,9 @@ the red cube wobbles after release. The verifier requires 20 consecutive
 stable cycles. Lowering the release target by 6 mm raised the count from
 14 to 25. The run took two more control cycles.
 
+[Compare the two lines](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en&panel=changes)
+and select **5.25 s** next to line B68. Press Play to watch the release.
+
 | Hand-written Stack policy | Passed out of 100 | Failed check | Stopped early |
 |---|---:|---:|---:|
 | [RGB-D](examples/robo/stack-rgbd.py.txt) | 78 | 15 | 7 |

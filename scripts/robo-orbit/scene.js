@@ -61,7 +61,7 @@ function buildModel(shape) {
   const links=shape.bodies.map(()=>new THREE.Group());
   robot.add(...links);
   const materials=new Map();
-  for(const item of shape.meshes) {
+  function addMesh(item) {
     const positions=Float32Array.from(unpack(item.points,Int16Array),v=>v/shape.units);
     const geom=new THREE.BufferGeometry();
     geom.setAttribute('position',new THREE.BufferAttribute(positions,3));
@@ -72,6 +72,7 @@ function buildModel(shape) {
     if(!materials.has(color)) materials.set(color,surface(color,.21,.36));
     mesh(links[item.link],geom,materials.get(color));
   }
+  shape.meshes.forEach(addMesh);
   const colors=[0xf03b2b,0x11965e];
   const shadows=[];
   const fade=document.createElement('canvas');
@@ -103,7 +104,7 @@ function buildModel(shape) {
       s.material.opacity=Math.min(.62,.62*Math.exp(-26*(p.z-.8-shape.cubes[i][2])));
     });
   }
-  return {robot,setFrame};
+  return {robot,setFrame,addMesh};
 }
 
 function illuminate(scene) {
@@ -143,7 +144,7 @@ export function createScene(canvas,geometry) {
   scene.fog=new THREE.Fog(0xd6dedd,2.7,6);
   table(scene);
   illuminate(scene);
-  const {robot,setFrame}=buildModel(geometry);
+  const {robot,setFrame,addMesh}=buildModel(geometry);
   scene.add(robot);
   const camera=new THREE.PerspectiveCamera(32,1,.016,12);
   camera.up.set(0,0,1);
@@ -204,6 +205,15 @@ export function createScene(canvas,geometry) {
     dirty=true;
   });
   return {
+    addMeshes(items){items.forEach(addMesh)},
+    replaceArm(items){
+      for(const link of robot.children.slice(0,8)){
+        for(const part of link.children)part.geometry.dispose();
+        link.clear();
+      }
+      items.forEach(addMesh);
+      draw();
+    },
     show(c,idx,visible){
       const changed=sides.length!==visible.length;
       frames=idx;

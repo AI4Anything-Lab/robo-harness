@@ -60,7 +60,9 @@ The 3D scene reconstructs poses after the simulation using Panda visual meshes
 from [robosuite 1.5.2](https://github.com/ARISE-Initiative/robosuite), with
 display-specific table geometry, colors, shadows and lighting. The HTML carries
 the upstream robosuite notices, the [Three.js](https://github.com/mrdoob/three.js/tree/r180)
-MIT license in the bundled script and the [Lucide](https://lucide.dev/license)
+and [fflate](https://github.com/101arrowz/fflate) MIT licenses, and the
+[jsdiff](https://github.com/kpdecker/jsdiff) BSD notice in the bundled
+script. The page also includes the [Lucide](https://lucide.dev/license)
 ISC and Feather MIT notices. Keep these notices with any extracted assets.
 The [lower-release policy](examples/robo/stack-gentle.py.txt) is a separate
 hand-written example developed after inspecting seed 2025. The

@@ -52,6 +52,14 @@ samples from the original recording with their own timestamps. The right
 panel shows the current action per side and each run's final checks.
 The shorter track holds its final frame.
 
+**Compare code** opens the policy files active at this moment. For a run
+with multiple policies, the selector switches files. The comparison shows
+line edits with two lines of context. Select **All lines** for the remaining
+source. A time button next to an edited action seeks both recordings to
+that action's end. For example, [compare the release targets on 2025](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en&panel=changes)
+and select **5.25 s** on line B68. The viewer reads text and recorded
+actions locally. It never executes policy code.
+
 | Layout | What to inspect |
 |---|---|
 | [1203](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1203&mode=both) | Both runs reached six targets. Only the RGB-D example picked up the cube |
@@ -392,3 +400,23 @@ npm --prefix scripts/robo-orbit test -- "$PWD/robo-runs/lab/robo-lab.html"
 Keep the bundle, template and reviewed [archive](assets/robo-lab.zip) in
 sync. The browser test checks both a mocked HTTPS origin and a local file.
 The [asset notices](../NOTICE.md) travel with the generated page.
+
+### Build the hosted version
+
+Use the reviewed five-pair page and a new output directory. These commands
+create and test static files locally. They do not upload anything.
+
+```sh
+npm --prefix scripts/robo-orbit run site -- "$PWD/robo-runs/lab/robo-lab.html" "$PWD/robo-runs/site"
+node scripts/robo-orbit/test-site.js robo-runs/site robo-runs/lab/robo-lab.html
+```
+
+The hosted page shows a preview for the selected layout, then loads the
+player, recorded poses, gripper and a simplified arm from the same origin.
+**Arm** loads the full meshes. **Camera** loads the recorded samples.
+Meshoptimizer runs only during the build and changes only the preview
+geometry. Poses, policy source and verification data stay intact. The
+browser test reconstructs the full data from the parts and checks it
+against the original page. Keep `social.jpg` alongside the generated
+files under `lab/` in the showcase repository. Use the standalone
+[ZIP](assets/robo-lab.zip?raw=true) to view all five cases offline.

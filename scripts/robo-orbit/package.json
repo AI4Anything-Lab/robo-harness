@@ -4,10 +4,14 @@
   "type": "module",
   "scripts": {
     "build": "node build.js",
-    "test": "node test.js"
+    "test": "node test.js",
+    "site": "node publish.js"
   },
   "devDependencies": {
+    "diff": "8.0.3",
     "esbuild": "0.25.12",
+    "fflate": "0.8.2",
+    "meshoptimizer": "0.25.0",
     "playwright-core": "1.56.1",
     "three": "0.180.0"
   }

@@ -38,6 +38,8 @@ cd robo-harness
 
 在[布局 2025](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&f=117&lang=zh) 中，红块松开后会晃动。独立验收要求连续稳定 20 个周期。把释放目标降低 6 毫米后，连续稳定周期从 14 增至 25，这一次总控制周期增加了 2 个。
 
+[对比改动的代码](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=zh&panel=changes)，点 B 第 68 行旁的 **5.25 秒**，按播放查看松开夹爪后两块积木的状态。
+
 | 手写堆叠策略 | 通过次数（共 100 次） | 验收失败 | 动作中止 |
 |---|---:|---:|---:|
 | [RGB-D 基线](examples/robo/stack-rgbd.py.txt) | 78 | 15 | 7 |

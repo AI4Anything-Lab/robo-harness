@@ -1,5 +1,7 @@
 import {createScene} from './scene.js';
 import {tr,story} from './words.js';
+import {createLoader} from './web.js';
+import {createComparison} from './changes.js';
 
 const $=id=>document.getElementById(id);
 const all=s=>[...document.querySelectorAll(s)];
@@ -76,7 +78,7 @@ function localize(){
     el(b,'small',c.seed);
     b.dataset.case=c.seed;
     b.setAttribute('aria-pressed',c===current);
-    b.onclick=()=>selectCase(c);
+    b.onclick=()=>changeView(c,camera,()=>selectCase(c));
   }
   const copy=data.curated ? story(current.seed,lang) : null;
   $('seed').textContent=word(t('seed'),current.seed)+'  /  '+t('matched');
@@ -105,6 +107,7 @@ function localize(){
   setPlaying(false);
 }
 function selectCase(c,stamp=null) {
+  for(const modal of all('#source[open],#details[open],#changes[open]'))modal.close();
   current=c;
   last=Math.max(...c.tracks.map(finalFrame));
   $('seek').max=last;
@@ -194,6 +197,16 @@ function seek(n){
   frame=limit(n,0,last);
   draw();
 }
+const showChanges=createComparison({t,seconds,seek:n=>{
+  mode='both';
+  seek(n);
+  $('viewer').scrollIntoView({block:'nearest'});
+}});
+$('compareCode').onclick=()=>{
+  setPlaying(false);
+  const indices=current.tracks.map(track=>moment(track,shownFrame(track)).policy);
+  showChanges(current.tracks,indices,[label(0),label(1)]);
+};
 function openSource(i){
   setPlaying(false);
   selected=current.tracks[i];
@@ -371,30 +384,49 @@ $('full').onclick=async()=>{
 };
 document.addEventListener('fullscreenchange',()=>$('full').innerHTML=icons[document.fullscreenElement?'min':'max']);
 document.addEventListener('keydown',e=>{
-  if(e.altKey||e.ctrlKey||e.metaKey||document.querySelector('dialog[open]')||e.target.matches('input,select,textarea'))return;
+  if(!current||e.altKey||e.ctrlKey||e.metaKey||document.querySelector('dialog[open]')||e.target.matches('input,select,textarea'))return;
   if(e.key===' ' && !e.target.closest('button,a')){e.preventDefault();$('play').click()}
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();seek(frame+(e.key==='ArrowLeft'?-1:1))}
 });
 for(const b of all('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;draw()};
-for(const b of all('[data-camera]'))b.onclick=()=>{
+for(const b of all('[data-camera]'))b.onclick=()=>changeView(current,b.dataset.camera,()=>{
   camera=b.dataset.camera;
   draw();
   if(camera!=='samples')scene.reset(camera);
-};
+});
 function fallback(){
-  camera='samples';
   all('[data-camera]').filter(b=>b.dataset.camera!=='samples').forEach(b=>b.disabled=true);
-  if(current){draw();notice(t('fallback'))}
+  if(current)changeView(current,'samples',()=>{camera='samples';draw();notice(t('fallback'))});
+  else camera='samples';
 }
-$('surface').addEventListener('webglcontextlost',e=>{e.preventDefault();fallback()});
 try {scene=createScene($('surface'),data.geometry)}catch{scene=null}
+// The single-file CLI export never creates a loader or makes network requests.
+const loader=hosted&&data.assets?createLoader(data.assets,scene,()=>lang):null;
+function changeView(c,view,show){
+  if(loader){
+    setPlaying(false);
+    loader(c,view,show);
+  }else show();
+}
 if(!scene)fallback();
 if(['a','both','b'].includes(initial.get('mode')))mode=initial.get('mode');
 if(scene&&['detail','wide','top','samples'].includes(initial.get('view')))camera=initial.get('view');
 const c=cases.find(c=>String(c.seed)===initial.get('seed'))||cases[0];
-selectCase(c,/^\d+$/.test(initial.get('f'))?Number(initial.get('f')):null);
-if(!scene)notice(t('fallback'));
-if(camera!=='samples'){
-  scene.reset(camera);
-  if(initial.has('pose'))scene.restore(initial.get('pose'));
+function start(){
+  selectCase(c,/^\d+$/.test(initial.get('f'))?Number(initial.get('f')):null);
+  if(!scene)notice(t('fallback'));
+  if(camera!=='samples'){
+    scene.reset(camera);
+    if(initial.has('pose'))scene.restore(initial.get('pose'));
+  }
+  if(initial.get('panel')==='changes')$('compareCode').click();
 }
+$('surface').addEventListener('webglcontextlost',e=>{
+  e.preventDefault();
+  // Keep the inert scene available to controls until camera data arrives.
+  if(!current)scene=null;
+  fallback();
+  // Invalidate the pending 3D request if the context is lost before frame one.
+  if(!current)changeView(c,'samples',start);
+});
+changeView(c,camera,start);

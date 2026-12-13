@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict';
+import {readFile, readdir, stat} from 'node:fs/promises';
+import {join} from 'node:path';
+import {gunzipSync, gzipSync} from 'node:zlib';
+import {chromium} from 'playwright-core';
+
+const [, , root, archive]=process.argv;
+if(!root||!archive)throw Error('Pass the generated site directory and original HTML');
+const origin='https://lab.example/stack/';
+const extract=text=>JSON.parse(text.split('id="data">')[1].split('</script>')[0]);
+const index=await readFile(join(root,'index.html'),'utf8');
+const core=extract(index);
+const original=extract(await readFile(archive,'utf8'));
+const {assets,...expanded}=core;
+const unpack=async key=>JSON.parse(gunzipSync(await readFile(join(root,assets[key]))));
+const overview=await unpack('overview');
+assert.equal(new Set(overview.map(item=>item.link)).size,8);
+for(const mesh of overview){
+  const count=Buffer.from(mesh.points,'base64').length/6;
+  const faces=Buffer.from(mesh.faces,'base64');
+  assert(count>0&&faces.length>0&&faces.length%6===0);
+  for(let i=0;i<faces.length;i+=2)assert(faces.readUInt16LE(i)<count);
+}
+expanded.geometry.meshes=[
+  ...(await Promise.all(Array.from({length:8},(_,i)=>unpack('arm'+i)))).flat(),
+  ...await unpack('hand')
+];
+for(const c of expanded.cases){
+  const poses=await unpack('poses-'+c.seed), samples=await unpack('camera-'+c.seed);
+  c.tracks.forEach((t,i)=>{t.poses=poses[i];t.samples=samples[i]});
+}
+assert.deepEqual(expanded,original,'Split assets must recover the exact original evidence');
+const browser=await chromium.launch({
+  ...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'}),
+  args:['--enable-unsafe-swiftshader']
+});
+const files=new Set(await readdir(root));
+const bad=[],seen=[];
+const context=await browser.newContext({
+  locale:'en-US',viewport:{width:1440,height:922},permissions:['clipboard-read','clipboard-write']
+});
+context.setDefaultTimeout(10000);
+let failOnce=assets['poses-1217'], delay;
+context.on('page',p=>p.on('pageerror',e=>bad.push(e.message)));
+await context.route('**/*',async route=>{
+  const url=route.request().url(),name=url.slice(origin.length)||'index.html';
+  if(!url.startsWith(origin)||!files.has(name)){bad.push(url);return route.abort()}
+  seen.push(name);
+  if(name===failOnce){failOnce=null;return route.abort()}
+  if(name===assets['poses-1204'])await new Promise(resolve=>{delay=resolve});
+  if(name===assets.hand)await new Promise(resolve=>setTimeout(resolve,450));
+  return route.fulfill({path:join(root,name)});
+});
+const shot=async(p,name)=>{
+  if(process.env.SHOTS)await p.screenshot({path:join(process.env.SHOTS,name+'.png'),fullPage:true});
+};
+const ready=p=>p.waitForFunction(()=>!document.body.hasAttribute('data-waiting') && document.querySelector('#loadStatus').hidden);
+const share=async p=>{
+  await p.click('#share');
+  await p.waitForSelector('#message:visible');
+  return p.evaluate(()=>navigator.clipboard.readText());
+};
+const visual=async p=>{
+  const count=await p.locator('#surface').evaluate(surface=>{
+    const c=document.createElement('canvas');
+    c.width=240;c.height=160;
+    const ctx=c.getContext('2d');
+    ctx.drawImage(surface,0,0,240,160);
+    const bytes=ctx.getImageData(0,0,240,160).data;
+    let a=0,b=0,h=0;
+    for(let i=0;i<bytes.length;i+=4){
+      a+=bytes[i]>146&&bytes[i+1]<100;
+      b+=bytes[i+1]>80&&bytes[i]<75;
+      h=Math.imul(h^bytes[i],16777619);
+    }
+    return [a,b,h];
+  });
+  assert(count[0]>4&&count[1]>4,'Empty frame '+count);
+  return count[2];
+};
+try{
+  const p=await context.newPage();
+  await p.goto(origin+'#lang=zh&mode=both');
+  await p.waitForFunction(()=>document.querySelector('#poster').naturalWidth>0);
+  await shot(p,'split-poster');
+  await ready(p);
+  const initial=await visual(p);
+  await shot(p,'split-desktop');
+  assert.deepEqual(seen.filter(n=>n.endsWith('.bin')).sort(),[assets.hand,assets.overview,assets['poses-1203']].sort());
+  let first=0,compressed=0;
+  for(const name of new Set(seen)){
+    const file=join(root,name);
+    const size=(await stat(file)).size;
+    first+=size;
+    compressed+=/\.(js|html)$/.test(name)?gzipSync(await readFile(file)).length:size;
+  }
+  assert(first<1000000);
+  assert(compressed<380000);
+  console.log('First view',first,'bytes, estimated',compressed,'bytes with gzip');
+  await p.click('#after');
+  assert.notEqual(await visual(p),initial);
+  await p.click('[data-case="1204"]');
+  await p.waitForSelector('#loadStatus:visible');
+  await p.click('[data-case="1217"]');
+  await p.waitForSelector('#loadRetry:visible');
+  assert.equal(await p.innerText('#loadRetry'),'重试');
+  await p.click('#loadRetry');
+  await ready(p);
+  assert((await p.innerText('#seed')).includes('1217'));
+  assert(delay);
+  delay();
+  await p.waitForTimeout(160);
+  assert((await p.innerText('#seed')).includes('1217'));
+  failOnce=assets.arm0;
+  await p.click('[data-camera=wide]');
+  await p.waitForSelector('#loadRetry:visible');
+  assert((await p.innerText('#loadStatus')).includes('已显示简化网格'));
+  await p.click('#after');
+  await p.click('#in');
+  const posed=await share(p);
+  assert(posed.includes('f=48&view=wide')&&posed.includes('pose='));
+  await p.click('#loadRetry');
+  await ready(p);
+  await visual(p);
+  assert.equal(await share(p),posed);
+  await shot(p,'split-wide');
+  assert(seen.includes(assets.arm0)&&seen.includes(assets.arm7));
+  await p.click('[data-camera=samples]');
+  await ready(p);
+  await p.waitForFunction(()=>[...document.querySelectorAll('#samples img')].every(i=>i.naturalWidth>0));
+  await p.click('[data-case="1225"]');
+  await ready(p);
+  assert(seen.includes(assets['camera-1225'])&&!seen.includes(assets['poses-1225']));
+  await p.click('[data-camera=detail]');
+  await ready(p);
+  assert(seen.includes(assets['poses-1225']));
+  await p.click('[data-case="2025"]');
+  await ready(p);
+  await p.click('#results');
+  assert.equal(await p.locator('#dots button').count(),100);
+  await p.click('#scoreClose');
+  await p.close();
+  const copy=await context.newPage();
+  await copy.addInitScript(()=>{window.DecompressionStream=undefined});
+  await copy.goto(posed);
+  await ready(copy);
+  assert.equal(await share(copy),posed);
+  await visual(copy);
+  await copy.close();
+  const lost=await context.newPage();
+  await lost.goto(origin+'#seed=2025&f=117&mode=both&lang=en',{waitUntil:'domcontentloaded'});
+  await lost.evaluate(()=>document.querySelector('#surface').dispatchEvent(new Event('webglcontextlost')));
+  await ready(lost);
+  await lost.waitForTimeout(550);
+  assert(await lost.isVisible('#samples'));
+  assert.equal(await lost.locator('#seek').inputValue(),'117');
+  await lost.close();
+  const during=await context.newPage();
+  await during.goto(origin+'#seed=1225&f=19&lang=zh');
+  await ready(during);
+  await during.evaluate(()=>{
+    document.querySelector('#surface').dispatchEvent(new Event('webglcontextlost'));
+    document.querySelector('#after').click();
+  });
+  await ready(during);
+  assert.equal(await during.locator('#seek').inputValue(),'20');
+  assert(await during.isVisible('#samples'));
+  await during.close();
+  const broken=await context.newPage();
+  await broken.route('**/viewer-*.js',r=>r.abort());
+  await broken.goto(origin+'#lang=zh&seed=2025');
+  await broken.waitForSelector('#loadRetry:visible');
+  assert.equal(await broken.innerText('#loadStatus span'),'回放加载失败');
+  assert((await broken.getAttribute('#offline','href')).includes('robo-lab.zip'));
+  await broken.close();
+  const mobile=await context.newPage({viewport:{width:390,height:844}});
+  await mobile.setViewportSize({width:390,height:844});
+  await mobile.goto(origin+'#seed=2025&f=117&mode=both&lang=en');
+  await ready(mobile);
+  await visual(mobile);
+  await shot(mobile,'split-mobile');
+  assert.equal(await mobile.locator('#seek').inputValue(),'117');
+  await mobile.click('#compareCode');
+  await mobile.click('#patch .add button');
+  assert.equal(await mobile.locator('#seek').inputValue(),'105');
+  await mobile.close();
+  const deep=await context.newPage();
+  await deep.goto(origin+'#seed=2025&mode=both&lang=zh&panel=changes');
+  await ready(deep);
+  assert.equal(await deep.innerText('#changeTitle'),'对比代码');
+  await deep.click('#patch .remove button');
+  assert.equal(await deep.locator('#seek').inputValue(),'104');
+  await deep.close();
+  const noGL=await context.newPage();
+  await noGL.addInitScript(()=>{
+    const get=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(type,...args){
+      return type==='webgl2'?null:get.call(this,type,...args);
+    };
+  });
+  await noGL.goto(origin+'#seed=1203&lang=en');
+  await ready(noGL);
+  assert(await noGL.isVisible('#samples'));
+  assert(await noGL.isDisabled('[data-camera=wide]'));
+  assert(seen.includes(assets['camera-1203']));
+  assert.deepEqual(bad,[]);
+  console.log('Exact data reconstruction, preview, retry, pose, races, script failure, cameras, 3D and fallbacks passed');
+}finally{
+  if(bad.length)console.error(bad);
+  await browser.close();
+}

@@ -8,6 +8,8 @@ const labels={
   motion:['Motion targets reached','运动目标到位'],confirmed:['Matching initial observations. Both runs confirmed stop, disarm, lease release and shutdown.','初始观测匹配。两次运行均已确认停止、解除武装、释放租约并关闭。'],
   share:['Share moment','分享此刻'],copied:['Copied','已复制'],copy:['Copy command','复制命令'],close:['Close','关闭'],
   policy:['Policy','策略'],viewCode:['View policy source','查看策略源码'],download:['Download policy','下载策略'],
+  compareCode:['Compare code','对比代码'],allCode:['All lines','全部行'],seekEnd:['Go to action end','跳到动作结束时刻'],
+  sameSource:['No line changes','代码行相同'],tooDifferent:['Too many changes to display','改动过多，无法显示差异'],
   saved:['Fixed coordinates','固定坐标'],rgbd:['RGB-D','深度估计'],clearance:['Clearance','避让策略'],axis:['Axis choice','选轴策略'],
   baseline:['Baseline','基线'],candidate:['Candidate','候选'],gentle:['Lower release','低位释放'],
   passed:['Passed','通过'],failed:['Failed','未通过'],error:['Motion stopped','动作中止'],unknown:['Unverified','未验收'],

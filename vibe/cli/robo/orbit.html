@@ -164,7 +164,9 @@ body:has(nav[hidden]) #stage{height:clamp(380px,calc(100dvh - 279px),880px)}
 #side{padding:22px 23px 18px;border-left:1px solid var(--line);min-width:0}
 #side small,.stamp{font-size:11px;color:var(--muted)}
 #side h2{font-size:21px;line-height:1.25;margin:7px 0}
-#desc{color:var(--muted);font-size:13px;min-height:57px;line-height:1.5;margin-bottom:14px}
+#desc{color:var(--muted);font-size:13px;line-height:1.5}
+#compareCode{font-size:13px;color:var(--green);height:32px;margin:5px 0 9px;gap:6px}
+#compareCode svg{width:16px}
 .track{border-block-start:1px solid var(--line);padding:16px 0}
 .summary{gap:6px;flex-wrap:wrap}
 .summary .choice{font-size:14px}
@@ -196,6 +198,33 @@ dialog h2{font-size:17px}
 #code span{color:#a9bac2;text-align:right;margin-right:13px;user-select:none}
 #code .active{background:#274d47;box-shadow:inset 4px 0 #6cdeaa}
 #digest{display:block;overflow-wrap:anywhere;padding:10px 14px}
+#versions{display:flex;align-items:center;gap:10px 18px;padding:12px 15px;flex-wrap:wrap}
+#versions select{font-size:13px;border:1px solid var(--line);border-radius:4px;padding:4px;max-width:100%}
+#versions select:disabled{opacity:1;color:var(--ink);appearance:none;cursor:default;border:0;padding:0}
+#versions label{display:flex;align-items:center;gap:4px;font-size:13px;cursor:pointer}
+#showAll{accent-color:var(--green)}
+#counts{margin-left:auto;white-space:pre}
+#patch{font:13px/1.65 var(--mono);padding:10px 0;overflow:auto;max-height:60dvh;background:#15282c;color:#f0f6f7;text-align:center}
+#patch>div{display:grid;grid-template-columns:74px minmax(0,1fr) auto;text-align:left;align-items:start;padding:4px 10px;gap:6px}
+#patch code{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:4;min-height:1em}
+#patch .same{color:#afc5c4}
+#patch .gap{display:block;text-align:center;padding:0;color:#92b1b7}
+#patch .add{background:#164838}
+#patch .remove{background:#542d32}
+#patch .add>span{color:#a0f8c9}
+#patch .remove>span{color:#ffbfb5}
+#patch mark{font-weight:700;background:#bdf7d9;color:#0e352e;border-radius:2px}
+#patch .remove mark{background:#ffccc1;color:#481c15}
+#patch button{font:12px var(--mono);gap:4px;min-height:28px;color:white;border:1px solid #ffffff66;padding:3px 7px}
+#patch button:hover{color:var(--ink);background:white}
+#patch svg{width:14px}
+@media(max-width:600px){
+#patch{font-size:12px}
+#patch>div{grid-template-columns:1fr auto;padding:5px 12px}
+#patch code{grid-column:1/-1;grid-row:2}
+#patch .same>span{display:none}
+#versions{gap:9px 14px}
+}
 #steps{padding:17px}
 #steps pre{background:var(--pale);padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
 #steps h3{font-size:14px;margin-top:20px}
@@ -372,7 +401,8 @@ nav button{font-size:11px}
 </div>
 </div>
 <aside id="side">
-<div id="intro"><small id="seed"></small><h2 id="question"></h2><p id="desc"></p></div>
+<div id="intro"><small id="seed"></small><h2 id="question"></h2><p id="desc"></p>
+<button id="compareCode"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg><span data-text="compareCode"></span></button></div>
 <section class="track" data-side="0">
 <div class="summary line"><div class="choice"><span class="letter">A</span><b class="name"></b></div><span class="status"></span></div>
 <div class="now line"><span class="move mono"></span><small class="time"></small></div>
@@ -394,7 +424,13 @@ nav button{font-size:11px}
 <button id="info" data-tip="evidence"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span data-text="evidence"></span></button>
 </div>
 </footer>
-<dialog id="source">
+<dialog id="changes" aria-labelledby="changeTitle">
+<div class="line head"><h2 id="changeTitle" data-text="compareCode"></h2><button class="icon" id="changeClose" data-tip="close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+<div id="versions"><select id="policyA"></select><select id="policyB"></select>
+<label><input id="showAll" type="checkbox"><span data-text="allCode"></span></label><small id="counts" aria-live="polite"></small></div>
+<div id="patch" tabindex="0"></div>
+</dialog>
+<dialog id="source" aria-labelledby="codeTitle">
 <div class="line head"><div class="cluster"><h2 id="codeTitle"></h2><select id="files" data-tip="policy"></select></div>
 <div class="cluster">
 <button class="icon" id="download" data-tip="download"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></svg></button>
