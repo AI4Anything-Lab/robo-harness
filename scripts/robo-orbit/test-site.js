@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFile, readdir, stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import {chromium} from 'playwright-core';
+import {unzipSync} from 'fflate';
 import {unpackPoses,unpackStudy} from './web.js';
 import {hydrate,variants} from './release.js';
 
@@ -13,7 +15,11 @@ const extract=text=>JSON.parse(text.split('id="data">')[1].split('</script>')[0]
 const index=await readFile(join(root,'index.html'),'utf8');
 const repository='https://github.com/AI4Anything-Lab/robo-harness';
 assert(index.includes('id="skipToCode" href="'+repository+'"'));
-assert(index.includes('id="offline" href="'+repository+'/blob/main/docs/assets/robo-lab.zip?raw=true"'));
+assert(index.includes('id="offline" href="robo-lab.zip" download'));
+const offline=await readFile(join(root,'robo-lab.zip'));
+const extracted=unzipSync(offline);
+assert.deepEqual(Object.keys(extracted),['robo-lab.html']);
+assert((await readFile(archive)).equals(extracted['robo-lab.html']));
 const core=unpackStudy(extract(index));
 const original=extract(await readFile(archive,'utf8'));
 const {assets,...expanded}=core;
@@ -116,6 +122,20 @@ try{
   assert(first<1000000);
   assert(compressed<380000);
   console.log('First view',first,'bytes, estimated',compressed,'bytes with gzip');
+  assert(!seen.includes('robo-lab.zip'));
+  await p.click('#repro');
+  assert.match(await p.innerText('#saveLab'),/下载离线实验室/);
+  assert.equal(await p.getAttribute('#saveLab','href'),'robo-lab.zip');
+  // Chrome handles file downloads outside the mocked HTTPS route.
+  const hash=await p.locator('#saveLab').evaluate(async link=>{
+    if(!link.hasAttribute('download'))throw Error('Missing download attribute');
+    const response=await fetch(link.href);
+    if(!response.ok)throw Error('Offline ZIP unavailable');
+    const digest=await crypto.subtle.digest('SHA-256',await response.arrayBuffer());
+    return Array.from(new Uint8Array(digest));
+  });
+  assert.deepEqual(hash,Array.from(createHash('sha256').update(offline).digest()));
+  await p.click('#dismiss');
   await p.click('#after');
   assert.notEqual(await visual(p),initial);
   await p.click('[data-case="1204"]');

@@ -419,8 +419,11 @@ The [asset notices](../NOTICE.md) travel with the generated page.
 
 ### Build the hosted version
 
-Use the reviewed six-pair page and a new output directory. These commands
-create and test static files locally. They do not upload anything.
+Use the reviewed six-pair page and a new output directory. The site builder
+checks that the adjacent `robo-lab.zip` contains only the exact input HTML
+before copying it to the site. With just the HTML it creates a ZIP. The
+browser downloads the archive only on request. These commands build and
+test the static files locally.
 
 ```sh
 npm --prefix scripts/robo-orbit run site -- "$PWD/robo-runs/lab/robo-lab.html" "$PWD/robo-runs/site"
@@ -438,5 +441,7 @@ Meshoptimizer runs only during the build and changes only the preview
 geometry. Poses, policy source and verification data stay intact. The
 browser test reconstructs the full data from the parts and checks it
 against the original page. Keep `social.jpg` alongside the generated
-files under `lab/` in the showcase repository. Use the standalone
-[ZIP](assets/robo-lab.zip?raw=true) to view all six cases and all release settings offline.
+files under `lab/` in the showcase repository. Download the standalone
+[ZIP from the lab](https://ai4anything-lab.github.io/robo-showcase/lab/robo-lab.zip)
+or [from this repository](assets/robo-lab.zip?raw=true) for all six cases and
+all release settings offline.

@@ -4,7 +4,7 @@
 
 Robo 是一个开源机器人智能体运行框架。用 MuJoCo 执行策略，逐帧追溯到 Python 源码，再由独立验收器判断任务是否完成。你可以重跑模型写下的策略、改一行代码做对照，或接入视觉模型生成新策略。
 
-**[打开 3D 堆叠实验室](https://ai4anything-lab.github.io/robo-showcase/lab/#lang=zh&mode=both)** · [下载离线版](docs/assets/robo-lab.zip?raw=true) · [English](README.md) · [参与贡献](CONTRIBUTING.md)
+**[打开 3D 堆叠实验室](https://ai4anything-lab.github.io/robo-showcase/lab/#lang=zh&mode=both)** · [下载离线版](https://ai4anything-lab.github.io/robo-showcase/lab/robo-lab.zip) · [English](README.md) · [参与贡献](CONTRIBUTING.md)
 
 [![同一初始布局的两次 Panda 仿真。左侧抓空，右侧抓起了红色积木。点击打开 3D 回放。](docs/assets/robo-lab.gif)](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1203&f=88&mode=both&lang=zh)
 

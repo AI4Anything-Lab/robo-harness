@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
-import {resolve, join} from 'node:path';
+import {dirname, resolve, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {gzipSync, gunzipSync} from 'node:zlib';
 import {chromium} from 'playwright-core';
+import {unzipSync,zipSync} from 'fflate';
 import {MeshoptSimplifier} from 'meshoptimizer';
 import {story,tr} from './words.js';
 import {player} from './build.js';
@@ -20,6 +21,15 @@ const [prefix,suffix]=template.replace('<!--ROBO_SCRIPT-->',()=>bundle).split('<
 assert(html.startsWith(prefix) && html.endsWith(suffix),'Rebuild the reviewed offline lab before publishing');
 const data=JSON.parse(html.slice(prefix.length,-suffix.length));
 assert(data.curated && data.benchmark && data.version===1);
+// Reuse the reviewed ZIP when present. An HTML-only build can still run.
+const page=Buffer.from(html);
+const offline=await readFile(join(dirname(input),'robo-lab.zip')).catch(error=>{
+  if(error.code!=='ENOENT')throw error;
+  return zipSync({'robo-lab.html':page},{mtime:new Date(1980,0,1)});
+});
+const contents=unzipSync(offline);
+assert.deepEqual(Object.keys(contents),['robo-lab.html']);
+assert(page.equals(contents['robo-lab.html']),'Offline ZIP and input HTML differ');
 await mkdir(output);
 async function save(name,bytes){
   await writeFile(join(output,name),bytes,{flag:'wx'});
@@ -28,6 +38,7 @@ function fingerprint(bytes){
   return createHash('sha256').update(bytes).digest('hex').slice(0,16);
 }
 assert(bundle===(await player())['main.js'],'Rebuild the player before publishing');
+await save('robo-lab.zip',offline);
 const files=await player(true);
 const viewer=Object.keys(files).find(name=>name.startsWith('viewer-'));
 assert(viewer&&files['main.js']&&Object.keys(files).length===2);
@@ -134,7 +145,7 @@ const preview=`<section id="preview">
   <figure><img id="poster" alt="" fetchpriority="high" width="1005" height="523"><b id="leftName"></b><b id="rightName"></b></figure>
   <div class="preActions"><a id="skipToCode" href="https://github.com/AI4Anything-Lab/robo-harness">GitHub ↗</a>
   <small id="stillTime"></small><small id="pendingTime" role="status"></small>
-  <a id="offline" href="https://github.com/AI4Anything-Lab/robo-harness/blob/main/docs/assets/robo-lab.zip?raw=true">Offline ZIP ↗</a></div>
+  <a id="offline" href="robo-lab.zip" download>Offline ZIP ↗</a></div>
   <p id="previewNote"></p>
 </section>
 <div id="loadStatus" role="status"><span>Loading replay…</span><button id="loadRetry" onclick="location.reload()" hidden>Retry</button></div>
@@ -187,6 +198,10 @@ const preview=`<section id="preview">
 })();
 </script>`;
 const css=`
+#saveLab{display:inline-flex;gap:5px;align-items:center;margin-top:10px;color:var(--green);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+#saveLab svg{width:16px;height:16px}
+#labLinks{display:flex;align-items:center;flex-wrap:wrap;column-gap:20px}
+html[lang="zh-CN"] #saveLab [lang="en"],html:not([lang="zh-CN"]) #saveLab [lang="zh-CN"]{display:none}
 body[data-waiting]>:not(#preview,#loadStatus,script,dialog,header){display:none}
 body[data-waiting]:not([data-interactive]) header,body:not([data-interactive]) #earlyChanges{display:none}
 body[data-interactive] #preview>div:first-child>b,body[data-interactive] #skipToCode{display:none}
@@ -215,7 +230,11 @@ html[lang=zh-CN] #stillTime:before{content:'预览 · '}
 #loadRetry:hover{background:none}
 @media(max-width:500px){#preview{padding:16px 8px}#preview figure b{font-size:11px;padding:4px}#preview h2{font-size:18px}}
 `;
+const icon=template.match(/id="download"[^>]*>(<svg.*?<\/svg>)/)[1];
+const size=(offline.length/1048576).toFixed(1)+' MiB';
+const saveLab=`<a id="saveLab" href="robo-lab.zip" download>${icon}<span lang="en">Download offline lab</span><span lang="zh-CN">下载离线实验室</span> · ${size}</a>`;
 const site=template
+  .replace(/<a id="checkout"[^>]*><\/a>/,link=>`<div id="labLinks">${link}${saveLab}</div>`)
   .replace("img-src data: blob:","connect-src 'self'; img-src 'self' data: blob:")
   .replace("script-src 'unsafe-inline'","script-src 'self' 'unsafe-inline'")
   .replace('<title>',head+'\n<title>')

@@ -7,7 +7,7 @@ and checks the result independently. Replay an archived model policy, change
 one line or ask a vision model to write a new one.
 
 **[Open the 3D Stack Lab](https://ai4anything-lab.github.io/robo-showcase/lab/#lang=en&mode=both)** ·
-[Download for offline use](docs/assets/robo-lab.zip?raw=true) ·
+[Download for offline use](https://ai4anything-lab.github.io/robo-showcase/lab/robo-lab.zip) ·
 [简体中文](README.zh-CN.md) · [Contribute](CONTRIBUTING.md)
 
 [![Two simulated Panda arms on the same layout. One closes on empty space while the other lifts the red cube. Open the interactive 3D replay.](docs/assets/robo-lab.gif)](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1203&f=88&mode=both&lang=en)
