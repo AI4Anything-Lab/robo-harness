@@ -192,6 +192,13 @@ def test_resumed_session_sends_prior_tool_call_and_result_history_to_the_model(
         resumed_captured,
     ):
         wait_for_main_screen(resumed_child, timeout=15)
+        # The banner can appear while the previous transcript is still mounting.
+        wait_for_rendered_text(
+            resumed_child,
+            resumed_captured,
+            needle=f"Resumed session {session_id[:8]}",
+            timeout=10,
+        )
         resumed_child.send(RESUME_CONTINUE_PROMPT)
         resumed_child.send("\r")
 
