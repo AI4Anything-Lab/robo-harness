@@ -15,8 +15,9 @@ and onboarding for local commands.
 | Command | Purpose |
 |---|---|
 | `robo demo [lift\|stack\|pickplace]` | Execute saved policies, or a trusted file with `--policy` |
-| `robo bench [smoke\|variation\|stack\|stack100\|stack-next100]` | Run a [fixed simulation suite](offline-lab.md#run-a-suite) and checkpoint JSON, HTML, Markdown and JUnit |
+| `robo bench [smoke\|variation\|stack\|stack100\|stack-next100\|stack-release100\|stack-recovery100]` | Run a [fixed simulation suite](offline-lab.md#run-a-suite) and checkpoint JSON, HTML, Markdown and JUnit |
 | `robo compare SCENE [--baseline FILE] --candidate FILE --seeds N [N ...]` | Run paired simulations and write JSON, Markdown and paired replays when available |
+| `robo compare stack --release-mm MM --settle-steps N --seeds N [N ...]` | [Compare a release setting](release-lab.md) against the fixed Axis example. Integer offsets 24 to 30 mm and 3 to 7 retreat steps. Both flags replace the two file arguments |
 | `robo report DIR [--policies DIR] [--run ID]` | Render a local hardware trace as HTML |
 | `robo doctor [--json]` | Check package discovery and saved source hashes |
 | `robo --version` | Show the Robo checkout revision and upstream Vibe version |

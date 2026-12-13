@@ -1,4 +1,25 @@
 const labels={
+  referencePreview:['Preview of the original 30 mm and 24 mm pair. The selected recording is loading.','图中为原始 30 毫米与 24 毫米对照，所选记录正在加载。'],
+  tune:['Release lab','释放实验'],tuneShort:['Tune','调参'],stepUnit:['steps','步'],
+  tuneHeadline:['How fast can the stack settle?','最快多少周期能叠稳？'],
+  tuneAbout:['Layout 2025 · 35 MuJoCo recordings','布局 2025 · 35 次 MuJoCo 仿真回放'],
+  chosen:['Selection','当前参数'],tuneMetric:['Cell value','格内数值'],
+  height:['Target above support (mm)','高于支撑面的目标偏移（毫米）'],
+  wait:['Steps','步数'],waitLabel:['Settling steps on retreat','回撤稳定步数'],
+  gridLabel:['Recorded release outcomes','已录制的释放结果'],
+  threshold:['Pass requires release and 20 consecutive stable cycles.','通过条件为松开积木且连续稳定至少 20 个周期。'],
+  pickFast:['Fastest pass','最快通过'],replayPair:['Replay pair','回放对照'],resultsNew:['Next 100 layouts','新 100 个布局'],
+  tunedTitle:['Release comparison','释放参数对照'],
+  noAction:['No motion','未运动'],selected:['29 mm · 4 steps','29 mm · 4 步'],trim:['Outlier filter','过滤离群点'],
+  cloud:['Depth samples','深度采样'],cloudTitle:['Why did A stay still?','为什么 A 停在原地？'],
+  rawBand:['Original band','原始采样'],filteredBand:['Filtered band','过滤后'],
+  points:['Points kept','保留点数'],spread:['Y span','Y 轴跨度'],widthCheck:['Size check','尺寸检查'],
+  bandNote:['The red cube’s upper 3 mm contains one distant point. B keeps points within 40 mm of the mean along both axes, then applies the same size check. At least 90% of the points must remain.','红块顶部 3 毫米内有一个孤立点。B 保留 X 和 Y 两个方向距均值均不超过 40 毫米的点，要求至少保留 90%，再用原尺寸条件验收。'],
+  bandCaption:['Top view · RGB-D samples in millimetres','俯视 · RGB-D 采样，单位为毫米'],
+  releaseStudy:['Release study','释放实验数据'],recoveryStudy:['Filter study','过滤实验数据'],
+  newNote:['29 mm and 4 steps were selected on 2025. The filter was developed on 2297. Layouts 2300–2399 were evaluated after both policies were fixed.','29 毫米、4 步的组合由布局 2025 选出。过滤策略参考了布局 2297。两者固定后才测试 2300–2399。'],
+  followup:['Subsequent evaluations','后续复测'],openPair:['Open replay','查看回放'],
+
   lab:['Stack Lab','堆叠实验室'],language:['中文','English'],reproduce:['Reproduce','复现实验'],
   evidence:['Run evidence','实验记录'],compare:['Compare','对照'],leftOnly:['Baseline only','只看基线'],rightOnly:['Candidate only','只看候选'],
   arm:['Arm','全景'],gripper:['Gripper','夹爪'],top:['Top','俯视'],camera:['Camera','相机'],
@@ -42,6 +63,11 @@ const labels={
 };
 
 const examples={
+  2297:[
+    ['One outlier','一个离群点'],
+    ['Can one point stop the arm?','一个点能让机械臂停住吗？'],
+    ['A rejects the red cube’s apparent 90.28 mm span and never moves. B excludes one isolated depth sample. The remaining 46 points span 42.32 mm along Y.', 'A 测得红块跨度为 90.28 毫米，超出范围，全程未动。B 排除一个孤立深度点后，剩余 46 个点的 Y 轴跨度是 42.32 毫米。']
+  ],
   1203:[
     ['Missed grasp','抓空'],
     ['Why did the gripper miss?', '为什么会抓空？'],

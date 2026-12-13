@@ -350,6 +350,84 @@ nav button{font-size:11px}
 #scorePane #key{font-size:10px;gap:8px}
 }
 #viewer:fullscreen #stage{flex:1 1 auto;min-height:0;height:auto}
+.related{display:flex;flex-wrap:wrap;gap:0 16px}
+.related button,.linkButton{color:var(--green);min-height:32px;font-size:13px;gap:6px}
+.related button{margin:5px 0 9px}
+.related svg,.linkButton svg{width:16px}
+#tune{color:var(--green)}
+#tuning,#cloud{width:708px}
+.experiment{padding:16px 20px 18px}
+.experiment .line{flex-wrap:wrap}
+.experiment .views{border:1px solid var(--line);padding:2px;border-radius:6px}
+.experiment .views button{height:30px}
+.axisName{margin:16px 0 0 45px;text-align:center;font-weight:600;font-size:13px}
+#grid{table-layout:fixed;width:100%;border-spacing:5px;text-align:center}
+#grid th{color:var(--muted);font:600 13px/1.6 var(--mono)}
+#grid th:first-child{width:45px}
+#grid td{padding:0}
+#grid button{border:1px solid transparent;width:100%;height:39px;font:600 14px var(--mono);white-space:pre}
+#grid button[data-state=passed]{background:#def3ea;color:#085940}
+#grid button[data-state=failed]{background:#ffe7e1;color:#9a351e}
+#grid button:hover{border-color:currentColor}
+#grid button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink);background:white}
+#grid button:focus-visible{outline-offset:0}
+.experiment [data-state=passed]{color:#076947}
+.experiment [data-state=failed]{color:#a7331d}
+.legend,.studyLinks{font-size:12px;color:var(--muted);gap:5px 12px}
+.legend{padding-left:5px;margin-top:3px}
+.legend .cluster{gap:15px}
+.choiceInfo{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+#setting{font-size:18px}
+#settingState{font-size:13px;font-weight:600}
+#settingStats{display:block;margin-top:4px}
+.pairActions{margin:13px 0 12px;justify-content:flex-start;gap:10px}
+.pairActions button{font-size:13px;padding:8px 14px;min-height:38px}
+.pairActions button:not(.strong){border:1px solid var(--line)}
+.pairActions button.strong:hover{background:var(--green)}
+.shell{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--pale);padding:7px 9px 7px 13px;border-radius:5px}
+.shell code{overflow-wrap:anywhere;user-select:all;word-break:normal;font-size:11px}
+.studyLinks{margin-top:8px}
+#tuneCopied:empty{display:none}
+#plot{display:grid;align-items:center;grid-template-columns:1fr 170px;gap:12px;margin:14px 0}
+#points{width:100%;height:auto;display:block;font:12px var(--mono);background:var(--pale)}
+#readings{margin:0;display:flex;flex-direction:column;gap:2px}
+#readings dd{text-align:left;margin:0 0 10px;font-size:16px}
+#cloud p{font-size:13px}
+#cloud .pairActions{margin-bottom:0}
+#inspectLayout{margin:-8px 0 8px}
+#sets{flex-wrap:wrap}
+@media(max-width:1100px){nav{gap:12px;padding:0 14px;justify-content:space-between}nav button{font-size:13px;gap:5px}}
+@media(max-width:940px){nav button small{display:none}}
+@media(max-width:760px){nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 4px;padding:0 7px}nav button{min-height:37px;font-size:12px;line-height:1.2}}
+@media(max-width:620px){
+.experiment{padding:10px 12px 13px}
+#plot{display:block}
+#points{max-height:36dvh}
+#readings{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-flow:column;grid-template-rows:auto auto;margin-top:9px}
+#readings dd{font-size:13px;margin:0}
+#grid{border-spacing:3px}
+#grid th:first-child{width:34px;font-size:11px}
+#grid button{font-size:12px;height:36px}
+.axisName{margin-top:12px;margin-left:33px}
+#sets{display:grid;grid-template-columns:repeat(2,auto)}
+.experiment .views button,.pairActions button{font-size:12px;padding:6px 8px;gap:5px}
+#setting{font-size:16px}
+#settingStats,.shell code{font-size:11px}
+.legend,.studyLinks{font-size:11px}
+#logo span{display:none}
+}
+@media(max-width:400px){
+#grid{border-spacing:2px}
+#grid th:first-child{width:28px;font-size:10px}
+#grid button{font-size:11px;height:34px}
+.experiment{padding:10px 8px}
+#tuning h2,#cloud h2{font-size:15px;max-width:calc(100% - 42px)}
+.pairActions{gap:7px}
+.pairActions button{padding:7px;gap:4px}
+.pairActions svg{width:15px}
+header{padding:0 7px}
+header button{padding:0 6px}
+}
 </style>
 </head>
 <body>
@@ -357,6 +435,7 @@ nav button{font-size:11px}
 <h1 id="logo" class="cluster"><svg viewBox="0 0 256 256" aria-hidden="true"><path fill="#46966a" d="M118 70C92 66 66 48 58 20C85 17 112 34 128 59C131 33 149 12 177 8C181 34 163 60 139 72"/><path fill="#68b973" d="M126 65C116 43 116 24 128 8C143 25 143 48 135 68"/><path fill="#f65b41" d="M128 58C177 58 207 88 204 131C201 169 176 196 140 209L128 238L116 211C77 202 51 174 51 132C51 87 80 58 128 58Z"/><path fill="#17323b" d="M87 117H106V136H87V117ZM150 117H169V136H150V117Z"/><path d="M93 158C111 175 145 175 163 158" fill="none" stroke="#17323b" stroke-width="10" stroke-linecap="round"/></svg>Robo <span data-text="lab"></span></h1>
 <div class="cluster">
 <button id="language" data-tip="language"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span></span></button>
+<button id="tune" data-tip="tune" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span class="wide" data-text="tuneShort"></span></button>
 <button id="results" data-tip="scores" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/></svg><span class="wide">Stack100</span></button>
 <button id="repro" data-tip="reproduce"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></svg><span class="wide" data-text="reproduce"></span></button>
 <a id="repo" href="https://github.com/AI4Anything-Lab/robo-harness" target="_blank" rel="noreferrer" title="GitHub" aria-label="GitHub"><span>GitHub</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a>
@@ -402,7 +481,9 @@ nav button{font-size:11px}
 </div>
 <aside id="side">
 <div id="intro"><small id="seed"></small><h2 id="question"></h2><p id="desc"></p>
-<button id="compareCode"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg><span data-text="compareCode"></span></button></div>
+<div class="related"><button id="compareCode"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg><span data-text="compareCode"></span></button>
+<button id="tuneHere" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span data-text="tune"></span></button>
+<button id="depth" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/></svg><span data-text="cloud"></span></button></div></div>
 <section class="track" data-side="0">
 <div class="summary line"><div class="choice"><span class="letter">A</span><b class="name"></b></div><span class="status"></span></div>
 <div class="now line"><span class="move mono"></span><small class="time"></small></div>
@@ -447,14 +528,46 @@ nav button{font-size:11px}
 <div class="line"><small id="copied"></small><button id="copy" class="strong"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span data-text="copy"></span></button></div>
 <h3 data-text="evidence"></h3><div id="facts"></div>
 </div></dialog>
+<dialog id="tuning" aria-labelledby="tuneTitle">
+<div class="line head"><h2 id="tuneTitle" data-text="tuneHeadline"></h2><button id="tuneClose" class="icon" data-tip="close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+<div class="experiment">
+<div class="line">
+<small data-text="tuneAbout"></small>
+<div class="views" id="metrics" role="group" data-tip="tuneMetric">
+<button data-metric="cycles" data-text="cycles"></button><button data-metric="stable" data-text="stable"></button>
+</div></div>
+<p data-text="height" class="axisName"></p>
+<table id="grid" data-tip="gridLabel"></table>
+<div class="line legend"><span data-text="waitLabel"></span><div class="cluster"><span data-state="passed">✓ <span data-text="passed"></span></span><span data-state="failed">× <span data-text="failed"></span></span></div></div>
+<div class="line choiceInfo">
+<div role="status"><div class="cluster"><strong id="setting"></strong><span id="settingState"></span></div><small id="settingStats"></small></div>
+<button id="fastest" class="linkButton" data-text="pickFast"></button>
+</div>
+<div class="line pairActions">
+<button class="strong" id="tryRecipe"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg><span data-text="replayPair"></span></button>
+<button id="tuneCode"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg><span data-text="compareCode"></span></button>
+</div>
+<div class="shell"><code id="tuneCommand"></code><button id="tuneCopy" data-tip="copy" class="icon"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button></div>
+<div class="line studyLinks"><p data-text="threshold"></p><span id="tuneCopied" role="status"></span><button id="newScores" class="linkButton"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16v5"/><path d="M16 14v7"/><path d="M20 10v11"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18v3"/><path d="M8 14v7"/></svg><span data-text="resultsNew"></span></button></div>
+</div></dialog>
+<dialog id="cloud" aria-labelledby="cloudTitle">
+<div class="line head"><h2 id="cloudTitle" data-text="cloudTitle"></h2><button id="cloudClose" class="icon" data-tip="close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
+<div class="experiment">
+<div class="line"><small data-text="bandCaption"></small><div class="views" id="filters"><button data-filter="0" data-text="rawBand"></button><button data-filter="1" data-text="filteredBand"></button></div></div>
+<div id="plot"><svg viewBox="0 0 400 320" role="img" data-tip="cloud" id="points"></svg><dl id="readings" aria-live="polite"></dl></div>
+<p data-text="bandNote" class="muted"></p>
+<div class="line pairActions"><button id="cloudCode" class="strong"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m18 16 4-4-4-4"/><path d="m6 8-4 4 4 4"/><path d="m14.5 4-5 16"/></svg><span data-text="compareCode"></span></button><button id="cloudReplay" data-text="openPair"></button></div>
+</div></dialog>
 <dialog id="scores" aria-labelledby="scoreTitle">
 <div class="line head"><h2 data-text="scoreTitle" id="scoreTitle"></h2><button id="scoreClose" class="icon" data-tip="close"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div>
 <div id="scorePane">
 <p data-text="scoreIntro"></p>
 <div class="line">
 <div class="views" id="sets">
-<button data-set="stack100" data-text="originalSet"></button>
-<button data-set="stack-next100" data-text="freshSet"></button>
+<button data-set="stack100">2000–2099</button>
+<button data-set="stack-next100">2100–2199</button>
+<button data-set="stack-release100">2200–2299</button>
+<button data-set="stack-recovery100">2300–2399</button>
 </div>
 <label><span data-text="policy"></span><select id="policyPick"></select></label>
 </div>
@@ -463,7 +576,8 @@ nav button{font-size:11px}
 <div id="dots" class="dots"></div>
 <div class="line"><strong id="chosenSeed"></strong><span class="mono muted" id="chosenPolicy"></span></div>
 <table id="layout"><thead><tr><th data-text="policy"></th><th data-text="outcome"></th><th data-text="stableCount"></th><th data-text="cycles"></th></tr></thead><tbody></tbody></table>
-<p data-text="lowerNote"></p>
+<button id="inspectLayout" class="linkButton" data-text="openPair" hidden></button>
+<p id="suiteNote" data-text="lowerNote"></p>
 <a id="method" data-text="paper" href="https://github.com/AI4Anything-Lab/robo-harness/blob/main/docs/stack100.md" target="_blank" rel="noreferrer"></a>
 </div></dialog>
 <div id="message" hidden role="status"></div>

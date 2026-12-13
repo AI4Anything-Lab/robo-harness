@@ -101,8 +101,8 @@ def _track(report: dict[str, Any], capture: OrbitCapture) -> dict[str, Any]:
         len(capture.frames) != report["count"]
         or report["scene"] != "stack"
         or report["fps"] != _FPS
-        or not report["actions"]
-        or report["actions"][-1]["end"] + 2 != report["count"]
+        or (report["actions"][-1]["end"] if report["actions"] else 0) + 2
+        != report["count"]
     ):
         raise ValueError("3D capture did not match the recording")
     poses = capture.poses(_BODIES)
@@ -130,7 +130,7 @@ def build_case(
     reports: tuple[dict[str, Any], dict[str, Any]],
     captures: tuple[OrbitCapture, OrbitCapture],
 ) -> dict[str, Any]:
-    if not replay_ready(pair, *reports):
+    if not replay_ready(pair, *reports, allow_still=True):
         raise ValueError("Pair lacks aligned evidence")
     start = pair["baseline"]["initial_observation_sha256"]
     if not start or start != pair["candidate"]["initial_observation_sha256"]:

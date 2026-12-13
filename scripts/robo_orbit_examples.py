@@ -16,6 +16,7 @@ from vibe import VIBE_ROOT
 from vibe.cli.robo.commands import _trial, _verdict
 from vibe.cli.robo.orbit import build_case, write_orbit
 from vibe.hardware_sim._orbit import OrbitCapture
+from vibe.hardware_sim.demo import initial_observation_digest
 
 CASES = (
     (1203, None, "rgbd", "improvement"),
@@ -23,6 +24,7 @@ CASES = (
     (1217, "clearance", "axis", "inconclusive"),
     (1225, "clearance", "axis", "improvement"),
     (RELEASE_SEED, "axis", "gentle", "improvement"),
+    (2297, "selected", "trim", "improvement"),
 )
 
 
@@ -66,8 +68,25 @@ def capture(
     )
     case = build_case(pair, (ra, rb), (a, b))
     case["files"] = [reference, candidate]
+    if candidate == "trim":
+        case["cloud"] = top_band(base / "baseline", case["initial"])
+        if case["cloud"] != top_band(base / "candidate", case["initial"]):
+            raise ValueError("The observed red top bands do not match")
     print(seed, verdict, flush=True)
     return case, a.model
+
+
+def top_band(root: Path, start: str) -> list[list[float]]:
+    """Select the top band from the policy's first recorded observation."""
+    (path,) = (root / "policies").glob("*.steps.jsonl")
+    with path.open(encoding="utf-8") as stream:
+        step = json.loads(next(stream))
+    snapshot = step["output"]["state"]
+    if step["name"] != "observe" or initial_observation_digest(snapshot) != start:
+        raise ValueError("The first policy observation differs from the paired layout")
+    cloud = snapshot["perception"]
+    top = max(p[2] for p in cloud["points"])
+    return [p for p in cloud["points"] if top - 0.003 <= p[2] <= top]
 
 
 def verify_release(

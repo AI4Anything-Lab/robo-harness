@@ -149,7 +149,7 @@ try{
     await p.click('#full');
     await p.waitForFunction(()=>!document.fullscreenElement);
   }
-  for(const seed of [1203,1204,1217,1225,2025]){
+  for(const seed of [1203,1204,1217,1225,2025,2297]){
     await p.click('[data-case="'+seed+'"]');
     assert((await p.innerText('#seed')).includes(String(seed)));
     await fits(p);
@@ -177,9 +177,14 @@ try{
     for(const side of [0,1]){
       await p.locator('.code').nth(side).click();
       await fits(p);
-      assert.equal(await p.locator('#code .active').count(),1);
-      const line=await p.innerText('#code .active span');
-      assert((await p.locator('.code').nth(side).innerText()).startsWith('L'+line+' '));
+      if(seed===2297&&side===0){
+        assert.equal(await p.locator('#code .active').count(),0);
+        assert.equal(await p.innerText('.track[data-side="0"] .move'),'No motion');
+      }else{
+        assert.equal(await p.locator('#code .active').count(),1);
+        const line=await p.innerText('#code .active span');
+        assert((await p.locator('.code').nth(side).innerText()).startsWith('L'+line+' '));
+      }
       const local=join(scratch,'source.txt');
       await download(p,'#download',local);
       const hash=createHash('sha256').update(await readFile(local)).digest('hex');
@@ -199,15 +204,64 @@ try{
   await p.click('#results');
   await shot(p,'check-scores');
   assert.equal(await p.locator('#dots button').count(),100);
-  assert.equal(await p.locator('#totals tbody tr').count(),5);
+  assert.equal(await p.locator('#totals tbody tr').count(),7);
   await p.selectOption('#policyPick','rgbd');
   assert.equal(await p.locator('#dots [data-state=error]').count(),7);
   await p.click('#dots [data-index="21"]');
   assert((await p.innerText('#chosenSeed')).includes('2021'));
   assert((await p.innerText('#layout')).includes('Stopped'));
   await p.click('[data-set="stack-next100"]');
+  assert.equal(await p.locator('#totals tbody tr').count(),4);
+  await p.click('[data-set="stack-recovery100"]');
   assert.equal(await p.locator('#totals tbody tr').count(),2);
-  await p.click('#scoreClose');
+  await p.click('[data-set="stack-release100"]');
+  await p.selectOption('#policyPick','selected');
+  assert.equal(await p.locator('#dots [data-state=failed]').count(),1);
+  await p.click('#dots [data-index="97"]');
+  await p.click('#inspectLayout');
+  assert.equal(await p.locator('.track .status').allTextContents().then(x=>x.join('/')),'Failed/Passed');
+  await shot(p,'case-2297');
+  await p.click('#depth');
+  assert.equal(await p.locator('#points circle').count(),47);
+  assert((await p.innerText('#readings')).includes('90.277 mm'));
+  await shot(p,'raw-cloud');
+  await p.click('[data-filter="1"]');
+  assert.equal(await p.locator('#points circle').count(),46);
+  assert((await p.innerText('#readings')).includes('42.316 mm'));
+  await shot(p,'filtered-cloud');
+  await p.click('#cloudCode');
+  assert((await p.innerText('#patch')).includes('kept'));
+  await p.click('#changeClose');
+  await p.click('#tune');
+  assert.equal(await p.locator('#grid button').count(),35);
+  assert.equal(await p.locator('#grid button[data-state=passed]').count(),27);
+  assert.equal(await p.innerText('#setting'),'29 mm · 4 steps');
+  await shot(p,'grid-desktop');
+  await p.keyboard.press('ArrowUp');
+  assert.equal(await p.innerText('#settingState'),'Failed');
+  await p.click('[data-metric="stable"]');
+  assert.equal(await p.innerText('#grid [aria-pressed=true]'),'×19');
+  await p.click('#fastest');
+  const recipe='./robo compare stack --seeds 2025 --release-mm 29 --settle-steps 4 --orbit --open';
+  await p.click('#tuneCopy');
+  await p.waitForFunction(()=>document.querySelector('#tuneCopied').textContent==='Copied');
+  assert.equal(await p.evaluate(()=>navigator.clipboard.readText()),recipe);
+  await p.click('#tuneCode');
+  assert((await p.innerText('#patch')).includes('0.029'));
+  assert((await p.innerText('#patch')).includes('settle_steps=4'));
+  await p.locator('#patch .add button').first().click();
+  assert.equal(await p.inputValue('#seek'),'104');
+  await p.click('#repro');
+  assert.equal(await p.innerText('#cmd'),recipe);
+  await p.click('#dismiss');
+  const trialURL=await share(p);
+  assert(trialURL.includes('mm=29&steps=4'));
+  await shot(p,'selected-pair');
+  await p.click('#tuneHere');
+  await p.click('#grid button[data-recipe="30-5"]');
+  await p.click('#tuneCode');
+  assert.equal(await p.innerText('#patch'),'No line changes');
+  await p.click('#changeClose');
   await p.click('[data-case="1203"]');
   for(const width of [320,375,390,480,481,600,700,701,840,841,940,941,1024,1280,1440]){
     await p.setViewportSize({width,height:width<700?830:900});
@@ -222,8 +276,18 @@ try{
       await fits(p);
       await shot(p,'scores-'+width);
       await p.click('#scoreClose');
+      await p.click('#tune');
+      await fits(p);
+      await shot(p,'grid-zh-'+width);
+      await p.click('#tuneClose');
     }
     await p.click('#language');
+    if(width===320||width===390||width===701){
+      await p.click('#tune');
+      await fits(p);
+      await shot(p,'grid-en-'+width);
+      await p.click('#tuneClose');
+    }
   }
   await p.close();
   const offline=await context.newPage();
@@ -242,6 +306,16 @@ try{
   assert.equal(await offline.getAttribute('[data-camera=top]','aria-pressed'),'true');
   assert(Math.abs((await pixels(offline)).red-view.red)<15);
   await offline.close();
+  const tune=await context.newPage();
+  await tune.goto(url+'#lang=zh&seed=2025&mode=both&mm=27&steps=3&view=samples&f=133');
+  const exported=join(scratch,'tuned.html');
+  await download(tune,'#share',exported);
+  await tune.goto(pathToFileURL(exported).href);
+  assert.equal(await tune.inputValue('#seek'),'133');
+  assert.equal(await tune.innerText('.track[data-side="1"] .status'),'未通过');
+  await tune.click('#repro');
+  assert((await tune.innerText('#cmd')).includes('--release-mm 27 --settle-steps 3'));
+  await tune.close();
   const changed=await context.newPage();
   await changed.setViewportSize({width:320,height:710});
   await changed.goto(url+'#lang=zh&seed=2025&view=detail&mode=b&panel=changes');

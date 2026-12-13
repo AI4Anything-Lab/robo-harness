@@ -72,6 +72,7 @@ def test_published_lab_covers_both_failures_and_successes():
         1217: "inconclusive",
         1225: "improvement",
         2025: "improvement",
+        2297: "improvement",
     }
     assert data["benchmark"] == json.loads(
         (root / "docs/assets/stack100.json").read_bytes()
@@ -89,11 +90,15 @@ def test_published_lab_covers_both_failures_and_successes():
         assert len(bytes.fromhex(case["initial"])) == 32
         for side, source in zip(case["tracks"], case["files"], strict=True):
             poses = base64.b64decode(side["poses"], validate=True)
-            assert len(poses) == width * (1 + side["actions"][-1]["end"])
+            end = side["actions"][-1]["end"] if side["actions"] else 0
+            assert len(poses) == width * (1 + end)
             first.append(poses[:width])
             assert side["fps"] == 20
             assert side["samples"][0][0] == 0
-            assert side["samples"][-1][0] == side["actions"][-1]["end"]
+            assert side["samples"][-1][0] == end
+            if not side["actions"]:
+                assert case["seed"] == 2297 and source == "selected"
+                assert side["verification"] == "failed"
             expected = (
                 [(root / f"examples/robo/stack-{source}.py.txt").read_text()]
                 if source
@@ -109,3 +114,48 @@ def test_published_lab_covers_both_failures_and_successes():
                     hashlib.sha256(item["source"].encode()).hexdigest() == item["hash"]
                 )
         assert first[0] == first[1]
+
+
+def test_stationary_pose_needs_verified_evidence():
+    from vibe.cli.robo.comparison import replay_ready
+
+    trial = dict(
+        scene="stack",
+        clean=True,
+        cancelled=False,
+        error=None,
+        verification="failed",
+        actions=0,
+        cycles=0,
+        policy_sha256=["a" * 64],
+    )
+    pair = dict(seed=2297, baseline=trial, candidate=trial, same_observation=True)
+    still = dict(
+        scene="stack",
+        seed=2297,
+        verification="failed",
+        actions=[],
+        policies=[{"hash": "a" * 64}],
+        synced=False,
+        count=2,
+        frames=[[0, "first"], [1, "stop"]],
+    )
+    assert not replay_ready(pair, still, still)
+    assert replay_ready(pair, still, still, allow_still=True)
+    for change in (
+        dict(count=3),
+        dict(actions=[{}]),
+        dict(frames=[[0, "first"]]),
+        dict(policies=[]),
+    ):
+        assert not replay_ready(pair, {**still, **change}, still, allow_still=True)
+    for change in (
+        dict(clean=False),
+        dict(cancelled=True),
+        dict(actions=1),
+        dict(cycles=1),
+        dict(error="cancelled"),
+        dict(verification="unknown"),
+    ):
+        modified = {**pair, "baseline": {**trial, **change}}
+        assert not replay_ready(modified, still, still, allow_still=True)

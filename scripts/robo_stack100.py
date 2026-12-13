@@ -17,6 +17,8 @@ SUITES = {
 }
 RELEASE_SUITE = "stack-release100"
 RELEASE_FIRST = 2200
+RECOVERY_SUITE = "stack-recovery100"
+RECOVERY_FIRST = 2300
 SIZE = 100
 STABLE = 20
 CLEAN = dict(stop_ack=True, disarmed=True, released=True, closed=True, error=None)
@@ -98,7 +100,12 @@ def _episode(row: dict[str, Any]) -> dict[str, Any]:
 
 def read_run(path: Path, suite: str, sha: str | None = None) -> dict[str, Any]:
     data = json.loads(path.read_bytes())
-    first = RELEASE_FIRST if suite == RELEASE_SUITE else SUITES[suite][0]
+    if suite == RECOVERY_SUITE:
+        first = RECOVERY_FIRST
+    elif suite == RELEASE_SUITE:
+        first = RELEASE_FIRST
+    else:
+        first = SUITES[suite][0]
     hashes = data["policies"]["stack"]["sha256"]
     if len(hashes) != 1 or not re.fullmatch("[0-9a-f]{64}", hashes[0]):
         raise ValueError("Expected one reviewed local policy")
@@ -170,17 +177,21 @@ def pack(root: Path) -> dict[str, Any]:
     return payload
 
 
-def compare(path: Path, reference: str) -> None:
+def compare(path: Path, reference: str | None) -> None:
     summary = path / "bench.json" if path.is_dir() else path
     suite = json.loads(summary.read_bytes())["suite"]
     run = read_run(summary, suite)
-    asset = (
-        "stack-release"
-        if suite == RELEASE_SUITE or reference == "selected"
-        else "stack100"
-    )
+    reference = reference or ("selected" if suite == RECOVERY_SUITE else "axis")
+    if suite == RECOVERY_SUITE or reference == "trim":
+        asset = "stack-recovery"
+    elif suite == RELEASE_SUITE or reference == "selected":
+        asset = "stack-release"
+    else:
+        asset = "stack100"
     evidence = json.loads((ROOT / f"docs/assets/{asset}.json").read_bytes())
     benchmark = evidence["suites"][suite]
+    if reference not in benchmark["runs"]:
+        raise ValueError(f"No published {reference} result for {suite}")
     baseline = benchmark["runs"][reference]
     print(
         f"{suite}  {reference} {baseline['counts']['passed']}/{SIZE}  candidate {run['counts']['passed']}/{SIZE}"
@@ -233,9 +244,7 @@ def main() -> None:
         "compare", help="Compare a local suite with a published run"
     )
     diff.add_argument("path", type=Path)
-    diff.add_argument(
-        "--against", choices=["axis", "gentle", "selected"], default="axis"
-    )
+    diff.add_argument("--against", choices=["axis", "gentle", "selected", "trim"])
     args = parser.parse_args()
     try:
         if args.task == "variants":

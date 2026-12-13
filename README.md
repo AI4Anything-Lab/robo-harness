@@ -17,8 +17,9 @@ depth samples to find both cubes. Rotate the view, switch to **Top** or
 select a source line to inspect the decision. The browser replays recorded
 simulation data. No install, account or API key required.
 
-[Six millimetres that changed the result](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en) ·
-[Explore 700 trials](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en&panel=scores) ·
+[Try 35 release settings](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en&panel=tune) ·
+[Find the outlier](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=en&panel=cloud) ·
+[Explore 1,700 trials](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=en&panel=scores&layout=2297&policy=selected) ·
 [Agent videos](https://ai4anything-lab.github.io/robo-showcase/) ·
 [Model setup](docs/getting-started.md#2-configure-a-vision-model-and-simulator)
 
@@ -51,7 +52,30 @@ Runs stay in `robo-runs/` by default. Full HTML files include source code and
 camera samples. Review them before sharing. For a compact report use
 `./robo report RUN_DIR --summary-only --out summary.html`.
 
-## What changed in 6 mm?
+## Can you beat 134 cycles?
+
+[Pick a height and a wait time](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en&panel=tune).
+Each cell opens a recorded comparison against the same reference. Four
+settings tie at 134 control cycles on layout 2025. **29 mm and 4 steps**
+just clears the 20-cycle stability check. Recreate that pair locally.
+
+```sh
+./robo compare stack --seeds 2025 --release-mm 29 --settle-steps 4 --orbit --open
+```
+
+On 100 new layouts, this setting and both previous policies passed 99.
+[One depth sample](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=en&panel=cloud)
+explains the shared failure. On 2297 the red cube appears 90.28 mm wide
+along Y, so the arm stays still. Filtering one point brings that span to
+42.32 mm. [See the same arm complete the stack](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=en&f=90).
+
+The [filter](examples/robo/stack-trim.py.txt) was developed on 2297. On
+the next 100 layouts, both versions passed all 100. See the
+[study, limitations and reproduction commands](docs/release-lab.md) or
+[try a one-pair contribution](docs/release-lab.md#first-contribution).
+
+<details>
+<summary><strong>Earlier study · What changed in 6 mm?</strong></summary>
 
 In [layout 2025](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&f=117&lang=en),
 the red cube wobbles after release. The verifier requires 20 consecutive
@@ -75,14 +99,16 @@ The lower release cost 0.83 extra control cycles on average. These experiments
 measure saved policies in one workcell. All 700 runs used RGB-D with H1 off
 and zero model calls.
 
-**[First contribution · Can you use fewer cycles?](docs/stack100.md#first-contribution)**
-Start with one matched pair or try the full suite. See the
+[Try the original challenge](docs/stack100.md#first-contribution) with
+one matched pair or the full suite. See the
 [per-seed results](docs/assets/stack100.json), [method](docs/stack100.md) and
 [evaluation references](docs/robotics-references.md).
 
 ```sh
 ./robo bench stack100 --policy stack=examples/robo/stack-gentle.py.txt --no-video --open
 ```
+
+</details>
 
 <details>
 <summary><strong>Earlier experiments and portable reports</strong></summary>

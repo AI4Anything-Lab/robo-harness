@@ -3,6 +3,8 @@ import {readFile, readdir, stat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import {chromium} from 'playwright-core';
+import {unpackPoses,unpackStudy} from './web.js';
+import {hydrate,variants} from './release.js';
 
 const [, , root, archive]=process.argv;
 if(!root||!archive)throw Error('Pass the generated site directory and original HTML');
@@ -12,7 +14,7 @@ const index=await readFile(join(root,'index.html'),'utf8');
 const repository='https://github.com/AI4Anything-Lab/robo-harness';
 assert(index.includes('id="skipToCode" href="'+repository+'"'));
 assert(index.includes('id="offline" href="'+repository+'/blob/main/docs/assets/robo-lab.zip?raw=true"'));
-const core=extract(index);
+const core=unpackStudy(extract(index));
 const original=extract(await readFile(archive,'utf8'));
 const {assets,...expanded}=core;
 const unpack=async key=>JSON.parse(gunzipSync(await readFile(join(root,assets[key]))));
@@ -29,8 +31,22 @@ expanded.geometry.meshes=[
   ...await unpack('hand')
 ];
 for(const c of expanded.cases){
-  const poses=await unpack('poses-'+c.seed), samples=await unpack('camera-'+c.seed);
+  const poses=unpackPoses(await unpack('poses-'+c.seed)), samples=await unpack('camera-'+c.seed);
   c.tracks.forEach((t,i)=>{t.poses=poses[i];t.samples=samples[i]});
+}
+const recorded=variants(original.sweep,original.cases,false);
+const streamed=variants(expanded.sweep,expanded.cases,true);
+assert.equal(streamed.size,35);
+for(const [mm,band] of Object.entries(expanded.sweep.bands)){
+  band.poses=await unpack('poses-release-'+mm);
+  band.samples=await unpack('camera-release-'+mm);
+  for(const step of Object.keys(band.variants)){
+    const key=mm+'-'+step;
+    const c=streamed.get(key);
+    hydrate(expanded.sweep,c,false,band.poses);
+    hydrate(expanded.sweep,c,true,band.samples);
+    assert.deepEqual(c,recorded.get(key),'Reconstructed track '+key);
+  }
 }
 assert.deepEqual(expanded,original,'Split assets must recover the exact original evidence');
 const browser=await chromium.launch({
@@ -202,6 +218,25 @@ try{
   assert.equal(await early.locator('#seek').inputValue(),'105');
   await visual(early);
   await early.close();
+  const changing=await context.newPage();
+  let unblock;
+  const blocked=new Promise(resolve=>{unblock=resolve});
+  await changing.route('**/viewer-*.js',async route=>{await blocked;return route.fallback()});
+  await changing.goto(origin+'#lang=en&seed=1203',{waitUntil:'domcontentloaded'});
+  const before=await changing.getAttribute('#poster','src');
+  await changing.click('#tune');
+  await changing.click('#tryRecipe');
+  assert.notEqual(await changing.getAttribute('#poster','src'),before);
+  assert((await changing.innerText('#previewTitle')).includes('29 mm'));
+  await changing.click('#tune');
+  await changing.click('#grid [data-recipe="27-3"]');
+  await changing.click('#tuneCode');
+  unblock();
+  await ready(changing);
+  assert((await changing.innerText('#patch')).includes('0.027'));
+  await changing.click('#changeClose');
+  assert.equal(await changing.innerText('.track[data-side="1"] .status'),'Failed');
+  await changing.close();
   const broken=await context.newPage();
   await broken.route('**/viewer-*.js',r=>r.abort());
   await broken.goto(origin+'#lang=zh&seed=2025&panel=scores');
@@ -241,6 +276,51 @@ try{
   assert(await noGL.isVisible('#samples'));
   assert(await noGL.isDisabled('[data-camera=wide]'));
   assert(seen.includes(assets['camera-1203']));
+  const grid=await context.newPage();
+  await grid.goto(origin+'#seed=2025&panel=tune&lang=en&mode=both');
+  await ready(grid);
+  await grid.waitForSelector('#tuning:visible');
+  assert.equal(await grid.locator('#grid button').count(),35);
+  assert(!seen.includes(assets['poses-release-29']));
+  failOnce=assets['poses-release-29'];
+  await grid.click('#tryRecipe');
+  await grid.waitForSelector('#loadRetry:visible');
+  await grid.click('#loadRetry');
+  await ready(grid);
+  await visual(grid);
+  assert.equal(await grid.inputValue('#seek'),'104');
+  assert((await share(grid)).includes('mm=29&steps=4'));
+  await grid.click('[data-camera=samples]');
+  await ready(grid);
+  await grid.click('#jumps button:last-child');
+  for(const key of ['29-4','28-4','30-5','24-3','27-3']){
+    await grid.click('#tune');
+    await grid.click('#grid button[data-recipe="'+key+'"]');
+    await grid.click('#tryRecipe');
+    await ready(grid);
+    await grid.click('#jumps button:last-child');
+    const [i,v]=recorded.get(key).tracks[1].samples.at(-1);
+    const state=await grid.locator('#samples img').last().evaluate(img=>[Number(img.dataset.sample),img.src.split(',')[1]]);
+    assert.deepEqual(state,[i,v],key);
+  }
+  await grid.click('#tune');
+  await grid.click('#newScores');
+  assert((await grid.innerText('#chosenSeed')).includes('2297'));
+  await grid.click('#inspectLayout');
+  await ready(grid);
+  await grid.click('#depth');
+  await grid.click('[data-filter="1"]');
+  assert((await grid.innerText('#readings')).includes('42.316'));
+  await grid.close();
+  const safe=await context.newPage();
+  await safe.goto(origin+'#seed=2025&mm=__proto__&steps=4&lang=zh');
+  await ready(safe);
+  assert.equal(await safe.innerText('#question'),'降低 6 毫米有何不同？');
+  await safe.goto(origin+'#seed=2025&mm=29&steps=4&lang=zh&panel=changes');
+  await safe.reload();
+  await ready(safe);
+  assert((await safe.innerText('#patch')).includes('0.029'));
+  await safe.close();
   assert.deepEqual(bad,[]);
   console.log('Exact data reconstruction, preview, retry, pose, races, script failure, cameras, 3D and fallbacks passed');
 }finally{

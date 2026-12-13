@@ -11,6 +11,8 @@ from typing import Any
 
 from scripts.robo_release import CONTROLS, SEED, choose, save
 from scripts.robo_stack100 import (
+    RECOVERY_FIRST,
+    RECOVERY_SUITE,
     RELEASE_FIRST,
     RELEASE_SUITE,
     ROOT,
@@ -85,38 +87,60 @@ def _track_digest(track: Json) -> str:
     return sha256(blob.encode()).hexdigest()
 
 
+def _evaluations(
+    directory: Path, previous: Json, suite: str, names: tuple[str, ...], metadata: Json
+) -> Json:
+    previous_set = previous["suites"].get(suite)
+    starts = previous_set["initial_observation_sha256"] if previous_set else []
+    runs = {}
+    for name in names:
+        path = directory / f"{suite}-{name}/bench.json"
+        run = read_run(path, suite, sha256(policy(name)).hexdigest())
+        for key in ("source", "environment"):
+            value = run.pop(key)
+            if metadata.setdefault(key, value) != value:
+                raise ValueError(f"Inconsistent {key} in {path}")
+        observations = run.pop("starts")
+        if (starts and observations != starts) or len(set(observations)) != len(
+            observations
+        ):
+            raise ValueError(f"Unmatched observations in {path}")
+        starts = observations
+        runs[name] = run
+    first = (
+        previous_set["first_seed"]
+        if previous_set
+        else {RELEASE_SUITE: RELEASE_FIRST, RECOVERY_SUITE: RECOVERY_FIRST}[suite]
+    )
+    return dict(first_seed=first, initial_observation_sha256=starts, runs=runs)
+
+
+def recovery(directory: Path) -> Json:
+    previous = json.loads((ROOT / "docs/assets/stack-release.json").read_bytes())
+    metadata: Json = {}
+    suites = {
+        key: _evaluations(directory, previous, key, ("trim",), metadata)
+        for key in previous["suites"]
+    }
+    suites[RECOVERY_SUITE] = _evaluations(
+        directory, previous, RECOVERY_SUITE, ("selected", "trim"), metadata
+    )
+    return dict(version=1, **metadata, suites=suites)
+
+
 def study(directory: Path) -> Json:
     history = json.loads((ROOT / "docs/assets/stack100.json").read_bytes())
     grid = _grid(directory / "capture", history["suites"]["stack100"])
     selected = choose(grid["rows"])
-    suites: Json = {}
-    for suite in [*SUITES, RELEASE_SUITE]:
-        original = history["suites"].get(suite)
-        starts = original["initial_observation_sha256"] if original else []
-        names = ("axis", "gentle", "selected") if not original else ("selected",)
-        runs = {}
-        for name in names:
-            digest = (
-                selected["policy_sha256"]
-                if name == "selected"
-                else sha256(policy(name)).hexdigest()
-            )
-            path = directory / f"{suite}-{name}/bench.json"
-            run = read_run(path, suite, digest)
-            if any(run.pop(k) != grid[k] for k in ("environment", "source")):
-                raise ValueError(f"Inconsistent source or environment in {path}")
-            observations = run.pop("starts")
-            if (starts and observations != starts) or len(set(observations)) != len(
-                observations
-            ):
-                raise ValueError(f"Unmatched observations in {path}")
-            starts = observations
-            runs[name] = run
-        suites[suite] = dict(
-            first_seed=original["first_seed"] if original else RELEASE_FIRST,
-            initial_observation_sha256=starts,
-            runs=runs,
-        )
+    if sha256(policy("selected")).hexdigest() != selected["policy_sha256"]:
+        raise ValueError("The selected file does not match the winning recipe")
+    suites = {
+        key: _evaluations(directory, history, key, ("selected",), grid)
+        for key in SUITES
+    }
+    suites[RELEASE_SUITE] = _evaluations(
+        directory, history, RELEASE_SUITE, ("axis", "gentle", "selected"), grid
+    )
     row = suites["stack100"]["runs"]["selected"]["results"][
         SEED - SUITES["stack100"][0]
     ]
@@ -180,22 +204,27 @@ def playback(root: Path, trial: Json, evidence: Json) -> Json:
         mm: _band(root, axis, [r for r in grid["rows"] if r["mm"] == mm], prefix)
         for mm in HEIGHTS
     }
-    validation = evidence["suites"][RELEASE_SUITE]
-    scores = {}
-    for name, run in validation["runs"].items():
-        scores[name] = dict(
-            counts=run["counts"],
-            results=[
-                {k: row[k] for k in ("status", "stable_cycles", "cycles")}
-                for row in run["results"]
-            ],
-        )
+    followup = json.loads((ROOT / "docs/assets/stack-recovery.json").read_bytes())
+    scores: Json = {}
+    for source in (evidence, followup):
+        for name, suite in source["suites"].items():
+            group = scores.setdefault(
+                name, dict(first_seed=suite["first_seed"], runs={})
+            )
+            for key, run in suite["runs"].items():
+                group["runs"][key] = dict(
+                    counts=run["counts"],
+                    results=[
+                        {k: row[k] for k in ("status", "stable_cycles", "cycles")}
+                        for row in run["results"]
+                    ],
+                )
     return dict(
         seed=grid["seed"],
         selected=grid["selected"],
         bands=bands,
         prefix=prefix,
-        validation=dict(first_seed=validation["first_seed"], runs=scores),
+        scores=scores,
     )
 
 
@@ -203,8 +232,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--recovery", action="store_true", help="Validate the five outlier-filter runs"
+    )
     args = parser.parse_args()
-    save(args.output, study(args.directory))
+    save(
+        args.output,
+        recovery(args.directory) if args.recovery else study(args.directory),
+    )
 
 
 if __name__ == "__main__":

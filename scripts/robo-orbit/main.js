@@ -1,14 +1,17 @@
 import {tr,story} from './words.js';
-import {createLoader,localizeStatus} from './web.js';
+import {createLoader,localizeStatus,unpackStudy} from './web.js';
+import {showBand} from './band.js';
+import {commandFor,createExperiment,cycles as finalFrame,recipeKey,stable,variants} from './release.js';
 import {createComparison} from './changes.js';
 
 const $=id=>document.getElementById(id);
 const all=s=>[...document.querySelectorAll(s)];
-const data=JSON.parse($('data').textContent);
+const data=unpackStudy(JSON.parse($('data').textContent));
 const cases=data.cases;
 const icons={play:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>',pause:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></svg>',passed:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',failed:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>',unknown:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',error:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',max:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>',min:'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>'};
 const hosted=/^https?:$/.test(location.protocol);
 let waiting=!!(hosted&&data.assets);
+const recipes=variants(data.sweep,cases,waiting);
 const initial=new URLSearchParams(location.hash.slice(1)||document.documentElement.dataset.view);
 // Save the original, self-contained file without transient UI state or paths.
 const original=hosted?null:document.documentElement.cloneNode(true);
@@ -19,7 +22,6 @@ let animation=null, startTime, startFrame, selected, noticeTimer;
 const t=key=>tr(key,lang);
 const activeTracks=()=>mode==='both'?[0,1]:[mode==='a'?0:1];
 const limit=(v,min,max)=>Math.min(Math.max(v,min),max);
-const finalFrame=track=>track.actions.at(-1).end;
 const sampleAt=(track,n)=>track.samples.findLast(([idx])=>idx<=n)||track.samples[0];
 function shownFrame(track){
   const at=Math.min(frame,finalFrame(track));
@@ -28,7 +30,13 @@ function shownFrame(track){
 const seconds=n=>(n/20).toFixed(2);
 const moment=(track,n)=>track.actions.find(a=>n<=a.end)||track.actions.at(-1);
 const word=(key,value)=>key+' '+value;
-const label=i=>t(current.files ? current.files[i]||'saved' : i?'candidate':'baseline');
+function label(i){
+  if(current.release){
+    const {mm,steps}=i?current.release:{mm:30,steps:5};
+    return mm+' mm · '+steps+' '+t('stepUnit');
+  }
+  return t(current.files ? current.files[i]||'saved' : i?'candidate':'baseline');
+}
 
 function tooltip(el,key){
   const name=t(key);
@@ -68,6 +76,9 @@ function localize(){
   for(const node of all('[data-tip]'))tooltip(node,node.dataset.tip);
   $('language').querySelector('span').textContent=t('language');
   $('results').hidden=!data.benchmark;
+  $('tune').hidden=!data.sweep;
+  $('tuneHere').hidden=!data.sweep||current.seed!==data.sweep.seed;
+  $('depth').hidden=!current.cloud;
   if(!hosted){
     $('share').querySelector('span').textContent=t('saveView');
     tooltip($('share'),'saveTip');
@@ -78,23 +89,35 @@ function localize(){
     const b=el($('cases'),'button',data.curated?story(c.seed,lang)?.[0]:t('pair'));
     el(b,'small',c.seed);
     b.dataset.case=c.seed;
-    b.setAttribute('aria-pressed',c===current);
+    b.setAttribute('aria-pressed',c.seed===current.seed);
     b.onclick=()=>changeView(c,camera,()=>selectCase(c));
   }
   const copy=data.curated ? story(current.seed,lang) : null;
   if(waiting){
-    $('previewTitle').textContent=copy[1];
-    $('previewNote').textContent=copy[2];
+    document.dispatchEvent(new CustomEvent('layout-preview',{detail:current.seed}));
+    $('previewTitle').textContent=current.grid?t('tunedTitle')+' · '+label(1):copy[1];
+    $('previewNote').textContent=current.grid?t('referencePreview'):copy[2];
     $('poster').alt=copy[1];
     $('caseNumber').textContent=t('seed')+' '+current.seed;
     $('leftName').textContent='A · '+label(0);
-    $('rightName').textContent='B · '+label(1);
+    $('rightName').textContent='B · '+(current.grid?t('gentle'):label(1));
+    if(current.grid){
+      $('leftName').textContent='A · '+t('axis');
+      $('rightName').textContent='B · 24 mm · 5 '+t('stepUnit');
+    }
     $('offline').textContent=lang?'离线包 ↗':'Offline ZIP ↗';
-    if($('pendingTime').textContent)queueTime();
+    if(current.grid||$('pendingTime').textContent)queueTime();
   }
   $('seed').textContent=word(t('seed'),current.seed)+'  /  '+t('matched');
   $('question').textContent=copy?.[1]||t('pair');
   $('desc').textContent=copy?.[2]||t('note');
+  if(current.release){
+    const [a,b]=current.tracks;
+    $('question').textContent=t('tunedTitle');
+    const counts=track=>track.error?'–':finalFrame(track);
+    $('desc').textContent=[t('cycles')+'  '+counts(a)+' → '+counts(b),
+      t('stable')+'  '+(stable(a)??'–')+' → '+(stable(b)??'–')].join('   ·   ')+'  '+t('threshold');
+  }
   $('meta').textContent=t('replay')+' · MuJoCo '+data.mujoco+' · 20 Hz · '+t('zero');
   $('jumps').replaceChildren();
   for(const [name,n] of jumps){
@@ -122,7 +145,8 @@ function selectCase(c,stamp=null) {
   current=c;
   last=Math.max(...c.tracks.map(finalFrame));
   $('seek').max=last;
-  const reference=c.tracks[1].actions;
+  $('play').disabled=$('seek').disabled=$('speed').disabled=last===0;
+  const reference=(c.tracks[1].actions.length?c.tracks[1]:c.tracks[0]).actions;
   const firstClose=reference.findIndex(a=>a.name==='gripper_close');
   const release=reference.findLastIndex(a=>a.name==='gripper_open');
   jumps=[['first',0]];
@@ -132,7 +156,7 @@ function selectCase(c,stamp=null) {
   if(release>firstClose && release>0)jumps.push(['release',reference[release].end]);
   jumps.push(['finish',last]);
   jumps=jumps.filter(([,n],j)=>!j || n>jumps[j-1][1]);
-  const featured=data.curated ? ({1203:88,1204:70,1217:47,1225:last,2025:117})[c.seed] : null;
+  const featured=data.curated ? ({1203:88,1204:70,1217:47,1225:last,2025:117,2297:90})[c.seed] : null;
   frame=limit(stamp??featured??jumps.find(([key])=>key==='lift')?.[1]??last,0,last);
   localize();
   draw();
@@ -161,25 +185,26 @@ function draw() {
     const overlay=$('overlay').children[i], img=$('samples').children[i], panel=all('.track')[i];
     overlay.hidden=img.hidden=!visible.includes(i);
     const lastStep=f===finalFrame(track);
-    const event=String(j+1).padStart(2,'0')+'  '+t(a.name);
+    const event=a?String(j+1).padStart(2,'0')+'  '+t(a.name):t('noAction');
     if(samples){
       const [sample,image]=sampleAt(track,f);
-      if(visible.includes(i) && (img.dataset.sample!==String(sample)||img.dataset.seed!==String(current.seed))){
+      if(visible.includes(i) && (img.dataset.sample!==String(sample)||img.dataset.seed!==String(current.seed)||img.dataset.frameSource!==recipeKey(current))){
         img.dataset.sample=sample;
         img.dataset.seed=current.seed;
+        img.dataset.frameSource=recipeKey(current);
         img.src='data:image/webp;base64,'+image;
       }
       overlay.querySelector('.caption').textContent=t('camera')+' · '+seconds(sample)+' s';
     }else{
-      overlay.querySelector('.caption').textContent=(camera==='top'?t('fingers'):event)+' · '+seconds(f)+' s';
+      overlay.querySelector('.caption').textContent=(a&&camera==='top'?t('fingers'):event)+' · '+seconds(f)+' s';
     }
     panel.querySelector('.move').textContent=event;
     panel.querySelector('.time').textContent=seconds(f)+' s';
-    const line=track.policies[a.policy]?.source?.split('\n')[a.line-1]?.trim()||a.name;
+    const line=a?(track.policies[a.policy]?.source?.split('\n')[a.line-1]?.trim()||a.name):t('viewCode');
     const code=panel.querySelector('.code');
-    code.querySelector('code').textContent='L'+a.line+'  '+line;
+    code.querySelector('code').textContent=a?'L'+a.line+'  '+line:line;
     code.title=line;
-    code.setAttribute('aria-label',t('viewCode')+' '+label(i)+' L'+a.line);
+    code.setAttribute('aria-label',t('viewCode')+' '+label(i)+(a?' L'+a.line:''));
     overlay.dataset.frame=f;
     overlay.dataset.held=lastStep;
   });
@@ -220,7 +245,7 @@ const showChanges=createComparison({t,seconds,seek:n=>{
 }});
 $('compareCode').onclick=()=>{
   setPlaying(false);
-  const indices=current.tracks.map(track=>moment(track,shownFrame(track)).policy);
+  const indices=current.tracks.map(track=>moment(track,shownFrame(track))?.policy??0);
   showChanges(current.tracks,indices,[label(0),label(1)]);
 };
 function openSource(i){
@@ -229,7 +254,7 @@ function openSource(i){
   const a=moment(selected,shownFrame(selected));
   $('files').replaceChildren();
   selected.policies.forEach((p,j)=>$('files').add(new Option(t('policy')+' '+(j+1),j)));
-  $('files').selectedIndex=a.policy;
+  $('files').selectedIndex=a?.policy??0;
   $('codeTitle').textContent=label(i);
   $('source').showModal();
   showCode();
@@ -243,7 +268,7 @@ function showCode(){
     const line=el($('code'),'div');
     el(line,'span',j+1);
     line.append(s);
-    if(a.policy===idx&&j+1===a.line)line.className='active';
+    if(a?.policy===idx&&j+1===a.line)line.className='active';
   });
   $('digest').textContent='SHA-256  '+file.hash;
   const match=$('code').querySelector('.active');
@@ -261,16 +286,12 @@ $('download').onclick=()=>{
 };
 $('close').onclick=()=>$('source').close();
 $('dismiss').onclick=()=>$('details').close();
-function command(){
-  const names=current.files?.map(file=>file?'examples/robo/stack-'+file+'.py.txt':null)||
-    [current.tracks[0].mode==='custom'?'baseline.py':null,'candidate.py'];
-  return './robo compare stack --seeds '+current.seed+(names[0]?' --baseline '+names[0]:'')+' --candidate '+names[1]+' --orbit --open';
-}
+function command(){return commandFor(current)}
 function details(){
   setPlaying(false);
   $('cmd').textContent=command();
   $('checkout').href=$('repo').href;
-  $('disclosure').textContent=t(data.curated?'originals':'local');
+  $('disclosure').textContent=t(data.curated||current.release?'originals':'local');
   $('copied').textContent='';
   const facts=$('facts');
   facts.replaceChildren();
@@ -298,6 +319,14 @@ async function copyText(value){
 }
 $('copy').onclick=async()=>{$('copied').textContent=t(await copyText(command())?'copied':'failedCopy')};
 $('info').onclick=$('repro').onclick=details;
+const suites={};
+for(const sets of [data.benchmark?.suites,data.sweep?.scores]){
+  for(const [name,suite] of Object.entries(sets||{})){
+    suites[name]??={first_seed:suite.first_seed,runs:{}};
+    Object.assign(suites[name].runs,suite.runs);
+  }
+}
+for(const b of all('[data-set]'))b.hidden=!suites[b.dataset.set];
 let suiteName='stack100',policyName='axis',layoutIndex=25;
 function scoreName(key){
   return t(key==='axis'?'axis5':key);
@@ -307,11 +336,18 @@ function scoreState(key){
 }
 function selectLayout(index){
   layoutIndex=index;
-  const suite=data.benchmark.suites[suiteName];
+  const suite=suites[suiteName];
   const table=$('layout').tBodies[0];
   table.replaceChildren();
   $('chosenSeed').textContent=t('seed')+' '+(suite.first_seed+index);
   $('chosenPolicy').textContent=scoreName(policyName);
+  const example=cases.find(c=>c.seed===suite.first_seed+index);
+  $('inspectLayout').hidden=!example;
+  $('inspectLayout').onclick=()=>{
+    $('scores').close();
+    const tuned=example.seed===data.sweep?.seed&&policyName==='selected';
+    openPair(tuned?recipes.get(data.sweep.selected.join('-')):example,false);
+  };
   markGroup('dots','index',String(index));
   for(const [key,run] of Object.entries(suite.runs)){
     const row=el(table,'tr');
@@ -323,13 +359,16 @@ function selectLayout(index){
   }
 }
 function scores(){
-  const suite=data.benchmark.suites[suiteName];
+  const suite=suites[suiteName];
   markGroup('sets','set',suiteName);
   const select=$('policyPick');
   const totals=$('totals').tBodies[0];
   select.replaceChildren();
   totals.replaceChildren();
-  if(!suite.runs[policyName])policyName='axis';
+  if(!suite.runs[policyName])policyName=suite.runs.axis?'axis':'selected';
+  const recent=['stack-release100','stack-recovery100'].includes(suiteName)||['trim','selected'].includes(policyName);
+  $('suiteNote').textContent=t(data.sweep?'newNote':'lowerNote');
+  $('method').href=$('repo').href+'/blob/main/docs/'+(recent?'release-lab':'stack100')+'.md';
   const states=['passed','failed','error'];
   const marks=['✓','×','!'];
   $('key').replaceChildren();
@@ -366,9 +405,44 @@ $('results').onclick=()=>{
   $('scores').showModal();
 };
 $('scoreClose').onclick=()=>$('scores').close();
+function releaseResults(){
+  suiteName='stack-release100';
+  policyName='selected';
+  layoutIndex=97;
+  $('results').click();
+}
+function openPair(pair,code){
+  mode='both';
+  const stamp=pair.grid?pair.tracks[1].actions.at(-3).end:null;
+  const reveal=()=>{
+    selectCase(pair,stamp);
+    if(code)$('compareCode').click();
+    else if(!waiting)$('viewer').scrollIntoView({block:'nearest'});
+  };
+  if(waiting){
+    reveal();
+    if(loader)changeView(pair,camera,start);
+  }else changeView(pair,camera,reveal);
+}
+if(data.sweep){
+  const open=createExperiment({$,t,entries:recipes,sweep:data.sweep,show:openPair,copy:copyText,results:releaseResults});
+  $('tune').onclick=$('tuneHere').onclick=()=>{setPlaying(false);open(current)};
+}
+$('depth').onclick=()=>{
+  setPlaying(false);
+  showBand($,t,current.cloud);
+  $('cloud').showModal();
+};
+$('cloudClose').onclick=()=>$('cloud').close();
+$('cloudCode').onclick=()=>{$('cloud').close();$('compareCode').click()};
+$('cloudReplay').onclick=()=>{$('cloud').close();mode='both';seek(0);if(!waiting){$('viewer').scrollIntoView({block:'nearest'});setPlaying(true)}else queueTime()};
 $('share').onclick=async()=>{
   setPlaying(false);
   const hash=new URLSearchParams({seed:current.seed,f:frame,view:camera,mode,lang:lang?'zh':'en'});
+  if(current.grid){
+    hash.set('mm',current.release.mm);
+    hash.set('steps',current.release.steps);
+  }
   if(camera!=='samples')hash.set('pose',scene.pose());
   if(hosted){
     notice(t(await copyText(location.origin+location.pathname+'#'+hash)?'copied':'failedCopy'));
@@ -424,11 +498,22 @@ function changeView(c,view,show){
 }
 if(['a','both','b'].includes(initial.get('mode')))mode=initial.get('mode');
 if(['detail','wide','top','samples'].includes(initial.get('view')))camera=initial.get('view');
-const c=cases.find(c=>String(c.seed)===initial.get('seed'))||cases[0];
+const requested=cases.find(c=>String(c.seed)===initial.get('seed'))||cases[0];
+const c=(requested.seed===data.sweep?.seed&&recipes.get(initial.get('mm')+'-'+initial.get('steps')))||requested;
 const stamp=/^\d+$/.test(initial.get('f'))?Number(initial.get('f')):null;
 function initialPanel(){
   if(initial.get('panel')==='changes')$('compareCode').click();
-  if(initial.get('panel')==='scores'&&data.benchmark)$('results').click();
+  if(initial.get('panel')==='scores'&&data.benchmark){
+    const seed=Number(initial.get('layout'));
+    const match=Object.entries(suites).find(([,s])=>Number.isInteger(seed)&&seed>=s.first_seed&&seed<s.first_seed+100);
+    if(match){
+      suiteName=match[0];layoutIndex=seed-match[1].first_seed;
+      if(Object.hasOwn(match[1].runs,initial.get('policy')))policyName=initial.get('policy');
+    }
+    $('results').click();
+  }
+  if(initial.get('panel')==='tune'&&data.sweep)$('tune').click();
+  if(initial.get('panel')==='cloud'&&current.cloud)$('depth').click();
 }
 function start(){
   if(waiting){
@@ -458,15 +543,15 @@ async function boot(){
     scene=createScene($('surface'),data.geometry);
   }catch{scene=null}
   // The single-file CLI export bundles the scene and never fetches resources.
-  if(waiting)loader=createLoader(data.assets,scene,()=>lang);
+  if(waiting)loader=createLoader(data.assets,scene,()=>lang,data.sweep);
   if(!scene)fallback();
   $('surface').addEventListener('webglcontextlost',e=>{
     e.preventDefault();
     // Keep the inert scene available to controls until camera data arrives.
     if(waiting)scene=null;
     fallback();
-    if(waiting)changeView(c,'samples',start);
+    if(waiting)changeView(current,'samples',start);
   });
-  changeView(c,camera,start);
+  changeView(current??c,camera,start);
 }
 boot();

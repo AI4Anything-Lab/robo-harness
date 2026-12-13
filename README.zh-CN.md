@@ -10,7 +10,7 @@ Robo 是一个开源机器人智能体运行框架。用 MuJoCo 执行策略，�
 
 画面停在 **4.40 秒**。A 沿用上一布局的固定坐标，B 从深度数据估算两块积木的位置。拖动旋转视角，切到「俯视」看夹指位置，或点击动作对应的源码。网页回放的是已记录的仿真，无需安装、注册或配置 API Key。
 
-[看降低 6 毫米的区别](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=zh) · [查看 700 次仿真结果](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=zh&panel=scores) · [自主任务录像](https://ai4anything-lab.github.io/robo-showcase/) · [接入视觉模型](docs/getting-started.md#2-configure-a-vision-model-and-simulator)
+[试 35 组释放参数](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=zh&panel=tune) · [找出离群点](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=zh&panel=cloud) · [查 1,700 次评测](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=zh&panel=scores&layout=2297&policy=selected) · [自主任务录像](https://ai4anything-lab.github.io/robo-showcase/) · [接入视觉模型](docs/getting-started.md#2-configure-a-vision-model-and-simulator)
 
 ## 在本机复现抓空
 
@@ -34,7 +34,20 @@ cd robo-harness
 
 运行产物默认保存在 `robo-runs/`。完整 HTML 包含策略源码和相机采样，分享前请检查。只需要摘要时使用 `./robo report RUN_DIR --summary-only --out summary.html`。
 
-## 降低 6 毫米改变了什么
+## 能比 134 个周期更快吗？
+
+[选一个高度和等待步数](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=zh&panel=tune)，查看它与基线的回放，或者点「对比代码」从源码跳到对应动作。布局 2025 上有四组参数并列最快，都是 134 个控制周期。**29 毫米、等 4 步**刚好达到连续稳定 20 个周期的要求。在本机重新跑这一对仿真只需一条命令。
+
+```sh
+./robo compare stack --seeds 2025 --release-mm 29 --settle-steps 4 --orbit --open
+```
+
+在 100 个新布局上，这组参数和两条旧策略都通过了 99 次。它们在布局 2297 上都没动。[切换过滤前后的深度采样](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=zh&panel=cloud)，可以看到一个孤立点把红块在 Y 轴上的跨度拉到了 90.28 毫米。去掉它后跨度为 42.32 毫米，[机械臂完成了堆叠](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&lang=zh&f=90)。
+
+[过滤策略](examples/robo/stack-trim.py.txt)参考了 2297 的失败记录。随后在 2300 至 2399 的新布局上，过滤前后都通过了 100 次。[实验数据与复现方法](docs/release-lab.md) · [从一对仿真开始贡献](docs/release-lab.md#first-contribution)
+
+<details>
+<summary><strong>前期实验 · 降低 6 毫米改变了什么</strong></summary>
 
 在[布局 2025](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&f=117&lang=zh) 中，红块松开后会晃动。独立验收要求连续稳定 20 个周期。把释放目标降低 6 毫米后，连续稳定周期从 14 增至 25，这一次总控制周期增加了 2 个。
 
@@ -55,6 +68,8 @@ cd robo-harness
 ```sh
 ./robo bench stack100 --policy stack=examples/robo/stack-gentle.py.txt --no-video --open
 ```
+
+</details>
 
 <details>
 <summary><strong>早期实验和免安装报告</strong></summary>

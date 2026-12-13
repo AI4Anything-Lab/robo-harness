@@ -117,7 +117,9 @@ These subcommands bypass onboarding, model services and configured hardware.
 - `bench --list` lists fixed simulation suites. `bench smoke --open` checks the
   three reference seeds. Use `bench variation` for nine trials or `bench stack`
   for five Stack cases. `bench stack100` fixes seeds 2000–2099 and
-  `bench stack-next100` fixes 2100–2199. Use --no-video for long runs.
+  `bench stack-next100` fixes 2100–2199. The two later suites are
+  `stack-release100` (2200–2299) and `stack-recovery100` (2300–2399).
+  Use --no-video for long runs.
   Override one sequence per scene with --policy SCENE=FILE.
   --out NEW_DIR writes plan.json, bench.json, bench.html, bench.md and junit.xml.
   --json prints the summary. --no-video retains sensor evidence. Count all
@@ -131,6 +133,9 @@ These subcommands bypass onboarding, model services and configured hardware.
   A single eligible pair opens in 3D with --open. Otherwise open the index.
   The page contains policy source, camera samples and scene geometry.
   Review comparison.md for a PR. Check independent verdicts and cleanup separately.
+- `compare stack --seeds 2025 --release-mm 29 --settle-steps 4 --orbit --open`
+  compares a recorded recipe against Axis in two fresh simulations. Use whole
+  millimetres (24 to 30) and final retreat steps (3 to 7). Omit both file flags.
 - `report DIR --summary-only --out summary.html` omits source and frames. Full
   reports can contain sensitive data. Review before sharing.
 Saved policy runs do not generate new model policies. For language tasks follow the

@@ -5,6 +5,8 @@ select **Stack100** to inspect every layout. The [data file](assets/stack100.jso
 contains 700 recorded trials across two sets of 100 layouts.
 [Start with one pair](#first-contribution) or [rebuild all seven runs](#rebuild-the-evidence).
 
+[Follow-up study](release-lab.md) · 35 release settings and 1,000 more trials, including an arm that never moves on layout 2297.
+
 ## What changed
 
 A simulated Franka Panda must put the red block on the green block and let go.

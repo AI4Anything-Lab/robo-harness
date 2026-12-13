@@ -67,6 +67,13 @@ actions locally. It never executes policy code.
 | [1217](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1217&mode=both&view=top) | Which jaw direction stays clear of the support? A motion stop leaves this pair inconclusive |
 | [1225](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1225&mode=both) | Both look stacked. A ended one cycle short of the stability check |
 | [2025](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both) | A lower release target changed the number of consecutive stable cycles |
+| [2297](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2297&mode=both&panel=cloud) | A single isolated point prevented motion. The filtered policy completed the task |
+
+[Try all 35 settings](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&panel=tune)
+or run `./robo compare stack --seeds 2025 --release-mm 29 --settle-steps 4 --orbit --open`.
+The [release study](release-lab.md) covers the selection rule and two subsequent
+sets of layouts. A verified run with no actions shows its initial pose when
+the recording consists of the initial and stop frames. No action is inferred.
 
 Drag to rotate, scroll to zoom or choose a preset. Arrow keys step through
 frames and Space controls playback when focus is outside controls. On the
@@ -114,6 +121,8 @@ and source lines, open an episode report from your own local run.
 | `stack` | Stack 1202, 1203, 1204, 1217, 1225 | Revisit known grasp and settling cases |
 | `stack100` | Stack 2000–2099 | [Compare five policy variants](stack100.md) |
 | `stack-next100` | Stack 2100–2199 | Check a second set of layouts |
+| `stack-release100` | Stack 2200–2299 | Compare release settings on the set containing 2297 |
+| `stack-recovery100` | Stack 2300–2399 | Compare the original and filtered measurements |
 
 Each episode gets a fresh simulator. `--policy SCENE=FILE` replaces the
 entire archived sequence for that scene. Repeat for different scenes.
@@ -385,15 +394,16 @@ generation use the [interactive workflow](getting-started.md#2-configure-a-visio
 
 The checked-in Three.js bundle is sufficient for `./robo compare`. To
 change the viewer, use Node.js 20+ and npm in addition to a development
-checkout with the simulator extra. The example generator reruns ten local
-simulations and checks their paired verdicts before writing the archive.
+checkout with the simulator extra. The example generator reruns six pairs
+and the 35-setting grid. It checks the paired verdicts and recording hashes
+before writing the archive. Pass `--grid PATH` to reuse reviewed grid recordings.
 The browser test uses an installed Google Chrome. Set `CHROME_PATH` for a
 different Chromium executable.
 
 ```sh
 npm --prefix scripts/robo-orbit ci
 npm --prefix scripts/robo-orbit run build
-uv run --no-sync python scripts/robo_orbit_examples.py robo-runs/lab
+uv run --no-sync python -m scripts.robo_orbit_examples robo-runs/lab
 npm --prefix scripts/robo-orbit test -- "$PWD/robo-runs/lab/robo-lab.html"
 ```
 
@@ -403,7 +413,7 @@ The [asset notices](../NOTICE.md) travel with the generated page.
 
 ### Build the hosted version
 
-Use the reviewed five-pair page and a new output directory. These commands
+Use the reviewed six-pair page and a new output directory. These commands
 create and test static files locally. They do not upload anything.
 
 ```sh
@@ -423,4 +433,4 @@ geometry. Poses, policy source and verification data stay intact. The
 browser test reconstructs the full data from the parts and checks it
 against the original page. Keep `social.jpg` alongside the generated
 files under `lab/` in the showcase repository. Use the standalone
-[ZIP](assets/robo-lab.zip?raw=true) to view all five cases offline.
+[ZIP](assets/robo-lab.zip?raw=true) to view all six cases and all release settings offline.

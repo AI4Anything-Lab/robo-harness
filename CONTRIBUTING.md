@@ -12,7 +12,10 @@ Can you spot the first frame where the red cube wobbles? A timestamp and a
 short explanation make a useful report. **Share moment** copies a link to
 the exact view on the published site.
 
-For a code change, try [using fewer control cycles](docs/stack100.md#first-contribution).
+For a code change, try the [134-cycle challenge](docs/release-lab.md#first-contribution).
+The [release grid](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&lang=en&mode=both&panel=tune)
+includes a command for every recorded setting. A single counterexample with a
+matched baseline and a reproducible seed is useful even if the candidate fails.
 The [earlier settling example](docs/offline-lab.md#first-challenge) includes a
 worked solution and several failures. Start from `main` and identify the
 base revision in your contribution.

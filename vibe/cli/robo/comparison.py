@@ -27,13 +27,37 @@ def print_pair(pair: dict[str, Any]) -> None:
     )
 
 
+def _stationary(report: dict[str, Any], result: dict[str, Any]) -> bool:
+    # Initial and stop frames only. Never infer an idle arm from missing receipts.
+    if result.get("error") or result.get("verification") not in {"passed", "failed"}:
+        return False
+    if (
+        result.get("actions") != 0
+        or result.get("cycles") != 0
+        or not report.get("policies")
+    ):
+        return False
+    return (
+        report.get("scene") == "stack"
+        and report.get("actions") == []
+        and (report.get("count"), [frame[0] for frame in report.get("frames", [])])
+        == (2, [0, 1])
+    )
+
+
 def replay_ready(
-    pair: dict[str, Any], left: dict[str, Any], right: dict[str, Any]
+    pair: dict[str, Any],
+    left: dict[str, Any],
+    right: dict[str, Any],
+    *,
+    allow_still: bool = False,
 ) -> bool:
-    if not pair["same_observation"] or not left["synced"] or not right["synced"]:
+    if not pair["same_observation"]:
         return False
     for report, side in ((left, "baseline"), (right, "candidate")):
         result = pair[side]
+        if not report["synced"] and not (allow_still and _stationary(report, result)):
+            return False
         if not result["clean"] or result["cancelled"]:
             return False
         if (

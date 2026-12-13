@@ -68,6 +68,11 @@ The [lower-release policy](examples/robo/stack-gentle.py.txt) is a separate
 hand-written example developed after inspecting seed 2025. The
 [Stack100 notes](docs/stack100.md) describe the evaluation and source hashes.
 
+The [release parameter grid](docs/release-lab.md) derives from the Axis
+example. The selected and trimmed policies are separate local variants.
+The displayed points for layout 2297 come from the policy's recorded
+RGB-D observation. The filter illustration uses the same observed band.
+
 Unless a file or dependency carries a separate notice, this repository uses
 [Apache-2.0](LICENSE). Keep separate dependency and media notices with redistributed
 assets.

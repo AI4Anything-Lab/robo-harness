@@ -61,7 +61,15 @@ try{
     const labels=[0,1].map(lang=>c.files.map(name=>tr(name||'saved',lang)));
     const stamp=(Number(await p.inputValue('#seek'))/20).toFixed(2);
     posters[c.seed]={photo,title,labels,stamp};
-    await pack('poses-'+c.seed,c.tracks.map(t=>t.poses));
+    // XOR successive frames byte-for-byte. Identical pose components become zeroes.
+    const stride=data.geometry.bodies.length*7*Float32Array.BYTES_PER_ELEMENT;
+    const frames=c.tracks.map(t=>{
+      const bytes=Buffer.from(t.poses,'base64');
+      assert.equal(bytes.length%stride,0);
+      for(let i=bytes.length-1;i>=stride;i--)bytes[i]^=bytes[i-stride];
+      return bytes.toString('base64');
+    });
+    await pack('poses-'+c.seed,{stride,frames});
     await pack('camera-'+c.seed,c.tracks.map(t=>t.samples));
     for(const track of c.tracks){
       delete track.poses;
@@ -69,6 +77,18 @@ try{
     }
   }
 }finally{await browser.close()}
+// Keep all verdicts and exact policy text accessible before the 3D module arrives.
+for(const [height,band] of Object.entries(data.sweep.bands)){
+  await pack('poses-release-'+height,band.poses);
+  await pack('camera-release-'+height,band.samples);
+  delete band.poses;
+  delete band.samples;
+}
+const {sweep,cases,benchmark}=data;
+data.packed=gzipSync(JSON.stringify({sweep,cases,benchmark}),{level:9}).toString('base64');
+delete data.sweep;
+delete data.cases;
+delete data.benchmark;
 const meshes=data.geometry.meshes;
 assert.equal(data.geometry.bodies[8],'gripper0_right_right_gripper');
 // Keep a complete silhouette around the high-resolution hand on narrow displays.
@@ -98,7 +118,7 @@ const head=`<link rel="canonical" href="${website}">
 <link rel="modulepreload" href="${viewer}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Robo Stack Lab · Replay robot policies in 3D">
-<meta property="og:description" content="Why did the gripper miss? Compare two simulated Panda arms, inspect their Python policies and explore 700 trials.">
+<meta property="og:description" content="Why did the gripper miss? Compare two simulated Panda arms, inspect their Python policies and compare 35 release settings.">
 <meta property="og:url" content="${website}">
 <meta property="og:image" content="${website}social.jpg">
 <meta property="og:image:width" content="1200">
@@ -106,7 +126,7 @@ const head=`<link rel="canonical" href="${website}">
 <meta property="og:image:alt" content="Two grippers on the same layout. One holds a red cube and the other is empty.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Robo Stack Lab · Replay robot policies in 3D">
-<meta name="twitter:description" content="Why did the gripper miss? Compare two simulated Panda arms, inspect their Python policies and explore 700 trials.">
+<meta name="twitter:description" content="Why did the gripper miss? Compare two simulated Panda arms, inspect their Python policies and compare 35 release settings.">
 <meta name="twitter:image" content="${website}social.jpg">`;
 const preview=`<section id="preview">
   <div><b>Robo · Stack Lab</b><small id="caseNumber"></small></div>
@@ -132,6 +152,12 @@ const preview=`<section id="preview">
   $('caseNumber').textContent=(lang?'种子 ':'Seed ')+id;
   $('previewTitle').textContent=item.title[lang];
   $('poster').src=item.photo;
+  document.addEventListener('layout-preview',event=>{
+    const next=posters[event.detail];
+    if(!next)return;
+    if($('poster').getAttribute('src')!==next.photo)$('poster').src=next.photo;
+    $('stillTime').textContent=next.stamp+' s';
+  });
   $('poster').alt=item.title[lang];
   $('stillTime').textContent=item.stamp+' s';
   for(const key of first){
