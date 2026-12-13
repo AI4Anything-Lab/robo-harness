@@ -11,6 +11,7 @@ const result = await build({
   minify: true, target: 'es2022', legalComments: 'none',
   banner: {js: '/*!\n'+license.trim()+'\n*/'}
 });
-const code = result.outputFiles[0].text;
+// GLSL template literals can carry trailing whitespace into the published HTML.
+const code = result.outputFiles[0].text.replace(/[ \t]+$/gm, '');
 if (/<\/script/i.test(code) || code.includes('<!--ROBODATA-->')) throw new Error('Unexpected HTML in script');
 await writeFile(output, gzipSync(code, {level:9}));
