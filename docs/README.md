@@ -4,6 +4,8 @@
 
 ## 文档目录
 
+- [在线 3D 堆叠实验室](https://ai4anything-lab.github.io/robo-showcase/lab/#lang=zh&mode=both) · [下载离线版](assets/robo-lab.zip?raw=true) · 双路旋转、逐帧源码和独立验收。
+- [Stack100](stack100.md) · 复现 700 次仿真，核对每个布局的稳定周期和运行代价。
 - [免安装双路回放](assets/stack-1203.zip) · 解压后用浏览器打开 HTML，查看抓空和成功堆叠的差异。
 - [本地仿真与策略对照](offline-lab.md) · 从改动一份策略到复现实验结果。
 - **Architecture Decision Records** - Agent-facing architecture decisions in `adr/`; see [AGENTS.md](../AGENTS.md#architecture-decisions) for the routing table.

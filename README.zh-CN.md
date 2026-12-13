@@ -1,61 +1,74 @@
 # Robo Harness
 
-**六个运动目标都到了，机械臂为什么还会抓空？**
+**两个机械臂都到达了六个运动目标，为什么只有一个抓起了积木？**
 
-**[下载免安装双路回放](docs/assets/stack-1203.zip?raw=true)** · [看 10 秒录像](docs/assets/robo-stack-1203.mp4) · [改一份策略试试](docs/offline-lab.md#compare-your-own-policies)
+Robo 是一个开源机器人智能体运行框架。用 MuJoCo 执行策略，逐帧追溯到 Python 源码，再由独立验收器判断任务是否完成。你可以重跑模型写下的策略、改一行代码做对照，或接入视觉模型生成新策略。
 
-解压后用桌面浏览器打开 `stack-1203.html`，画面会停在仿真时间 4.40 秒。看两边红色方块的位置，点动作检查对应代码。回放来自两次已录制的仿真，无需安装 Python、模拟器或配置 API Key。
+**[打开 3D 堆叠实验室](https://ai4anything-lab.github.io/robo-showcase/lab/#lang=zh&mode=both)** · [下载离线版](docs/assets/robo-lab.zip?raw=true) · [English](README.md) · [参与贡献](CONTRIBUTING.md)
 
-Robo 是 AI4Anything-Lab 基于 Mistral Vibe 开发的开源机器人智能体运行框架。当前预览版面向 Apple Silicon Mac 上的 MuJoCo / Robosuite Panda 仿真。想先试一下，可以直接用已保存的策略，**无需 API Key**。
+[![同一初始布局的两次 Panda 仿真。左侧抓空，右侧抓起了红色积木。点击打开 3D 回放。](docs/assets/robo-lab.gif)](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1203&f=88&mode=both&lang=zh)
 
-[English](README.md) · [自主任务录像](https://ai4anything-lab.github.io/robo-showcase/) · [接入视觉模型](docs/getting-started.md) · [实验记录](docs/release/evidence.md)
+画面停在 **4.40 秒**。A 沿用上一布局的固定坐标，B 从深度数据估算两块积木的位置。拖动旋转视角，切到「俯视」看夹指位置，或点击动作对应的源码。网页回放的是已记录的仿真，无需安装、注册或配置 API Key。
 
-[![Stack 仿真回放，画面、动作和对应的策略源码同步高亮](docs/assets/robo-stack.gif)](docs/offline-lab.md)
-
-## 先让机械臂叠一次积木
-
-安装 Git 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。已有包含本文的源码时，从第三行开始。旧标签 `robo-v0.1.2` 尚未提供这些离线命令。
-
-```sh
-git clone https://github.com/AI4Anything-Lab/robo-harness.git
-cd robo-harness
-uv sync --locked --extra simulator --no-dev
-uv run --no-sync robo demo stack --open
-```
-
-Robo 会启动一个新仿真，用种子 1202 执行当时模型写下的两段策略，最后打开本地报告。点第 7 个动作，就能看到放置瞬间和第二段策略对应的代码。往下看，可以分开确认积木是否稳定、停止是否收到回应、租约是否释放。
-
-想看抓取和分拣，可以把 `stack` 换成 `lift` 或 `pickplace`。遇到安装问题，先试 `uv run --no-sync robo doctor`。运行产物默认保存在 `robo-runs/`，完整报告内含源码和相机画面，分享前请检查。
+[看降低 6 毫米的区别](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=zh) · [700 次仿真记录](docs/stack100.md) · [自主任务录像](https://ai4anything-lab.github.io/robo-showcase/) · [接入视觉模型](docs/getting-started.md#2-configure-a-vision-model-and-simulator)
 
 ## 在本机复现抓空
 
-[看 10 秒并排录像](docs/assets/robo-stack-1203.mp4)。换到 1203 的布局后，原策略沿用模型在 1202 里选的坐标，夹爪抓了个空。手写示例从 RGB-D 点云估计两块积木的顶面，再计算抓取和放置位置。两套策略都到达了六个运动目标，只有后一套通过了堆叠验收。
+当前源码预览版面向 Apple Silicon Mac。先装 Git 和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。请使用 **robo-lab** 分支，已有该分支源码时从第三行开始。
 
 ```sh
-uv run --no-sync robo compare stack --seeds 1202 1203 \
-  --candidate examples/robo/stack-rgbd.py.txt --open
+git clone --depth 1 --branch robo-lab https://github.com/AI4Anything-Lab/robo-harness.git
+cd robo-harness
+./robo compare stack --seeds 1203 --candidate examples/robo/stack-rgbd.py.txt --orbit --open
 ```
 
-每组都会核对起始相机画面、深度、标定、关节和夹爪读数。1202 两边都通过。把 1204 加进去，还能复现一次下降动作未到位。完整的 [12 组记录](docs/assets/stack-comparison.json) 包括未完成验收的样本。小样本结果只描述这些布局。
+首次运行会在独立的 `.venv-robo` 中安装 Python 3.12 仿真依赖，本次 Mac 环境约占 1 GB。Robo 会重新运行两次仿真，核对初始观测，在完成后打开 3D 对照页。[下载缓慢时的处理方法](docs/getting-started.md#slow-package-downloads) · [离线指南](docs/offline-lab.md)
 
-在对照表中选择 **Replay pair** 可以查看双路画面。复制[示例策略](examples/robo/stack-rgbd.py.txt) 后可用 `--baseline` 指定原版，`--candidate` 指定修改版。将生成的 `comparison.md` 检查后贴到 PR，其他人就能看到每组结果和复现命令。[实验说明](docs/offline-lab.md) · [贡献指南](CONTRIBUTING.md)
+| 命令 | 可以看到什么 |
+|---|---|
+| `./robo demo stack --open` | 在第 7 个动作查看放置目标和模型当时写的代码 |
+| `./robo demo lift --open` | 从点云到抓取的过程 |
+| `./robo demo pickplace --viewer` | 机械臂把易拉罐放到指定料箱 |
+| `./robo bench smoke --no-video` | 不调用模型，验证三个任务 |
+| `./robo doctor --json` | 依赖版本和归档策略完整性 |
 
-**[第一个贡献任务 · 让 1225 堆稳](docs/offline-lab.md#first-challenge)**。两个示例都能抓起红色积木，最后都没通过独立验收。可以先提交失败发生的时间和原因，再尝试改动策略。[查看 24 组对照数据](docs/assets/stack-clearance.json)
+运行产物默认保存在 `robo-runs/`。完整 HTML 包含策略源码和相机采样，分享前请检查。只需要摘要时使用 `./robo report RUN_DIR --summary-only --out summary.html`。
 
-## 一条命令跑九次仿真
+## 降低 6 毫米改变了什么
+
+在[布局 2025](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&f=117&lang=zh) 中，红块松开后会晃动。独立验收要求连续稳定 20 个周期。把释放目标降低 6 毫米后，连续稳定周期从 14 增至 25，这一次总控制周期增加了 2 个。
+
+| 手写堆叠策略 | 通过次数（共 100 次） | 验收失败 | 动作中止 |
+|---|---:|---:|---:|
+| [RGB-D 基线](examples/robo/stack-rgbd.py.txt) | 78 | 15 | 7 |
+| 仅改变夹爪方向 | 83 | 17 | 0 |
+| 仅增加两个稳定周期 | 92 | 1 | 7 |
+| [两项合用](examples/robo/stack-axis.py.txt) | 99 | 1 | 0 |
+| [两项合用并降低释放高度](examples/robo/stack-gentle.py.txt) | 100 | 0 | 0 |
+
+上表使用固定布局 2000 至 2099。低位释放策略参考过 2025。在随后测试的 2100 至 2199 上，**最后两种策略都通过了 100 次**，低位释放平均多用 0.83 个控制周期。这 700 次仿真只评估同一工位上的已保存策略，全程使用 RGB-D，关闭 H1，未调用模型。
+
+**[第一次贡献 · 能否用更少的控制周期完成任务？](docs/stack100.md#first-contribution)** 可以从一对仿真开始，也可以跑完整评测。[逐项数据](docs/assets/stack100.json) · [复现方法](docs/stack100.md) · [参考项目](docs/robotics-references.md)
+
+```sh
+./robo bench stack100 --policy stack=examples/robo/stack-gentle.py.txt --no-video --open
+```
+
+<details>
+<summary><strong>早期实验和免安装报告</strong></summary>
 
 [![九次仿真及其中一次抓空的相机画面和独立验收结果](docs/assets/robo-variation.png)](docs/assets/robo-variation.zip?raw=true)
 
-**[下载免安装评测报告](docs/assets/robo-variation.zip?raw=true)**，解压后打开 `robo-variation.html`。选 **Failed** 查看两次堆叠失败，也可以点缩略图逐帧检查。每个场景用同一份已保存策略跑三个布局，抓取通过 3 次，堆叠通过 1 次，分拣通过 3 次。
+[下载九次仿真报告](docs/assets/robo-variation.zip?raw=true)，解压后打开 `robo-variation.html`，选择 **Failed** 查看两次堆叠失败。三个场景各跑三次，归档策略通过 7 次，只替换堆叠策略后通过 9 次。这些布局参与过开发。
 
 ```sh
-uv run --no-sync robo bench variation --open
-uv run --no-sync robo bench variation --policy stack=examples/robo/stack-axis.py.txt --open
+./robo bench variation --open
+./robo bench variation --policy stack=examples/robo/stack-axis.py.txt --open
 ```
 
-第一条在本次记录中因两次未通过验收返回 1。第二条只替换堆叠策略，使用[根据积木相对位置调整夹爪方向的手写示例](examples/robo/stack-axis.py.txt)。两条命令都不调用模型。报告会保留失败、报错和未运行的样本。提交 PR 时可附上检查过的 `bench.md`，CI 可以读取 `junit.xml`。[评测说明](docs/offline-lab.md#run-a-suite) · [参考项目](docs/robotics-references.md)
+第一条在本次记录中返回 1。[12 组对照](docs/assets/stack-comparison.json) · [18 组配对记录](docs/assets/stack-axis.json) · [固定相机回放](docs/assets/stack-1203.zip?raw=true) · [10 秒录像](docs/assets/robo-stack-1203.mp4)
 
-这次更换示例后，九次初始观测与原运行一致，九次均通过。这些堆叠布局参与过开发。另有 [18 组配对记录](docs/assets/stack-axis.json)，其中 12 组是固定代码后追加的布局。结果仅代表所列仿真。
+</details>
 
 ## 让模型现场写策略
 

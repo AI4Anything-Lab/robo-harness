@@ -8,10 +8,14 @@ on Apple Silicon Mac. The old `robo-v0.1.2` release predates these commands.
 
 ## First run
 
+Use `./robo` with uv in the `robo-lab` checkout. It creates a separate
+Python 3.12 environment. If you have already installed the full CLI with
+the simulator extra, you can substitute `uv run --no-sync robo`.
+
 ```sh
-uv run --no-sync robo doctor
-uv run --no-sync robo demo --list
-uv run --no-sync robo demo stack --open
+./robo doctor
+./robo demo --list
+./robo demo stack --open
 ```
 
 | Scene | Default seed | Task check | Archived code |
@@ -38,6 +42,48 @@ restricted syntax and can still consume resources or issue simulated actions.
 Do not pass these programs to a Python shell. Large first-run downloads and
 initial simulator compilation can take time.
 
+## Inspect a 3D pair
+
+[Open the 3D lab](https://ai4anything-lab.github.io/robo-showcase/lab/#mode=both&lang=en) or
+[unzip the offline file](assets/robo-lab.zip?raw=true). Open `robo-lab.html`
+in a recent browser. Start at **4.40 s** on 1203 and look at the red cube.
+The **Top** view hides the wrist to show the two fingers. **Camera** shows
+samples from the original recording with their own timestamps. The right
+panel shows the current action per side and each run's final checks.
+The shorter track holds its final frame.
+
+| Layout | What to inspect |
+|---|---|
+| [1203](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1203&mode=both) | Both runs reached six targets. Only the RGB-D example picked up the cube |
+| [1204](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1204&mode=both) | Descent stopped after 72 cycles. The pair is inconclusive |
+| [1217](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1217&mode=both&view=top) | Which jaw direction stays clear of the support? A motion stop leaves this pair inconclusive |
+| [1225](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1225&mode=both) | Both look stacked. A ended one cycle short of the stability check |
+| [2025](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both) | A lower release target changed the number of consecutive stable cycles |
+
+Drag to rotate, scroll to zoom or choose a preset. Arrow keys step through
+frames and Space controls playback when focus is outside controls. On the
+website **Share moment** copies a URL with the layout, frame, view, language
+and camera pose. Opened from disk, **Save view** exports the standalone page
+with all its embedded data. No WebGL 2 support is needed for camera samples.
+
+```sh
+./robo compare stack --seeds 1203 --candidate examples/robo/stack-rgbd.py.txt --orbit --open
+```
+
+Use `--orbit` only with Stack. An eligible pair has matching starting
+observations, aligned recordings and policies, and confirmed cleanup.
+A stopped action may still have a complete recording and an inconclusive
+verdict. A single eligible pair opens `SEED/orbit.html`. Multiple seeds
+open the comparison index. A missing pose sequence disables the 3D export
+and leaves the recorded result intact.
+
+The 3D reconstruction uses a private copy of the recorded simulation state
+after shutdown. The viewer rebuilds rigid-body transforms at 20 Hz. Lighting,
+materials, table markings and contact shadows are for display. Only the
+simulator verifier grades a run. The viewer has no control channel to the
+simulator. The HTML contains full policy source, camera samples, geometry
+and poses. Review before sharing.
+
 ## Run a suite
 
 Start with the [offline dashboard](assets/robo-variation.zip?raw=true).
@@ -47,10 +93,10 @@ see the successful stack. The samples show the order of events. For timing
 and source lines, open an episode report from your own local run.
 
 ```sh
-uv run --no-sync robo bench --list
-uv run --no-sync robo bench smoke --no-video --out robo-runs/check
-uv run --no-sync robo bench variation --open
-uv run --no-sync robo bench variation --policy stack=examples/robo/stack-axis.py.txt --open
+./robo bench --list
+./robo bench smoke --no-video --out robo-runs/check
+./robo bench variation --open
+./robo bench variation --policy stack=examples/robo/stack-axis.py.txt --open
 ```
 
 | Suite | Fixed scenes and seeds | Purpose |
@@ -58,6 +104,8 @@ uv run --no-sync robo bench variation --policy stack=examples/robo/stack-axis.py
 | `smoke` (default) | Lift 911, Stack 1202, PickPlace 1302 | Check all three archived setups |
 | `variation` | Lift 911–913, Stack 1202–1204, PickPlace 1302–1304 | Test each sequence on two nearby seeds |
 | `stack` | Stack 1202, 1203, 1204, 1217, 1225 | Revisit known grasp and settling cases |
+| `stack100` | Stack 2000–2099 | [Compare five policy variants](stack100.md) |
+| `stack-next100` | Stack 2100–2199 | Check a second set of layouts |
 
 Each episode gets a fresh simulator. `--policy SCENE=FILE` replaces the
 entire archived sequence for that scene. Repeat for different scenes.
@@ -121,7 +169,7 @@ Action labels and line numbers follow the corresponding trace. The closing
 verdict comes from each run's independent check.
 
 ```sh
-uv run --no-sync robo compare stack --candidate examples/robo/stack-rgbd.py.txt \
+./robo compare stack --candidate examples/robo/stack-rgbd.py.txt \
   --seeds 1202 1203 1204 1205 1206 1207 1208 1209 1210 1211 1212 1213 --open
 ```
 
@@ -160,7 +208,7 @@ keeps the archived sequence. Both files use Robo's restricted policy syntax.
 Here is a small experiment that exposes a trade-off in the Stack workcell.
 
 ```sh
-uv run --no-sync robo compare stack --baseline examples/robo/stack-rgbd.py.txt \
+./robo compare stack --baseline examples/robo/stack-rgbd.py.txt \
   --candidate examples/robo/stack-clearance.py.txt --seeds 1204 1217 1224 1225 --open
 ```
 
@@ -199,7 +247,7 @@ mkdir -p robo-runs
 cp -n examples/robo/stack-clearance.py.txt robo-runs/my-stack.py
 # Edit the copy, then record the revision and rerun the same pairs.
 git rev-parse HEAD
-uv run --no-sync robo compare stack --baseline examples/robo/stack-clearance.py.txt \
+./robo compare stack --baseline examples/robo/stack-clearance.py.txt \
   --candidate robo-runs/my-stack.py --seeds 1203 1225 --open
 ```
 
@@ -221,8 +269,8 @@ estimated X separation is smaller than Y, and uses five settling steps on
 the final retreat. It leaves the controller, observation and scoring unchanged.
 
 ```sh
-uv run --no-sync robo bench stack --policy stack=examples/robo/stack-axis.py.txt --open
-uv run --no-sync robo compare stack --baseline examples/robo/stack-clearance.py.txt \
+./robo bench stack --policy stack=examples/robo/stack-axis.py.txt --open
+./robo compare stack --baseline examples/robo/stack-clearance.py.txt \
   --candidate examples/robo/stack-axis.py.txt --seeds 1202 1203 1204 1217 1224 1225 \
   1226 1227 1228 1229 1230 1231 1232 1233 1234 1235 1236 1237 --open
 ```
@@ -259,7 +307,7 @@ and compare it on Lift 911. Expect a regression and exit code 1.
 To inspect rejection before dispatch, run the archived failed attempt.
 
 ```sh
-uv run --no-sync robo demo pickplace --policy docs/demos/pickplace/rejected-policy.py.txt --open
+./robo demo pickplace --policy docs/demos/pickplace/rejected-policy.py.txt --open
 ```
 
 ## Files and sharing
@@ -295,8 +343,8 @@ use sampled previews with extra frames at action boundaries. Keep the MP4 for fr
 ambiguous evidence can disable synchronization, preview or source display.
 
 ```sh
-uv run --no-sync robo report RUN_DIR --summary-only --out summary.html
-uv run --no-sync robo report HARDWARE_RUNS_DIR --run RUN_ID --policies POLICY_DIR --out audit.html
+./robo report RUN_DIR --summary-only --out summary.html
+./robo report HARDWARE_RUNS_DIR --run RUN_ID --policies POLICY_DIR --out audit.html
 ```
 
 Replace placeholders with local paths and the trace filename without `.jsonl`.
@@ -324,3 +372,23 @@ unreviewed policies. No report is uploaded automatically.
 renderer, run `robo demo lift`. If a simulator fails to start, check the local
 diagnostics and [installation guide](getting-started.md). For fresh model
 generation use the [interactive workflow](getting-started.md#2-configure-a-vision-model-and-simulator).
+
+## Build the viewer
+
+The checked-in Three.js bundle is sufficient for `./robo compare`. To
+change the viewer, use Node.js 20+ and npm in addition to a development
+checkout with the simulator extra. The example generator reruns ten local
+simulations and checks their paired verdicts before writing the archive.
+The browser test uses an installed Google Chrome. Set `CHROME_PATH` for a
+different Chromium executable.
+
+```sh
+npm --prefix scripts/robo-orbit ci
+npm --prefix scripts/robo-orbit run build
+uv run --no-sync python scripts/robo_orbit_examples.py robo-runs/lab
+npm --prefix scripts/robo-orbit test -- "$PWD/robo-runs/lab/robo-lab.html"
+```
+
+Keep the bundle, template and reviewed [archive](assets/robo-lab.zip) in
+sync. The browser test checks both a mocked HTTPS origin and a local file.
+The [asset notices](../NOTICE.md) travel with the generated page.

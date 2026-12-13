@@ -7,24 +7,32 @@ changes in an issue before implementing them.
 
 ## First contribution
 
-Start with the [first challenge](docs/offline-lab.md#first-challenge).
-Both example policies pick up the red block on seed 1225 and fail the
-independent stack check. Reproduce it and report the action or timestamp
-that explains the failure. A focused observation is welcome even without a fix.
+Open the [3D lab](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en).
+Can you spot the first frame where the red cube wobbles? A timestamp and a
+short explanation make a useful report. **Share moment** copies a link to
+the exact view on the published site.
+
+For a code change, try [using fewer control cycles](docs/stack100.md#first-contribution).
+The [earlier settling example](docs/offline-lab.md#first-challenge) includes a
+worked solution and several failures. Use the `robo-lab` branch for these
+commands and identify the base revision in your contribution.
 
 For a policy change, use `robo compare --baseline` to keep the reference
 fixed. Paste the reviewed `comparison.md` into a pull request or a
-[policy experiment](https://github.com/AI4Anything-Lab/robo-harness/issues/new?template=policy-experiment.yml).
+[experiment report](https://github.com/AI4Anything-Lab/robo-harness/issues/new).
 Include the source files, simulator versions, revision, failed and incomplete
 pairs, and which seeds informed your design. Keep new evaluation seeds separate.
 
-For a quick regression check, run `uv run --no-sync robo bench smoke --no-video`.
-For a Stack change, run `uv run --no-sync robo bench stack --policy stack=your.py`.
+For a quick regression check, run `./robo bench smoke --no-video`.
+For a Stack change, run `./robo bench stack --policy stack=your.py`.
 Include the reviewed `bench.md` and the matching policy revision. Keep missing
 or interrupted episodes in the denominator. [Suite definitions and a sample
 report](docs/offline-lab.md#run-a-suite) describe how to check the evidence.
 
 ## Development
+
+For changes to the 3D player, see the [build and browser test](docs/offline-lab.md#build-the-viewer).
+The checked-in bundle lets end users run comparisons without Node.
 
 Use Python 3.12+ and uv. Read [AGENTS.md](AGENTS.md) and the relevant
 [architecture decision](docs/adr/) before changing runtime behavior.

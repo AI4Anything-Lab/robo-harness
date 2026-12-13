@@ -1,8 +1,8 @@
 # Run Robo on your Mac
 
-For a first look without installation, [download the recorded comparison](assets/stack-1203.zip?raw=true).
-Unzip and open `stack-1203.html` in a desktop browser. To run new simulations,
-follow the setup below.
+[Open the 3D lab](https://ai4anything-lab.github.io/robo-showcase/lab/#lang=en&mode=both) or
+[download it](assets/robo-lab.zip?raw=true) and open `robo-lab.html` after
+unzipping. The viewer needs no installation. For a fresh simulation, follow step 1.
 
 Start on an Apple Silicon Mac with Git, [uv](https://docs.astral.sh/uv/) and
 Python 3.12+. The robot in this guide is a simulated Panda. Keep physical
@@ -11,18 +11,19 @@ hardware disconnected. You can finish step 1 without a model account.
 ## 1. Run a saved policy locally
 
 ```sh
-git clone https://github.com/AI4Anything-Lab/robo-harness.git
+git clone --depth 1 --branch robo-lab https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
-uv sync --locked --extra simulator --no-dev
-uv run --no-sync robo doctor
-uv run --no-sync robo demo stack --open
+./robo doctor
+./robo demo stack --open
 ```
 
 From a checkout of this revision, skip the first two lines. A successful run
 prints `stack_objects   PASSED`, stop ACK, disarm, lease release, close status and
 the report location. If your browser stays closed, open the printed HTML file.
-Try [other scenes or a different policy](offline-lab.md). Keep `--no-sync`
-when launching so the simulator extra stays installed.
+Try [other scenes or a different policy](offline-lab.md). The `./robo` launcher
+uses uv to manage a separate Python 3.12 environment in `.venv-robo`. It only
+supports local commands. On our Mac this installed 38 packages and used about
+1 GB. The first install requires access to the packages or a suitable cache.
 
 Use the source revision containing this guide. Record `git rev-parse HEAD`
 alongside your results. The earlier reviewed tag `robo-v0.1.2` supports the
@@ -31,13 +32,27 @@ Preserve local changes before updating Git.
 
 ### Slow package downloads
 
-The first install includes large MuJoCo/Robosuite and native-harness wheels.
+The first install includes large MuJoCo and Robosuite wheels.
 A slow package CDN is separate from model or robot startup. Inspect the package
-name in uv's download output before retrying. Use a package mirror only if you
-trust it; do not disable TLS or change dependency versions to bypass downloads.
+name in uv's download output before retrying. A larger timeout can help.
 
-For an environment that uses a trusted mirror or a predownloaded wheel cache,
-this equivalent runtime-only installation keeps the exported lockfile hashes:
+```sh
+UV_HTTP_TIMEOUT=180 ./robo doctor
+```
+
+If your organization provides a trusted mirror or a wheel cache, set
+`UV_INDEX` or `UV_FIND_LINKS` in your shell. Keep TLS and lockfile hashes
+enabled. For a fresh simulation-only environment use the following commands.
+
+```sh
+uv venv --python 3.12 .venv-robo
+uv export --locked --only-group robo-lab --output-file .venv-robo/requirements.txt
+uv --no-config pip install --python .venv-robo/bin/python --require-hashes -r .venv-robo/requirements.txt
+./robo doctor --json
+```
+
+For the full model environment in step 2, the equivalent runtime-only
+installation with a trusted mirror or predownloaded wheels is below.
 
 ```sh
 uv venv
@@ -60,6 +75,14 @@ the local PyPI route was slow. Dependencies and model access are not bundled.
 ## 2. Configure a vision model and simulator
 
 Continue here to generate fresh policies from language. You need a vision-capable model API account and may incur provider charges.
+
+Install the full CLI and simulator in `.venv` from the same checkout. Use
+`uv run --no-sync robo` for agent sessions after this step.
+
+```sh
+uv sync --locked --extra simulator --no-dev
+uv run --no-sync robo doctor
+```
 
 Use a separate Robo user profile so credentials and model selection are available
 before workspace trust is granted. This does not overwrite an existing Vibe profile.

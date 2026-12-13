@@ -1,104 +1,111 @@
 # Robo Harness
 
-**A robot can reach every target and still grab thin air.**
+**Both robot arms reach all six targets. Only one picks up the cube.**
 
-Robo is an open-source robotics harness. Ask a vision model to write a
-policy for a simulated Panda arm, run it in MuJoCo and trace each movement
-back to its Python source. An independent check tells you if the task succeeded.
+Robo runs robot policies in MuJoCo, links each movement to its Python source
+and checks the result independently. Replay an archived model policy, change
+one line or ask a vision model to write a new one.
 
-**[Download the interactive replay](docs/assets/stack-1203.zip?raw=true)** ·
-[Watch 10 seconds](docs/assets/robo-stack-1203.mp4) ·
-[Try a policy change](docs/offline-lab.md#compare-your-own-policies)
+**[Open the 3D Stack Lab](https://ai4anything-lab.github.io/robo-showcase/lab/#lang=en&mode=both)** ·
+[Download for offline use](docs/assets/robo-lab.zip?raw=true) ·
+[简体中文](README.zh-CN.md) · [Contribute](CONTRIBUTING.md)
 
-Unzip and open `stack-1203.html` in a desktop browser. At 4.40 seconds,
-look at the red block in each view. Both runs are recorded simulations.
-You can inspect the code and scrub either run with no install or API key.
+[![Two simulated Panda arms on the same layout. One closes on empty space while the other lifts the red cube. Open the interactive 3D replay.](docs/assets/robo-lab.gif)](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=1203&f=88&mode=both&lang=en)
 
-[简体中文](README.zh-CN.md) · [Live agent setup](docs/getting-started.md) · [Video gallery](https://ai4anything-lab.github.io/robo-showcase/) · [Evidence](docs/release/evidence.md) · [Contribute](CONTRIBUTING.md)
+At **4.40 s**, A has closed on coordinates from a previous layout. B used
+depth samples to find both cubes. Rotate the view, switch to **Top** or
+select a source line to inspect the decision. The browser replays recorded
+simulation data. No install, account or API key required.
 
-[![CI](https://github.com/AI4Anything-Lab/robo-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/AI4Anything-Lab/robo-harness/actions/workflows/ci.yml)
-[![Python](https://img.shields.io/badge/python-3.12%2B-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[Six millimetres that changed the result](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&lang=en) ·
+[700 trial records](docs/stack100.md) ·
+[Agent videos](https://ai4anything-lab.github.io/robo-showcase/) ·
+[Model setup](docs/getting-started.md#2-configure-a-vision-model-and-simulator)
 
-[![Robo replaying Stack in MuJoCo. The highlighted action and original policy line follow the camera as the arm stacks the red cube on the green cube.](docs/assets/robo-stack.gif)](docs/offline-lab.md)
+## Run the same experiment
 
-*Stack, seed 1202. A fresh simulation of [two saved model-written policies](docs/demos/README.md).
-The recording shows simulation time. The report also measures elapsed wall time.*
-
-## Run it on an Apple Silicon Mac
-
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and Git.
-From a checkout of this revision, start at the third line.
+On an Apple Silicon Mac, install Git and [uv](https://docs.astral.sh/uv/getting-started/installation/).
+The lab is on the **robo-lab** branch. From a checkout of this branch,
+start at the third line.
 
 ```sh
-git clone https://github.com/AI4Anything-Lab/robo-harness.git
+git clone --depth 1 --branch robo-lab https://github.com/AI4Anything-Lab/robo-harness.git
 cd robo-harness
-uv sync --locked --extra simulator --no-dev
-uv run --no-sync robo demo stack --open
+./robo compare stack --seeds 1203 --candidate examples/robo/stack-rgbd.py.txt --orbit --open
 ```
 
-Select **action 07** to see the placement target in the second policy and jump
-to its camera frame. Scroll down to see whether the cubes stayed stacked after
-release and whether the runtime confirmed the stop and released the lease.
+The first run installs the simulation packages in `.venv-robo` with Python
+3.12. Allow about 1 GB for this environment on macOS. Two fresh simulations
+start from matched observations. The 3D page opens after both finish.
+[Download help](docs/getting-started.md#slow-package-downloads) ·
+[Offline guide](docs/offline-lab.md) · [CLI reference](docs/cli-reference.md#local-robo-commands)
 
-This preview uses MuJoCo and Robosuite. The offline commands require the
-source revision containing this guide. The older `robo-v0.1.2` tag lacks them.
-[Installation help](docs/getting-started.md#slow-package-downloads) · [Offline guide](docs/offline-lab.md)
+| Try this | What to inspect |
+|---|---|
+| `./robo demo stack --open` | Select action 07 to see the placement target and the model's original code |
+| `./robo demo lift --open` | Follow a [point-cloud grasp](docs/demos/lift/policy-1.py.txt) |
+| `./robo demo pickplace --viewer` | Watch the arm place a can in its bin |
+| `./robo bench smoke --no-video` | Check all three tasks with zero model calls |
+| `./robo doctor --json` | Check packages and archived policy hashes |
 
-## Reproduce the missed grasp
+Runs stay in `robo-runs/` by default. Full HTML files include source code and
+camera samples. Review them before sharing. For a compact report use
+`./robo report RUN_DIR --summary-only --out summary.html`.
 
-On seed 1203, both policies reach all six motion targets. The original policy
-closes the gripper on empty space. It uses coordinates the model chose for
-seed 1202. The [hand-written example](examples/robo/stack-rgbd.py.txt) locates
-both cubes from RGB-D samples before moving and passes the independent check.
-Try both on matching starting views.
+## What changed in 6 mm?
+
+In [layout 2025](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both&f=117&lang=en),
+the red cube wobbles after release. The verifier requires 20 consecutive
+stable cycles. Lowering the release target by 6 mm raised the count from
+14 to 25. The run took two more control cycles.
+
+| Hand-written Stack policy | Passed out of 100 | Failed check | Stopped early |
+|---|---:|---:|---:|
+| [RGB-D](examples/robo/stack-rgbd.py.txt) | 78 | 15 | 7 |
+| Change jaw direction only | 83 | 17 | 0 |
+| Add two settling steps only | 92 | 1 | 7 |
+| [Both changes](examples/robo/stack-axis.py.txt) | 99 | 1 | 0 |
+| [Both changes and lower release](examples/robo/stack-gentle.py.txt) | 100 | 0 | 0 |
+
+These are fixed simulated layouts 2000–2099. We used 2025 to develop the
+last policy. On the next 100 layouts, **both final policies passed 100/100**.
+The lower release cost 0.83 extra control cycles on average. These experiments
+measure saved policies in one workcell. All 700 runs used RGB-D with H1 off
+and zero model calls.
+
+**[First contribution · Can you use fewer cycles?](docs/stack100.md#first-contribution)**
+Start with one matched pair or try the full suite. See the
+[per-seed results](docs/assets/stack100.json), [method](docs/stack100.md) and
+[evaluation references](docs/robotics-references.md).
 
 ```sh
-uv run --no-sync robo compare stack --seeds 1202 1203 \
-  --candidate examples/robo/stack-rgbd.py.txt --open
+./robo bench stack100 --policy stack=examples/robo/stack-gentle.py.txt --no-video --open
 ```
 
-Open **Replay pair** on seed 1203. Select a movement to compare its target,
-actual position and source line. Change one policy and [run your own A/B
-test](docs/offline-lab.md#compare-your-own-policies) with `--baseline`.
-The generated `comparison.md` keeps every recorded outcome for a pull request.
-
-**[First challenge · Can you solve seed 1225?](docs/offline-lab.md#first-challenge)**
-Both examples pick up the red block and fail the independent stack check.
-A timestamp that explains the failure is a useful first contribution.
-
-## Run nine simulations with one command
+<details>
+<summary><strong>Earlier experiments and portable reports</strong></summary>
 
 [![Nine Panda trials with a missed grasp selected, sampled frames and independent checks](docs/assets/robo-variation.png)](docs/assets/robo-variation.zip?raw=true)
 
-**[Download the offline dashboard](docs/assets/robo-variation.zip?raw=true)** and
-open `robo-variation.html`. Filter by **Failed** to see the two Stack misses.
-Lift and PickPlace each passed three layouts. Stack passed one of three.
-The same saved policies ran in every layout of their scene, with zero model calls.
+[Download the nine-trial dashboard](docs/assets/robo-variation.zip?raw=true)
+and open `robo-variation.html`. Select **Failed** to inspect two Stack misses.
+The same saved policies ran on three layouts each of Lift, Stack and PickPlace.
+They passed 7/9. Substituting the axis policy on Stack gave 9/9 on these
+development layouts.
 
 ```sh
-uv run --no-sync robo bench variation --open
-uv run --no-sync robo bench variation --policy stack=examples/robo/stack-axis.py.txt --open
+./robo bench variation --open
+./robo bench variation --policy stack=examples/robo/stack-axis.py.txt --open
 ```
 
-The first command returned 1 on the recorded run because two checks failed.
-The second replaces only Stack with a [hand-written policy](examples/robo/stack-axis.py.txt).
-It passed all nine on the same initial observations. These are development
-cases. See the [18 paired runs](docs/assets/stack-axis.json) for additional
-Stack layouts and the inconclusive pair.
-[Suite guide and CI outputs](docs/offline-lab.md#run-a-suite) ·
-[Evaluation design and references](docs/robotics-references.md)
+The first command returned 1 on the recorded run. See the
+[12-seed experiment](docs/offline-lab.md#stack-experiment),
+[18 paired runs](docs/assets/stack-axis.json),
+[fixed-camera comparison](docs/assets/stack-1203.zip?raw=true) and
+[10-second clip](docs/assets/robo-stack-1203.mp4).
+[Suite guide and CI outputs](docs/offline-lab.md#run-a-suite)
 
-| Try this | What to look for |
-|---|---|
-| `robo demo lift --open` | How the [original policy](docs/demos/lift/policy-1.py.txt) estimates a grasp from a point cloud |
-| `robo demo pickplace --viewer` | A can transferred into its assigned bin in a live simulation |
-| `robo report RUN_DIR --summary-only --out summary.html` | A smaller report without camera frames or policy source |
-| `robo doctor --json` | Package versions and policy integrity checks for a bug report |
-
-Prefix these commands with `uv run --no-sync` from the checkout. Runs stay in
-`robo-runs/`. Review the contents before sharing. [See the 12-seed experiment](docs/offline-lab.md#stack-experiment)
-including the failed descent, unverified runs and how to reproduce them.
+</details>
 
 ## Give the agent a new task
 

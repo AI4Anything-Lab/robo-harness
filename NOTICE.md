@@ -54,6 +54,18 @@ and [preview](docs/assets/robo-variation.png) show nine fresh local simulations
 of the archived policies. The replay and benchmark templates embed Lucide icons and their
 ISC and MIT notices, which remain in the generated HTML.
 
+The [3D Stack Lab](docs/assets/robo-lab.zip) replays paired MuJoCo simulations.
+The [animated preview](docs/assets/robo-lab.gif) samples layout 1203 at 10 Hz.
+The 3D scene reconstructs poses after the simulation using Panda visual meshes
+from [robosuite 1.5.2](https://github.com/ARISE-Initiative/robosuite), with
+display-specific table geometry, colors, shadows and lighting. The HTML carries
+the upstream robosuite notices, the [Three.js](https://github.com/mrdoob/three.js/tree/r180)
+MIT license in the bundled script and the [Lucide](https://lucide.dev/license)
+ISC and Feather MIT notices. Keep these notices with any extracted assets.
+The [lower-release policy](examples/robo/stack-gentle.py.txt) is a separate
+hand-written example developed after inspecting seed 2025. The
+[Stack100 notes](docs/stack100.md) describe the evaluation and source hashes.
+
 Unless a file or dependency carries a separate notice, this repository uses
 [Apache-2.0](LICENSE). Keep separate dependency and media notices with redistributed
 assets.

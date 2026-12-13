@@ -7,19 +7,26 @@ they are not additional robot platforms validated by this preview.
 
 ## Local Robo commands
 
-Run from a source checkout with the simulator extra. Use `uv run --no-sync` before
-each command. These commands bypass model configuration and onboarding.
+In a checkout of the `robo-lab` branch, replace `robo` below with `./robo` to
+use the dedicated simulation environment. With the full simulator extra
+installed use `uv run --no-sync robo`. Both routes skip model configuration
+and onboarding for local commands.
 
 | Command | Purpose |
 |---|---|
 | `robo demo [lift\|stack\|pickplace]` | Execute saved policies, or a trusted file with `--policy` |
-| `robo bench [smoke\|variation\|stack]` | Run a [fixed simulation suite](offline-lab.md#run-a-suite) and checkpoint JSON, HTML, Markdown and JUnit |
+| `robo bench [smoke\|variation\|stack\|stack100\|stack-next100]` | Run a [fixed simulation suite](offline-lab.md#run-a-suite) and checkpoint JSON, HTML, Markdown and JUnit |
 | `robo compare SCENE [--baseline FILE] --candidate FILE --seeds N [N ...]` | Run paired simulations and write JSON, Markdown and paired replays when available |
 | `robo report DIR [--policies DIR] [--run ID]` | Render a local hardware trace as HTML |
 | `robo doctor [--json]` | Check package discovery and saved source hashes |
 | `robo --version` | Show the Robo checkout revision and upstream Vibe version |
 
-`robo bench --list [--json]` shows all suites and seeds without a simulator.
+For Stack, `robo compare --orbit` records extra poses and writes a
+[3D replay](offline-lab.md#inspect-a-3d-pair) for each eligible pair.
+Add `--open` to open a single 3D replay or the comparison index when there
+are multiple pairs or no 3D page. The optional export never changes a verdict.
+
+`robo bench --list [--json]` shows all suites and seeds without running the simulator.
 The default suite is `smoke`. Repeat `--policy SCENE=FILE` once per scene
 to override its entire sequence. Use `--out NEW_DIR` to choose the output,
 `--open` to view the dashboard, `--json` for summary stdout and `--no-video`

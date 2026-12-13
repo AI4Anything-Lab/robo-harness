@@ -4,6 +4,22 @@ This page separates selected demonstrations, engineering tests and comparative
 experiments. It is not a leaderboard, a guarantee of success on new seeds, or
 physical-robot validation.
 
+## Stack100 and the 3D lab
+
+The [Stack100 study](../stack100.md) records 700 local simulations with fixed
+hand-written policies. On 2000–2099, a change to jaw direction and settling
+time raised the number of passes from 78 to 99. Seven of the earlier motions
+stopped before the verifier ran. The [lower-release experiment](https://ai4anything-lab.github.io/robo-showcase/lab/#seed=2025&mode=both)
+was developed on the remaining failure, 2025. On the next 100 layouts, the
+two final policies tied at 100 passes each. The lower release cost 0.83
+additional cycles on average. The [per-seed data](../assets/stack100.json)
+includes the intermediate policies and early stops.
+
+The [browser lab](https://ai4anything-lab.github.io/robo-showcase/lab/#mode=both)
+contains five selected paired replays with recorded poses, policy source
+and camera samples. Only the simulator grades runs. The extra visual
+geometry is for playback after shutdown.
+
 ## Local policy comparison
 
 The [second experiment](../offline-lab.md#compare-your-own-policies) compares
