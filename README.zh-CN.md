@@ -28,6 +28,7 @@ cd robo-harness
 
 | 命令 | 可以看到什么 |
 |---|---|
+| `./robo live --open` | [实时操控仿真机械臂](docs/live.md)。点方块预览悬停，输入「把红块叠到绿块上」，按 Esc 接管，关闭页面保存回放。语音可选 |
 | `./robo demo stack --open` | 在第 7 个动作查看放置目标和模型当时写的代码 |
 | `./robo demo lift --open` | 从点云到抓取的过程 |
 | `./robo demo pickplace --viewer` | 机械臂把易拉罐放到指定料箱 |

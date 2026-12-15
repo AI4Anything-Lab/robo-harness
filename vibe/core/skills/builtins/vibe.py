@@ -116,7 +116,12 @@ This launcher-only command needs no uv, Python or simulator.
 For fresh local runs use `./robo` with uv. It manages a separate
 `.venv-robo` with Python 3.12. The full agent environment uses `uv run --no-sync robo`
 after installing the simulator extra.
-These subcommands bypass onboarding, model services and configured hardware.
+These subcommands bypass onboarding and configured hardware.
+- `live --open` starts a single-tab MuJoCo Panda session. Use text or click
+  to preview a hover or placement. Run executes it. Esc stops motion.
+  Optional browser speech or Realtime WebRTC may use external services.
+  Closing the tab saves events.jsonl and a standalone read-only replay.html.
+  The default seed is 1203. Use --out NEW_DIR or --seed N.
 - `doctor --json` checks packages and saved policy hashes without rendering.
 - `bench --list` lists fixed simulation suites. `bench smoke --open` checks the
   three reference seeds. Use `bench variation` for nine trials or `bench stack`

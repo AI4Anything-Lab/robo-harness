@@ -188,6 +188,7 @@ robo-lab = [
     "mujoco==3.3.7",
     "pydantic==2.13.4",
     "robosuite==1.5.2",
+    "websockets==16.0",
 ]
 
 dev = [

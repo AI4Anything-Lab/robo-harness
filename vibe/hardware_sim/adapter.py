@@ -818,8 +818,10 @@ class RobosuiteSimulatorAdapter:
             if self._stopped:
                 raise asyncio.CancelledError
             self._step_once(action)
-            delay = 1 / self._control_frequency if self._show_viewer else 0
-            await asyncio.sleep(delay)
+            await self._after_step()
+
+    async def _after_step(self) -> None:
+        await asyncio.sleep(1 / self._control_frequency if self._show_viewer else 0)
 
     def _step_once(self, action: Any) -> None:
         if not self._cleanup_step and self._cycles_remaining() == 0:
@@ -956,9 +958,7 @@ class RobosuiteSimulatorAdapter:
                         + "\n"
                     )
                     trace.flush()
-                await asyncio.sleep(
-                    1 / self._control_frequency if self._show_viewer else 0
-                )
+                await self._after_step()
 
             def orientation_error() -> float | None:
                 if request.target_yaw_rad is None:

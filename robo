@@ -6,6 +6,7 @@ case "${1:-}" in
     help|-h|--help|'')
         printf '%s\n' 'Robo Harness  |  Local Panda simulation' '' \
           '  ./robo lab --open              Replay the offline 3D lab with unzip' \
+          '  ./robo live --open             Steer a live Panda simulation by voice or pointer' \
           '  ./robo demo stack --open       Run a saved policy' \
           '  ./robo bench --list            List evaluation suites' \
           '  ./robo compare --help          Test a policy against a reference' \
@@ -55,7 +56,7 @@ case "${1:-}" in
             fi
         fi
         exit 0 ;;
-    demo|bench|compare|report|doctor|-v|--version) ;;
+    live|demo|bench|compare|report|doctor|-v|--version) ;;
     *)
         printf '%s\n' 'Unknown local command. See ./robo --help or docs/getting-started.md for agent mode.' >&2
         exit 2 ;;

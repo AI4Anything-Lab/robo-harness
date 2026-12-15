@@ -1058,6 +1058,7 @@ robo-lab = [
     { name = "mujoco" },
     { name = "pydantic" },
     { name = "robosuite" },
+    { name = "websockets" },
 ]
 
 [package.metadata]
@@ -1201,6 +1202,7 @@ robo-lab = [
     { name = "mujoco", specifier = "==3.3.7" },
     { name = "pydantic", specifier = "==2.13.4" },
     { name = "robosuite", specifier = "==1.5.2" },
+    { name = "websockets", specifier = "==16.0" },
 ]
 
 [[package]]

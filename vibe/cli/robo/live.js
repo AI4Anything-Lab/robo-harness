@@ -1,0 +1,439 @@
+const $ = (id) => document.getElementById(id);
+const recording = $("recording");
+const canvas = document.querySelector("canvas");
+const ctx = canvas.getContext("2d");
+const phases = [
+  "open",
+  "approach",
+  "descend",
+  "grasp",
+  "lift",
+  "transfer",
+  "lower",
+  "release",
+  "retreat",
+];
+const zhLabels = {
+  open: "张开夹爪",
+  approach: "接近",
+  descend: "下降",
+  grasp: "抓取",
+  lift: "抬起",
+  transfer: "转移",
+  lower: "放下",
+  release: "松开",
+  retreat: "撤离",
+  hover: "悬停",
+  idle: "待命",
+  ready: "已就绪",
+  preview: "预览",
+  running: "执行中",
+  stopping: "停止中",
+  stopped: "已停止",
+  failed: "未通过",
+  passed: "通过",
+  unconfirmed: "未确认",
+  input: "输入",
+  result: "结果",
+  command: "动作",
+  receipt: "回执",
+  connected: "连接",
+  rejected: "拒绝",
+  verified: "验收",
+  fault: "异常",
+  stack: "堆叠",
+  resume: "继续",
+  place: "放置",
+  select: "点选",
+  reset: "重置",
+  verify: "检查",
+  stop: "停止",
+  note: "记录",
+  playback: "播报",
+  voice: "语音",
+  pointer: "指向",
+  text: "文字",
+  button: "操作",
+  completed: "已完成",
+};
+let zh = navigator.language.startsWith("zh");
+const tr = (en, cn) => (zh ? cn : en);
+const label = (word) => (zh && Object.hasOwn(zhLabels, word) ? zhLabels[word] : word);
+let ws,
+  voice,
+  latest,
+  shown,
+  photo,
+  tentative,
+  zoom = true,
+  revision = 0,
+  offline = false,
+  imageId = 0;
+const say = (text) => {
+  $("said").textContent = text;
+};
+function send(action, details = {}) {
+  if (!ws || ws.readyState !== WebSocket.OPEN || !latest) return;
+  const payload = { ...details, action, revision };
+  if (payload.text) payload.text = payload.text.slice(0, 400);
+  ws.send(JSON.stringify(payload));
+}
+function dispatch(cmd, text, source, partial = false) {
+  tentative = partial ? cmd : null;
+  draw();
+  if (partial) return;
+  if (!cmd)
+    return say(tr("Try “preview stack”, “run” or “stop”.", "可以说「预览堆叠」「执行」或「停」。"));
+  if (cmd.action === "quiet") return voice.silence();
+  if (cmd.action === "stop") {
+    send("stop", { source, text });
+    if (cmd.preview) tentative = { target: latest.selected, goal: latest.goal };
+    return;
+  }
+  send(cmd.action, { ...cmd, text, source });
+}
+function transform() {
+  const scale = zoom ? 1792 : 1000;
+  return { scale, left: zoom ? -230 : 60, top: zoom ? -560 : 0 };
+}
+function draw() {
+  if (!shown || !photo) return;
+  const { scale, left, top } = transform();
+  ctx.clearRect(0, 0, 1120, 1000);
+  ctx.drawImage(photo, left, top, scale, scale);
+  const xy = (p) => [p[0] * scale + left, p[1] * scale + top];
+  function path(points, color, closed) {
+    ctx.beginPath();
+    points.filter(Boolean).forEach((p) => ctx.lineTo(...xy(p)));
+    if (closed) ctx.closePath();
+    ctx.setLineDash(closed ? [10, 9] : [16, 8]);
+    ctx.strokeStyle = "#052e29aa";
+    ctx.lineWidth = closed ? 3 : 9;
+    if (!closed) ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = closed ? 3 : 5;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  const o = shown.overlay;
+  path(o.table, "#123039b5", true);
+  const target = tentative?.goal === "stack" ? "red" : tentative?.target || shown.selected;
+  const route = tentative
+    ? [o.hand, o[target], tentative.goal === "stack" ? o.green : null]
+    : shown.path;
+  path(route, "#85ffda", false);
+  function ring(p, radius, color, name) {
+    if (!p) return;
+    const [x, y] = xy(p);
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.strokeStyle = "#193738aa";
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    if (!name) return;
+    ctx.font = "bold 21px system-ui";
+    const w = ctx.measureText(name).width + 22;
+    ctx.fillStyle = "#101619ed";
+    ctx.fillRect(x - w / 2, y + radius + 6, w, 35);
+    ctx.fillStyle = color;
+    ctx.textAlign = "center";
+    ctx.fillText(name, x, y + radius + 31);
+  }
+  for (const c of ["red", "green"]) {
+    const color = target === c ? "#91efd0" : "#ffffff";
+    ring(
+      o[c],
+      scale * (target === c ? 0.036 : 0.03),
+      color,
+      c === "red" ? tr("RED", "红块") : tr("GREEN", "绿块"),
+    );
+  }
+  ring(shown.point, 17, "#ffe598", tr("HERE", "这里"));
+  ring(o.hand, 10, "#fff");
+}
+function display(frame) {
+  latest = frame;
+  const image = new Image(),
+    id = ++imageId;
+  image.onload = () => {
+    if (id !== imageId) return;
+    photo = image;
+    shown = frame;
+    $("loading").hidden = true;
+    draw();
+  };
+  image.src = "data:image/jpeg;base64," + frame.image;
+  voice?.observe(frame);
+  panel(frame);
+}
+function proof(report) {
+  const p = $("proof");
+  p.className = "";
+  if (!report?.status) {
+    p.textContent = tr("Waiting for verification", "等待验收");
+    return;
+  }
+  const stable = report.checks?.find((c) => c.name === "stable_stack");
+  const error = report.xy_error_m ?? report.error_m;
+  p.className = report.status === "passed" ? "good" : "bad";
+  const desc =
+    report.criterion === "stack_objects"
+      ? tr("Stack", "堆叠")
+      : report.criterion === "hover"
+        ? tr("Hover", "悬停")
+        : tr("Place", "放置");
+  p.textContent =
+    desc +
+    " · " +
+    label(report.status) +
+    (stable
+      ? " · " + stable.observed + tr(" stable cycles", " 个稳定周期")
+      : error != null
+        ? " · " + (error * 1000).toFixed(1) + " mm"
+        : "");
+}
+function panel(f) {
+  $("state").textContent = label(f.status);
+  $("state").className = ["unconfirmed", "failed"].includes(f.status) ? "bad" : "";
+  $("phase").textContent = label(f.phase);
+  $("cycle").textContent = "F" + f.frame + "  /  " + tr("cycle ", "周期 ") + f.cycle;
+  $("targets").textContent = ["red", "green"]
+    .map(
+      (c) => (f.overlay[c] ? "● " : "○ ") + (c === "red" ? tr("Red", "红块") : tr("Green", "绿块")),
+    )
+    .join("    ");
+  $("plan").textContent =
+    f.goal === "stack"
+      ? tr("Stack red on green", "红块叠到绿块上")
+      : f.goal === "place"
+        ? tr("Move red to the marker", "把红块放到标记处")
+        : f.selected === "red"
+          ? tr("Hover over red", "悬停在红块上方")
+          : tr("Hover over green", "悬停在绿块上方");
+  const busy = f.status === "running";
+  $("hint").textContent = recording
+    ? tr("Offline replay · no control connection", "离线回放 · 无控制连接")
+    : f.status === "unconfirmed"
+      ? tr("Stop unconfirmed. Close this session.", "停止未确认，请关闭会话。")
+      : busy
+        ? tr("Press Esc or click the frame to interrupt.", "按 Esc 或点击画面接管。")
+        : f.locked
+          ? tr("Reset the scene before the next run.", "请重置场景再执行下一次抓取。")
+          : tr(
+              "Click a block to preview a hover. Click a clear spot inside the dashed line to place red.",
+              "点方块预览悬停，点虚线内的空位预览放置红块。",
+            );
+  $("track").replaceChildren(
+    ...(f.goal === "hover" ? ["hover"] : phases).map((phase, n) => {
+      const i = document.createElement("i");
+      if (f.status === "passed" || (busy && (phase === "hover" || n <= phases.indexOf(f.phase))))
+        i.className = "done";
+      return i;
+    }),
+  );
+  $("go").textContent = f.status === "stopped" ? tr("Resume", "继续") : tr("Run", "执行");
+  $("go").disabled = busy || f.locked || offline;
+  $("verify").disabled = busy || offline;
+  $("preview").disabled = f.locked || offline;
+  proof(f.checks);
+}
+function log(e) {
+  const div = document.createElement("div");
+  const t = document.createElement("time"),
+    b = document.createElement("b"),
+    msg = document.createElement("span");
+  t.textContent = e.time.toFixed(2);
+  b.textContent = label(e.source || e.kind);
+  msg.textContent = label(e.text);
+  if (["fault", "unconfirmed", "rejected"].includes(e.kind)) {
+    msg.className = "bad";
+    say(e.text);
+  }
+  if (e.kind === "input" || e.kind === "note") say(label(e.text));
+  div.append(t, b, msg);
+  $("feed").prepend(div);
+  if ($("feed").childElementCount > 60) $("feed").lastChild.remove();
+}
+function receive(e) {
+  revision = e.revision;
+  if (e.kind === "frame") {
+    display(e);
+    return;
+  }
+  log(e);
+  if (e.kind === "verified") proof(e.checks);
+  if (e.kind === "stopping" || e.kind === "connected") $("ack").textContent = "";
+  if (e.kind === "stopped" && e.acknowledged) {
+    $("ack").textContent = "✓ STOP ACK · " + e.cycle;
+    if (e.text === "Operator stop") voice?.speak(tr("Motion halted.", "机械臂已停下。"));
+  }
+  if (e.kind === "unconfirmed") {
+    $("ack").textContent = "NO ACK";
+    if (latest) panel({ ...latest, status: "unconfirmed", locked: true });
+  }
+  if (e.kind === "preview") voice?.speak(tr("The path is highlighted.", "已标出路径。"));
+  if (e.kind === "command" && ["open", "hover"].includes(e.phase))
+    voice?.speak(tr("The arm is moving. I am listening.", "机械臂开始移动，我在听。"));
+  if (e.kind === "result")
+    voice?.speak(
+      e.status === "passed"
+        ? tr("Verification passed.", "验收通过。")
+        : tr("Verification failed.", "验收未通过。"),
+    );
+}
+function language() {
+  document.documentElement.lang = zh ? "zh-CN" : "en-US";
+  document.querySelectorAll("[data-zh]").forEach((node) => {
+    node.dataset.en ??= node.textContent;
+    node.textContent = tr(node.dataset.en, node.dataset.zh);
+  });
+  $("lang").textContent = tr("中文", "EN");
+  $("words").placeholder = tr("Try “stack red on green”", "试试「把红块叠到绿块上」");
+  $("privacy").textContent = recording
+    ? tr("Read-only · recorded locally", "只读 · 本地记录")
+    : tr(
+        "Close this tab to save frames, transcripts and events locally.",
+        "关闭页面后在本地保存画面、转写文本和事件。",
+      );
+  if (latest) panel(latest);
+  draw();
+}
+$("lang").onclick = () => {
+  voice?.close();
+  zh = !zh;
+  language();
+};
+$("zoom").onclick = () => {
+  zoom = !zoom;
+  $("zoom").textContent = zoom ? "1.6×" : "1×";
+  draw();
+};
+function live() {
+  ws = new WebSocket("ws://" + location.host + location.pathname);
+  voice = makeVoice({ getFrame: () => latest, send, dispatch, say, tr, element: $ });
+  ws.onmessage = (e) => {
+    receive(JSON.parse(e.data));
+    $("stop").disabled = !latest;
+  };
+  ws.onclose = (e) => {
+    offline = true;
+    voice.close();
+    say(
+      e.reason ||
+        tr("Session closed. See the terminal for your replay.", "会话已关闭，回放路径见终端。"),
+    );
+    $("state").textContent = tr("Offline", "已断开");
+    $("loading").hidden = true;
+    document
+      .querySelectorAll("[data-live] button,[data-live] input,#stop")
+      .forEach((b) => (b.disabled = true));
+  };
+  const override = () => {
+    voice.interrupt();
+    tentative = null;
+    draw();
+  };
+  $("stop").onclick = () => {
+    override();
+    send("stop");
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !e.repeat) $("stop").click();
+  });
+  $("preview").onclick = () => {
+    override();
+    send("preview", { goal: "stack" });
+  };
+  $("go").onclick = () => {
+    override();
+    send("resume");
+  };
+  $("reset").onclick = () => {
+    override();
+    send("reset");
+  };
+  $("verify").onclick = () => send("verify");
+  canvas.onclick = (e) => {
+    if (!shown) return;
+    override();
+    const rect = canvas.getBoundingClientRect(),
+      { scale, left, top } = transform();
+    const x = (((e.clientX - rect.left) * 1120) / rect.width - left) / scale;
+    const y = (((e.clientY - rect.top) * 1000) / rect.height - top) / scale;
+    if (latest.status === "running") return send("stop", { source: "pointer" });
+    if (Math.min(x, y) >= 0 && Math.max(x, y) <= 1)
+      send("select", { source: "pointer", frame: shown.frame, x, y });
+  };
+  document.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    const text = $("words").value.trim();
+    if (!text) return;
+    $("words").value = "";
+    override();
+    dispatch(intent(text, true), text, "text");
+  };
+  window.addEventListener("pagehide", () => {
+    voice.close();
+    ws.close();
+  });
+}
+function replay(events) {
+  document.querySelectorAll("[data-live]").forEach((b) => (b.hidden = true));
+  canvas.style.cursor = "default";
+  $("mode").textContent = "REPLAY";
+  $("review").hidden = false;
+  const scrub = $("scrub"),
+    play = $("play");
+  const end = events.at(-1)?.time || 0;
+  scrub.max = end;
+  let index = 0,
+    timer = 0,
+    previous = -1;
+  function seek(time) {
+    if (time < previous) {
+      index = 0;
+      $("feed").replaceChildren();
+      $("ack").textContent = "";
+      say("");
+    }
+    previous = time;
+    let frame;
+    while (index < events.length && events[index].time <= time) {
+      const e = events[index++];
+      if (e.kind === "frame") frame = e;
+      else receive(e);
+    }
+    if (frame) display(frame);
+    scrub.value = time;
+    $("clock").textContent = time.toFixed(1) + " / " + end.toFixed(1) + " s";
+  }
+  function pause() {
+    cancelAnimationFrame(timer);
+    timer = 0;
+    play.textContent = "▶";
+  }
+  play.onclick = () => {
+    if (timer) return pause();
+    const start = performance.now() - 1000 * (+scrub.value >= end - 0.01 ? +scrub.min : +scrub.value);
+    play.textContent = "Ⅱ";
+    function step(now) {
+      const t = Math.max(+scrub.min, Math.min(end, (now - start) / 1000));
+      seek(t);
+      if (t >= end) pause();
+      else timer = requestAnimationFrame(step);
+    }
+    timer = requestAnimationFrame(step);
+  };
+  scrub.oninput = () => {
+    pause();
+    seek(+scrub.value);
+  };
+  scrub.min = events[0]?.time || 0;
+  seek(+scrub.min);
+}
+language();
+if (recording) replay(JSON.parse(recording.textContent));
+else live();

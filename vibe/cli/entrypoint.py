@@ -56,6 +56,7 @@ def parse_arguments() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "Commands:\n"
+            "  live           Steer a local Panda simulation by voice, text or pointer.\n"
             "  demo           Run a local Panda simulation without a model (robo demo --list).\n"
             "  bench          Evaluate saved or local policies on fixed simulation suites.\n"
             "  compare        Compare two policies on matching seeds and replay both runs.\n"
@@ -411,14 +412,11 @@ def _set_process_title() -> None:
         pass
 
 
-def main() -> None:
-    _set_process_title()
+def _dispatch_local_commands() -> None:
+    if sys.argv[1:2] == ["live"]:
+        from vibe.cli.robo.live import run_live
 
-    from vibe.core.utils.windows_asyncio import (
-        silence_proactor_transport_teardown_warnings,
-    )
-
-    silence_proactor_transport_teardown_warnings()
+        raise SystemExit(run_live(sys.argv[2:]))
 
     if sys.argv[1:2] == ["doctor"]:
         from vibe.cli.robo.doctor import run_doctor
@@ -444,6 +442,17 @@ def main() -> None:
         from vibe.cli.robo.commands import run_report
 
         raise SystemExit(run_report(sys.argv[2:]))
+
+
+def main() -> None:
+    _set_process_title()
+
+    from vibe.core.utils.windows_asyncio import (
+        silence_proactor_transport_teardown_warnings,
+    )
+
+    silence_proactor_transport_teardown_warnings()
+    _dispatch_local_commands()
 
     if sys.argv[1:2] == ["mcp"]:
         from vibe.cli.mcp_command import run_mcp_cli
