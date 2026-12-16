@@ -113,9 +113,10 @@ function chatEvent(e) {
       renderTasks();
     }
   }
-  if (e.kind === "note" && ["text", "voice", "realtime"].includes(e.source))
+  if (e.kind === "note" && ["text", "voice", "realtime"].includes(e.source) && !consumeAstraEcho(e.text))
     message(e.text, "user");
   if (e.kind === "note" && e.source === "system") message(e.text);
+  if (e.kind === "note" && e.source === "model") message(e.text, "assistant");
   if (e.kind === "preview")
     message(
       e.text === "hover"
@@ -231,6 +232,8 @@ function renderTasks() {
 function indexTasks(data) {
   pending = false;
   if (library?.current !== data.current) {
+    cancelAstra(false);
+    resetAstraConversation();
     resetChat();
     revision = 0;
     shown = latest = null;
@@ -401,16 +404,31 @@ function initWorkspace() {
     savePrefs();
   };
   $("planOnly").onchange = savePrefs;
+  $("saveAstra").onclick = saveAstraConfig;
+  $("clearAstra").onclick = () => {
+    const id = "clear-" + Date.now();
+    nativeAstra()?.postMessage({ action: "clear", id });
+    $("astraStatus").textContent = tr("Removing key…", "正在移除 Key…");
+  };
   $("modelInfo").textContent = tr(
-    "Local commands and simulation checks work offline. Optional Realtime voice is available below.",
-    "本地指令和仿真问答可离线使用。下方可开启 Realtime 语音。",
+    "Local commands work offline. Astra drafts image-grounded plans. Realtime voice is optional.",
+    "本地指令可离线使用。Astra 会根据画面起草计划，Realtime 语音为可选项。",
   );
   $("model").onchange = () => {
     const online = $("model").value === "realtime";
-    $("assistant").querySelector("span").textContent = online
-      ? "Realtime"
-      : tr("Local assistant", "本地助手");
-    if (online) $("voice").open = true;
+    const astra = $("model").value === "astra";
+    $("astraConfig").hidden = !astra;
+    $("astraConfig").open = astra;
+    if (astra && !nativeAstra()) {
+      $("modelInfo").textContent = tr("Astra is available in the installed Mac app.", "Astra 需要在已安装的 Mac App 中使用。");
+      $("model").value = "";
+      $("astraConfig").hidden = true;
+      return;
+    }
+    if (astra && !astraReady) setAstraState(window.roboAstraConfig);
+    $("assistant").querySelector("span").textContent = astra ? "GPT-6.3 Astra" : online ? "Realtime" : tr("Local assistant", "本地助手");
+    if (astra || online) $("voice").open = true;
+    savePrefs();
   };
   $("hover").onclick = () => {
     voice?.interrupt();
@@ -465,11 +483,13 @@ function initWorkspace() {
       const saved = JSON.parse(localStorage.getItem("robo") || "null") || window.roboPrefs;
       if (saved) {
         zh = saved.zh;
+        if (["","astra","realtime"].includes(saved.assistant)) $("model").value = saved.assistant;
         document.documentElement.classList.toggle("light", !!saved.light);
         $("planOnly").checked = !!saved.plan;
       }
     } catch {}
   }
+  $("model").dispatchEvent(new Event("change"));
   switchView("rgb");
 }
 function savePrefs() {
@@ -478,6 +498,7 @@ function savePrefs() {
     zh,
     light: document.documentElement.classList.contains("light"),
     plan: $("planOnly").checked,
+    assistant: $("model").value,
   };
   try {
     localStorage.setItem("robo", JSON.stringify(prefs));

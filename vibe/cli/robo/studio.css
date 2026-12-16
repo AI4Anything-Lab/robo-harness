@@ -753,6 +753,7 @@ button[aria-pressed="true"] {
 #key {
   flex: 1;
 }
+#astraEndpoint, #astraKey { width:100%; margin:5px 0 12px; background:var(--bg); padding:10px; border:1px solid var(--edge); border-radius:9px; }
 #query,
 #taskTitle {
   width: 100%;

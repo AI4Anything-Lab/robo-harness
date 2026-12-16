@@ -84,6 +84,19 @@ function send(action, details = {}) {
 function dispatch(cmd, text, source, partial = false) {
   setDraft(partial ? cmd : null);
   if (partial) return;
+  if (cmd?.action === "quiet") return voice.silence();
+  if (cmd?.action === "stop") {
+    send("stop", { source, text });
+    return;
+  }
+  if (cmd?.action === "resume" && !$("planOnly").checked) {
+    send("resume", { source, text });
+    return;
+  }
+  if ($("model").value === "astra" && cmd?.action !== "resume" && ["text", "voice", "realtime"].includes(source)) {
+    askAstra(text, source);
+    return;
+  }
   const answer = source !== "realtime" && cmd?.action !== "stop" && statusAnswer(text);
   if (answer || !cmd) {
     if (source === "text" || (answer && cmd)) {
@@ -110,12 +123,6 @@ function dispatch(cmd, text, source, partial = false) {
       goal: cmd.action === "resume" ? latest.goal : cmd.action,
       target: cmd.target,
     };
-  }
-  if (cmd.action === "quiet") return voice.silence();
-  if (cmd.action === "stop") {
-    send("stop", { source, text });
-    if (cmd.preview) tentative = { target: latest.selected, goal: latest.goal };
-    return;
   }
   send(cmd.action, { ...cmd, text, source });
 }
@@ -302,11 +309,20 @@ function receive(e) {
   chatEvent(e);
   if (e.kind === "frame") {
     display(e);
+    const request=takeAstraAfterStop(e,library?.current??"");
+    if(request)requestAstra(request);
     return;
   }
   log(e);
   if (e.kind === "verified") proof(e.checks);
   if (["stopping", "connected", "command"].includes(e.kind)) $("ack").textContent = "";
+  if (e.kind === "stopped" && e.acknowledged && astraAfterStop) {
+    confirmAstraStop();
+  }
+  if (e.kind === "unconfirmed" && astraAfterStop) {
+    astraAfterStop=null;
+    say(tr("Astra request cancelled because the stop was not confirmed.","停止未获确认，已取消 Astra 请求。"));
+  }
   if (e.kind === "stopped" && e.acknowledged && e.text !== "Plan complete") {
     $("ack").textContent = "✓ STOP ACK · " + e.cycle;
     if (e.text === "Operator stop") voice?.speak(tr("Motion halted.", "机械臂已停下。"));
@@ -362,6 +378,7 @@ function live() {
   });
   $("muteMic").onclick = () => voice.close();
   $("words").oninput = () => {
+    if (astraRequest || astraAfterStop) cancelAstra(false);
     const cmd = intent($("words").value, false);
     setDraft(cmd?.action === "preview" ? cmd : null);
   };

@@ -61,6 +61,42 @@ with its seed. A closed task never resumes a motion. The browser equivalent
 is `./robo live --studio ~/RoboTasks --open`. Choose one of `--studio` and
 `--out`. A standalone replay embeds the current task only.
 
+### GPT-6.3 Astra image planning
+
+In Robo.app, open **Preferences → Assistant → GPT-6.3 Astra · image planning**.
+Enter an HTTPS Responses API base URL, such as `https://api.openai.com/v1`, and
+your API key, then choose **Save to Keychain**. The key is stored in this Mac's
+Keychain and is not written to task recordings or passed to the simulator
+process. Choose **Remove API key** to delete it. Compatible gateways must
+implement the OpenAI Responses API and accept image input. Requests use the
+configured base URL with `/responses` appended. Redirects are refused.
+
+Each request sends the current simulator JPEG, your latest instruction, the
+frame number, seed and status, plus up to eight short text messages from the
+current task. Switching tasks clears the in-memory conversation. The request
+does not include a webcam, microphone recording, desktop capture or prior task
+images. The selected API provider receives this data and may charge for it.
+Review that provider's privacy and retention terms before use. Responses are
+limited to a few typed actions. Robo checks the plan against camera
+measurements, and the simulator checks it again. A proposed action is only a
+preview. You must press **Run** to move the simulated arm. Stop and cancellation
+remain local. This integration controls the simulator and does not connect to
+physical hardware.
+
+在 Robo.app 中打开「偏好设置 → 对话助手 → GPT-6.3 Astra · 图像规划」。填入
+HTTPS Responses API Base URL 和 API Key，选择「保存到钥匙串」。Key 只保存在这台
+Mac 的钥匙串，不会写入任务录制，也不会传给仿真子进程。选择「移除 API Key」可
+删除它。兼容网关需实现 OpenAI Responses API 并支持图像输入。请求会在配置的
+Base URL 后追加 `/responses`，遇到重定向会拒绝请求。
+
+每次请求会发送当前仿真 JPEG、最新指令、画面编号、随机种子和状态，以及当前任务
+中最多八条简短文字对话。切换任务会清除内存中的对话。请求不包含摄像头、麦克风
+录音、桌面画面或其他任务的历史图像。配置的 API 服务商会收到这些信息，且可能
+产生费用。使用前请查看服务商的隐私与数据保留规则。模型只能生成少量固定类型的
+动作建议，Robo 会根据相机测量检查，仿真器也会再次检查。动作只会先显示预览，必须
+手动按「执行」才会让仿真机械臂运动。急停与取消在本机处理。此集成只控制仿真器，
+不会连接真实硬件。
+
 ## Voice and visual feedback
 
 | Input | Effect |

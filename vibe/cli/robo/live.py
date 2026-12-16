@@ -42,7 +42,7 @@ def page() -> str:
         "/* scene.js */",
         gzip.decompress(Path(__file__).with_name("studio.js.gz").read_bytes()).decode(),
     )
-    for name in ("voice", "workspace", "feedback", "live"):
+    for name in ("voice", "workspace", "feedback", "astra", "live"):
         template = template.replace(
             f"/* {name}.js */",
             Path(__file__).with_name(name + ".js").read_text(encoding="utf-8"),

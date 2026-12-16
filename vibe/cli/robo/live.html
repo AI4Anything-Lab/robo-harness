@@ -111,8 +111,17 @@
  <div class="row pref"><span data-zh="语言">Language</span><button id="lang">中文</button></div>
  <div class="row pref"><span data-zh="外观">Appearance</span><button id="theme" data-zh="切换深浅色">Toggle theme</button></div>
  <div class="row pref" data-live><label for="planOnly" data-zh="文字和语音先预览，再手动执行">Preview before executing text and speech</label><input id="planOnly" type="checkbox"></div>
- <div class="row pref" data-live><label for="model" data-zh="对话助手">Assistant</label><select id="model"><option value="" data-zh="本地指令和状态问答">Local commands & status</option><option value="realtime">OpenAI Realtime</option></select></div>
+ <div class="row pref" data-live><label for="model" data-zh="对话助手">Assistant</label><select id="model"><option value="" data-zh="本地助手">Local assistant</option><option value="astra">GPT-6.3 Astra · 图像规划</option><option value="realtime">OpenAI Realtime</option></select></div>
  <p id="modelInfo" data-live></p>
+    <details id="astraConfig" data-live hidden>
+      <summary data-zh="GPT-6.3 Astra · 当前画面规划">GPT-6.3 Astra · plan from current view</summary>
+      <p data-zh="发送当前仿真图像和你的指令给所选 API。模型只返回受限动作草案。每项动作都会先显示预览，必须手动点「执行」。急停始终在本机响应。API 可能计费。">Robo sends the current simulator image and your prompt to the configured API. Astra can propose only a limited plan. Every plan is preview-only until you press Run. Stop remains local. API charges may apply.</p>
+      <label class="pref" for="astraEndpoint" data-zh="API Base URL">API Base URL</label>
+      <input id="astraEndpoint" type="url" autocomplete="url" placeholder="https://api.openai.com/v1" aria-label="API base URL">
+      <label class="pref" for="astraKey" data-zh="API Key · 只存于 macOS 钥匙串">API Key · stored in macOS Keychain</label>
+      <input id="astraKey" type="password" autocomplete="new-password" placeholder="sk-…" aria-label="API key">
+      <div class="row"><button id="saveAstra" type="button" data-zh="保存到钥匙串">Save to Keychain</button><button id="clearAstra" type="button" data-zh="移除 API Key">Remove API key</button><span class="spacer"></span><span id="astraStatus" role="status"></span></div>
+    </details>
     <details id="voice" data-live>
       <summary data-zh="语音对话 · 默认关闭">Voice · off by default</summary>
       <p data-zh="浏览器可能会将语音发送到识别服务。建议佩戴耳机。">Your browser may send audio to a speech service. Headphones recommended.</p>
@@ -143,6 +152,7 @@
 </dialog>
 <!-- recording -->
 <script>/* scene.js */</script>
+<script>/* astra.js */</script>
 <script>
 "use strict";
 /* voice.js */

@@ -111,6 +111,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
   function interrupt() {
     generation++;
     cancelNative();
+    if (typeof cancelAstra === "function") cancelAstra(false);
     silence();
   }
   function hear(turn, text, final, source) {

@@ -49,7 +49,7 @@ class Control(BaseModel):
     frame: int | None = Field(default=None, ge=0)
     text: str = Field(default="", max_length=400)
     source: Literal[
-        "voice", "text", "pointer", "button", "realtime", "playback", "system"
+        "voice", "text", "pointer", "button", "realtime", "model", "playback", "system"
     ] = "button"
 
 
