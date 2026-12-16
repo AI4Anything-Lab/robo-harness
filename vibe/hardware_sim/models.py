@@ -198,6 +198,7 @@ class SimulatorSettings(BaseModel):
     max_control_cycles: int | None = Field(default=None, ge=1, le=16000)
     evidence_dir: Path | None = None
     recording_dir: Path | None = None
+    preview_path: Path | None = None
 
     @classmethod
     def from_environment(cls) -> SimulatorSettings:
@@ -213,6 +214,7 @@ class SimulatorSettings(BaseModel):
             "headless": os.environ.get("ROBO_SIM_HEADLESS", False),
             "evidence_dir": os.environ.get("ROBO_EVIDENCE_DIR") or None,
             "recording_dir": os.environ.get("ROBO_RECORDING_DIR") or None,
+            "preview_path": os.environ.get("ROBO_SIM_PREVIEW_PATH") or None,
         })
 
 

@@ -26,6 +26,10 @@ recorded cases offline. This only needs `unzip` and a browser.
 [Agent videos](https://ai4anything-lab.github.io/robo-showcase/) ·
 [Model setup](docs/getting-started.md#2-configure-a-vision-model-and-simulator)
 
+The **[robo Chat App development interface](docs/robo-chat-app.md)** adds API
+settings and a conversation-first UI for model-generated Python policies, with
+live simulator frames and a separate macOS development build.
+
 ## Run the same experiment
 
 On an Apple Silicon Mac, install Git and [uv](https://docs.astral.sh/uv/getting-started/installation/).

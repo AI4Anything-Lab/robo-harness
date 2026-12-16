@@ -222,3 +222,8 @@ snapshot_report.html
 # Private simulation evidence and local reports
 .venv-robo/
 robo-runs/
+
+# Chat App local credentials, frames and generated macOS bundles
+.console-profile/
+.console-data/
+*.app/

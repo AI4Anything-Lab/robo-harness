@@ -32,6 +32,7 @@ from vibe.core.hardware import (
     VerificationReport,
     VerificationStatus,
 )
+from vibe.hardware_sim._live_preview import LivePreview
 from vibe.hardware_sim._motion_preview import DESCRIPTION as MOTION_PREVIEW_DESCRIPTION
 from vibe.hardware_sim._nut_assembly import (
     NUT_CONTRACT,
@@ -101,6 +102,7 @@ class RobosuiteSimulatorAdapter:
         seed: int | None = None,
         evidence_dir: Path | None = None,
         recording_dir: Path | None = None,
+        preview_path: Path | None = None,
         orbit_capture: OrbitCapture | None = None,
         max_control_cycles: int | None = None,
         task: SimulatorTask = "Lift",
@@ -153,6 +155,7 @@ class RobosuiteSimulatorAdapter:
         self._control_frequency = control_frequency
         self._evidence_dir = evidence_dir
         self._recording_dir = recording_dir
+        self._preview = LivePreview(preview_path)
         self._orbit_capture = orbit_capture
         self._environment: Any | None = None
         self._video_writer: Any | None = None
@@ -1082,9 +1085,11 @@ class RobosuiteSimulatorAdapter:
         )
 
     def _capture_rgb_evidence(self) -> list[ObservationEvidence]:
+        image = self._camera_image()
+        if image is not None:
+            self._preview.publish(image, force=True)
         if self._evidence_dir is None:
             return []
-        image = self._camera_image()
         if image is None:
             return []
         height, width, channels = image.shape
@@ -1270,6 +1275,7 @@ class RobosuiteSimulatorAdapter:
         return image[::-1]
 
     def _record_frame(self, image: Any) -> None:
+        self._preview.publish(image)
         if self._recording_dir is None:
             return
         import cv2

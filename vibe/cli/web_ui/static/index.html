@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>robo</title><link rel="stylesheet" href="/static/style.css"></head>
+<body>
+  <aside class="sidebar" id="sidebar">
+    <a class="sidebar-brand" href="#" aria-label="robo 首页"><span class="brand-full">robo</span><span class="brand-compact" aria-hidden="true">r</span></a>
+    <button id="reset" class="new-task" aria-label="新任务" title="新任务"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5H5v14h14v-7M10 14l1-4 8-8 3 3-8 8-4 1Z"/></svg><span class="nav-label">新任务</span></button>
+    <button type="button" id="currentTask" class="history-item" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/></svg><span id="taskLabel" class="nav-label"></span></button><div id="history" aria-label="历史任务"></div>
+    <button id="openSettings" class="new-task settings-nav" title="设置" aria-label="设置"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16M8 4v6M16 14v6"/></svg><span class="nav-label">设置</span></button>
+  </aside>
+  <main id="main">
+    <header class="topbar"><span id="taskTitle">新任务</span><span id="connection" class="connection"></span></header>
+    <div class="chat-layout" id="chatLayout">
+      <div class="conversation-area" id="conversationArea">
+        <section class="welcome" id="welcome"><h1>你想让机器人完成什么任务？</h1></section>
+        <div id="conversation" class="conversation" aria-label="任务对话" hidden></div>
+        <div id="archiveFooter" hidden><span>历史对话 · 机器人场景不会恢复</span><button id="returnLive" class="secondary">回到当前任务</button></div><div id="composerDock" class="composer-dock">
+          <div class="notice-wrap"><div id="notice" role="alert" hidden></div><button id="dismissNotice" aria-label="关闭提示" title="关闭提示">×</button></div><div id="runStatus" class="run-status" role="status" hidden></div>
+          <form id="taskform" class="composer">
+            <label class="sr" for="prompt">给机器人的任务</label>
+            <textarea id="prompt" placeholder="输入任务…" rows="2" maxlength="4000"></textarea>
+            <div class="composer-bottom"><select id="scene" aria-label="任务场景"><option value="Lift">方块抓取</option><option value="Stack">方块叠放</option><option value="PickPlace">物体分拣</option><option value="PickPlaceAll">多物体分拣</option><option value="NutAssemblySquare">方形工件装配</option><option value="NutAssembly">多工件装配</option></select><button id="modelLabel" type="button" class="model-label">配置 API</button>
+              <button id="send" type="submit" class="send" aria-label="发送任务" title="发送" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+              <button id="stopTask" type="button" class="stop" aria-label="停止任务" title="停止任务" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"/></svg></button>
+            </div>
+          </form>
+        </div>
+      </div>
+      <aside id="workspace" class="workspace" hidden>
+        <div class="workspace-head"><strong>执行画面</strong><span id="videoBadge" class="workspace-badge" role="status">执行中</span></div>
+        <div class="camera"><img id="robotFrame" alt="机器人实时执行画面"><span id="cameraEmpty">正在获取画面…</span></div>
+        <button id="videoRetry" class="retry" hidden>重新加载</button>
+      </aside>
+    </div>
+  </main>
+  <dialog id="settings" aria-labelledby="settingsTitle">
+    <div class="settings-head"><h2 id="settingsTitle">设置</h2><button id="closeSettings" aria-label="关闭设置">×</button></div>
+    <h3>模型连接</h3><p class="settings-hint">连接支持工具调用的模型，生成机器人执行策略</p>
+    <label for="baseUrl">API Base URL</label><input id="baseUrl" type="url" spellcheck="false" placeholder="https://api.openai.com/v1">
+    <div class="settings-row"><div><label for="protocol">接口协议</label><select id="protocol"><option value="openai">Chat Completions</option><option value="openai-responses">Responses</option></select></div><div><label for="apiModel">模型名称</label><input id="apiModel" placeholder="填写服务商提供的模型 ID" spellcheck="false"></div></div>
+    <label for="apiKey">API Key</label><input id="apiKey" type="password" autocomplete="new-password" spellcheck="false"><p class="settings-hint">保存在本机 macOS 钥匙串，不会返回到页面</p>
+    <label class="check-row"><input id="supportsImages" type="checkbox">模型支持图像输入</label>
+    <p id="settingsMessage" role="status"></p>
+    <div class="settings-actions"><button id="clearKey" class="text-button">移除密钥</button><span></span><button id="testSettings" class="secondary">测试连接</button><button id="saveSettings" class="primary">保存</button></div>
+  </dialog>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

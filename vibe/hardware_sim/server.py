@@ -104,6 +104,7 @@ def run_server(settings: SimulatorSettings) -> None:
         seed=settings.seed,
         evidence_dir=settings.evidence_dir,
         recording_dir=settings.recording_dir,
+        preview_path=settings.preview_path,
         max_control_cycles=settings.max_control_cycles,
     )
     try:
