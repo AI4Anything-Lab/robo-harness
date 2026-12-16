@@ -21,9 +21,10 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Request, Response
 
-from vibe.cli.robo._studio import Library, WorkspaceCommand
+from vibe.cli.robo._studio import Library, Scene, WorkspaceCommand
 from vibe.cli.robo.commands import _output, require_simulator
 from vibe.hardware_sim._live_plan import Control
+from vibe.hardware_sim._live_sort import LiveSort
 from vibe.hardware_sim.live import LiveStack
 
 _HOST = "127.0.0.1"
@@ -42,7 +43,7 @@ def page() -> str:
         "/* scene.js */",
         gzip.decompress(Path(__file__).with_name("studio.js.gz").read_bytes()).decode(),
     )
-    for name in ("voice", "workspace", "feedback", "astra", "live"):
+    for name in ("voice", "workspace", "feedback", "sorting", "astra", "live"):
         template = template.replace(
             f"/* {name}.js */",
             Path(__file__).with_name(name + ".js").read_text(encoding="utf-8"),
@@ -114,8 +115,15 @@ class Stream:
 
 
 class Session:
-    def __init__(self, root: Path, seed: int, library: Library | None = None) -> None:
+    def __init__(
+        self,
+        root: Path,
+        seed: int,
+        library: Library | None = None,
+        scene: Scene = "Stack",
+    ) -> None:
         self.library = library
+        self.scene = scene
         self.root = root
         self.seed = seed
         self.path = "/" + secrets.token_urlsafe(24)
@@ -179,7 +187,10 @@ class Session:
                 if self.failed or not next_task or not self.library:
                     break
                 await asyncio.to_thread(replay, self.root)
-                self.library.create(next_task.seed, next_task.title)
+                self.library.create(
+                    next_task.seed, next_task.title, next_task.scene, next_task.order
+                )
+                self.scene = next_task.scene
                 self.root = self.library.directory
                 self.seed = next_task.seed
         except Exception as exc:
@@ -213,7 +224,7 @@ class Session:
             nonlocal scene_ready
             if self.library:
                 self.library.observe(event)
-            if event["kind"] == "frame":
+            if event["kind"] == "frame" and self.scene == "Stack":
                 simulation = self.sim.camera.display_simulation()
                 model = simulation.model._model
                 if not scene_ready:
@@ -239,7 +250,16 @@ class Session:
     async def _drive(
         self, ws: ServerConnection, stream: Stream
     ) -> WorkspaceCommand | None:
-        sim = LiveStack(self.root, self.seed, self._publisher(stream))
+        sim = (
+            LiveSort(
+                self.root,
+                self.seed,
+                self._publisher(stream),
+                order=self.library.current.order if self.library else None,
+            )
+            if self.scene == "PickPlaceAll"
+            else LiveStack(self.root, self.seed, self._publisher(stream))
+        )
         self.sim = sim
         if self.library:
             stream.publish(self.library.snapshot())
@@ -309,6 +329,7 @@ def run_live(argv: list[str]) -> int:
         prog="robo live",
         description="Control a local MuJoCo Panda in one browser tab. Closing the tab saves a replay.",
     )
+    parser.add_argument("--scene", choices=["Stack", "PickPlaceAll"], default="Stack")
     parser.add_argument("--seed", type=int, default=1203)
     parser.add_argument(
         "--port", type=int, default=0, help="Loopback port (default: automatic)"
@@ -323,14 +344,14 @@ def run_live(argv: list[str]) -> int:
             raise ValueError("Choose a 32-bit unsigned seed and port 0–65535.")
         require_simulator()
         library = (
-            Library(args.studio.expanduser().absolute(), args.seed)
+            Library(args.studio.expanduser().absolute(), args.seed, args.scene)
             if args.studio
             else None
         )
         root = library.directory if library else _output(args.out, "live")
         if not library:
             root.mkdir(parents=True, mode=0o700, exist_ok=False)
-        session = Session(root, args.seed, library)
+        session = Session(root, args.seed, library, args.scene)
         try:
             asyncio.run(run_server(session, args.port, launch=args.open))
         except KeyboardInterrupt:

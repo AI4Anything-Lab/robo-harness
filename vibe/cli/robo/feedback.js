@@ -136,7 +136,8 @@ function recordEvidence(e) {
   if (e.kind === "stopping" && e.text === "Plan complete") return;
   if (
     runCard &&
-    (e.kind === "result" ||
+    (e.kind === "settled" ||
+      e.kind === "result" ||
       e.kind === "unconfirmed" ||
       (e.kind === "stopped" &&
         ["Operator stop", "Target changed", "Session closed"].includes(e.text)))
@@ -147,7 +148,8 @@ function recordEvidence(e) {
       activeStep.end = sample;
     }
     run.heading.textContent =
-      label(e.kind === "result" ? e.status : e.kind) +
+      (e.item ? itemName(e.item) + " · " : "") +
+      label(e.kind === "settled" ? "passed" : e.kind === "result" ? e.status : e.kind) +
       "  ·  " +
       (e.time - run.rows[0].start).toFixed(2) +
       " s";
@@ -221,6 +223,9 @@ function inspect(run, step = null) {
           ? tr(" · Gripper error ", " · 夹爪偏差 ") + (r.error_m * 1000).toFixed(1) + " mm"
           : "")
       : run.heading.textContent + result) +
+    (run.verdict.plan_id != null
+      ? " · P" + run.verdict.plan_id + " / " + (r?.phase_id ?? run.verdict.phase_id)
+      : "") +
     (jumpTo ? tr(" · Click a frame to seek", " · 点击画面跳转回放") : "");
   if (!dlg.open) dlg.showModal();
 }

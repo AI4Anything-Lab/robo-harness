@@ -122,7 +122,8 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
     }
     const cmd = intent(text, final);
     say(text);
-    if (final && (!cmd || cmd.action === "quiet")) note(text, source);
+    if (final && (cmd?.action === "quiet" || (!cmd && $("model").value !== "astra")))
+      note(text, source);
     if (cmd?.action === "quiet") {
       dispatch(null, "", source, true);
       silence();
@@ -141,7 +142,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
       return;
     }
     turn.closed = true;
-    dispatch(cmd, text, source, false);
+    turn.handled = dispatch(cmd, text, source, false);
   }
   const native = typeof window !== "undefined" && window.webkit?.messageHandlers?.dictation;
   function cancelNative() {
@@ -247,20 +248,27 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
     const old = rtc;
     rtc = null;
     old?.close();
+    if (old) $("rtcStatus").textContent = tr("Disconnected", "已断开");
     active("rtc", false);
+  }
+  function rtcState(text) {
+    $("rtcStatus").textContent = text;
+    say(text);
   }
   async function connect() {
     const secret = $("key").value.trim();
     $("key").value = "";
     if (!/^ek_[a-zA-Z0-9_-]+$/.test(secret)) {
-      say(tr("Enter a temporary ek_ client secret", "请输入 ek_ 开头的临时令牌"));
+      rtcState(tr("Enter a temporary ek_ client secret", "请输入 ek_ 开头的临时令牌"));
       return;
     }
     cancelNative();
     stopBrowser();
     silence();
     if (typeof RTCPeerConnection === "undefined" || !navigator.mediaDevices)
-      return say(tr("WebRTC or microphone unavailable", "当前环境不支持 WebRTC 或麦克风"));
+      return rtcState(tr("WebRTC or microphone unavailable", "当前环境不支持 WebRTC 或麦克风"));
+    const began = Date.now();
+    rtcState(tr("Connecting · mic", "连接中 · 麦克风"));
     const peer = new RTCPeerConnection(),
       speaker = new Audio(),
       dc = peer.createDataChannel("oai-events");
@@ -283,6 +291,11 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
       if (!ready || !frame || dc.readyState !== "open" || dc.bufferedAmount > 128000) return;
       const state = JSON.stringify({
         goal: frame.goal,
+        order: frame.order,
+        done: frame.done,
+        active: frame.item,
+        plan: frame.plan_id,
+        phase_id: frame.phase_id,
         selected: frame.selected,
         point: frame.point,
         phase: frame.phase,
@@ -336,6 +349,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
         response = null;
       },
       close() {
+        window.clearTimeout?.(deadline);
         abort.abort();
         stream?.getTracks().forEach((t) => t.stop());
         speaker.pause();
@@ -344,16 +358,16 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
         peer.close();
       },
     });
-    function fail() {
+    function fail(reason) {
       if (channel !== rtc) return;
       disconnect();
-      say(
-        tr(
-          "Realtime disconnected · check credentials or mic",
-          "实时连接已断开，请检查临时令牌或麦克风",
-        ),
+      rtcState(
+        typeof reason === "string"
+          ? reason
+          : tr("Realtime disconnected · check network", "实时语音断开，请检查网络"),
       );
     }
+    const deadline = window.setTimeout?.(() => fail(tr("Connection timed out", "连接超时")), 30000);
     active("rtc", true);
     peer.onconnectionstatechange = () => {
       if (["failed", "disconnected"].includes(peer.connectionState)) fail();
@@ -388,9 +402,15 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
       const m = JSON.parse(e.data);
       switch (m.type) {
         case "session.updated":
+          window.clearTimeout?.(deadline);
           ready = true;
           observe(getFrame(), true);
-          say(tr("Realtime connected", "实时语音已连接"));
+          rtcState(
+            tr("Connected · mic, frames & state", "已连接 · 麦克风、画面与状态") +
+              " · " +
+              (Date.now() - began) +
+              " ms",
+          );
           break;
         case "input_audio_buffer.speech_started":
           interrupt();
@@ -410,7 +430,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
           hear(turn, m.transcript, true, "realtime");
           // A local movement command already has an authoritative acknowledgement.
           // Only questions need a model reply.
-          if (turn.id === generation && !intent(m.transcript, true)) {
+          if (turn.id === generation && !turn.handled && !intent(m.transcript, true)) {
             observe(getFrame(), true);
             requestReply();
           }
@@ -487,10 +507,28 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
         redirect: "error",
         headers: { Authorization: "Bearer " + secret, "Content-Type": "application/sdp" },
       });
-      if (!answer.ok) throw new Error();
+      if (!answer.ok)
+        return fail(
+          failure({
+            status: answer.status,
+            code: [401, 403].includes(answer.status)
+              ? "auth"
+              : answer.status === 429
+                ? "limit"
+                : answer.status >= 500
+                  ? "upstream"
+                  : "request",
+          }),
+        );
       await peer.setRemoteDescription({ type: "answer", sdp: await answer.text() });
-    } catch {
-      fail();
+    } catch (err) {
+      fail(
+        err.name === "NotAllowedError"
+          ? tr("Microphone permission denied", "麦克风访问被拒绝")
+          : err.name === "NotFoundError"
+            ? tr("No microphone", "未找到麦克风")
+            : null,
+      );
     }
   }
   $("mic").onclick = () => {

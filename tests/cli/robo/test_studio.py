@@ -55,3 +55,37 @@ def test_task_selection_and_seed_validation(tmp_path: Path):
             )
         )
     assert not library.current.title
+
+
+def test_new_sort_recording_keeps_order_on_reopen(tmp_path: Path):
+    lib = Library(tmp_path, 1203)
+    lib.create(2702, scene="PickPlaceAll", order=["milk", "can", "bread", "cereal"])
+    task = lib.current.id
+    (lib.directory / "events.jsonl").write_text("{}\n")
+    other = Library(tmp_path, 1203)
+    assert other.catalog[task].scene == "PickPlaceAll"
+    assert other.catalog[task].order == ["milk", "can", "bread", "cereal"]
+    assert other.current.scene == "Stack"
+
+
+def test_eval_counts_all_runs_and_links_failures(tmp_path: Path):
+    import json
+
+    from vibe.cli.robo.sort_eval import write_report
+
+    write_report(
+        tmp_path,
+        [
+            {
+                "order": ["milk", "bread", "can", "cereal"],
+                "seed": 2702,
+                "status": "failed",
+                "reason": "<failure>",
+                "replay": "2702-default/replay.html",
+            }
+        ],
+    )
+    data = json.loads((tmp_path / "results.json").read_text())
+    assert (data["passed"], data["completed"], data["scheduled"]) == (0, 1, 6)
+    page = (tmp_path / "index.html").read_text()
+    assert "2702-default/replay.html" in page and "&lt;failure&gt;" in page

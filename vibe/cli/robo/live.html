@@ -60,6 +60,7 @@
      <button id="submit" aria-label="Send"><i data-icon="send"></i></button>
     </div>
   </form>
+  <div class="row" id="service" hidden><small id="network" role="status"></small><button id="cancelModel" hidden data-zh="取消请求">Cancel request</button><button id="retryModel" hidden data-zh="重试">Retry</button></div>
   <small id="privacy"></small>
  </div>
 </article>
@@ -83,6 +84,10 @@
  <div id="control">
   <div class="row"><div class="eyebrow" id="targets">RGB-D</div><div class="spacer"></div><span id="seed"></span></div>
   <div class="row"><h2 id="plan">—</h2><div class="spacer"></div><button id="reset" class="icon" data-live title="Reset"><i data-icon="reset"></i></button></div>
+  <div id="sortPanel" hidden>
+    <div id="items"></div>
+    <div id="proposal" hidden><span id="orderText"></span><div class="row" data-live><button id="discard" data-zh="撤销">Discard</button><button id="approve" class="primary" data-zh="确认顺序">Confirm order</button></div></div>
+  </div>
   <div id="track"></div>
   <div class="row" id="progress" hidden><span id="stepCount"></span><div class="spacer"></div><span id="lastMove"></span></div>
   <div class="row"><div id="proof" role="status">—</div><span id="ack"></span></div>
@@ -121,6 +126,8 @@
       <label class="pref" for="astraKey" data-zh="API Key · 只存于 macOS 钥匙串">API Key · stored in macOS Keychain</label>
       <input id="astraKey" type="password" autocomplete="new-password" placeholder="sk-…" aria-label="API key">
       <div class="row"><button id="saveAstra" type="button" data-zh="保存到钥匙串">Save to Keychain</button><button id="clearAstra" type="button" data-zh="移除 API Key">Remove API key</button><span class="spacer"></span><span id="astraStatus" role="status"></span></div>
+      <div class="row"><button id="testAstra" data-zh="测试连接">Test connection</button><span id="health" role="status"></span></div>
+      <p data-zh="测试只发送一条短文本。规划会附带当前帧、任务状态和最近对话。切换地址须重新输入密钥。">A connection test sends a short text only. Plans include the frame, task state and recent conversation. Enter a key when changing the address.</p>
     </details>
     <details id="voice" data-live>
       <summary data-zh="语音对话 · 默认关闭">Voice · off by default</summary>
@@ -134,6 +141,7 @@
       <div class="row">
         <input type="password" id="key" autocomplete="off" placeholder="ek_…" aria-label="Ephemeral Realtime secret">
         <button id="rtc">Realtime</button>
+        <span id="rtcStatus" role="status"></span>
       </div>
     </details>
 
@@ -143,6 +151,7 @@
 </dialog>
 <dialog id="edit">
  <h2 id="editHeading"></h2><input id="taskTitle" maxlength="72" aria-label="Task name">
+ <div class="row pref" id="sceneField"><label for="sceneChoice" data-zh="场景">Scene</label><select id="sceneChoice"><option value="Stack" data-zh="积木堆叠">Stack</option><option value="PickPlaceAll" data-zh="四件分拣">Sort four items</option></select></div>
  <div class="row pref" id="layout"><label for="number" data-zh="场景种子">Scene seed</label><input type="number" id="number" min="0" max="4294967295" value="1203"></div>
  <div class="row"><button data-dismiss data-zh="取消">Cancel</button><div class="spacer"></div><button class="primary" id="apply" data-zh="确定">Confirm</button></div>
 </dialog>
@@ -158,6 +167,7 @@
 /* voice.js */
 /* workspace.js */
 /* feedback.js */
+/* sorting.js */
 /* live.js */
 </script>
 </body>

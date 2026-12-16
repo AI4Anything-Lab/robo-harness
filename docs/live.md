@@ -30,6 +30,44 @@ Mac 版点「本机听写」说一句，点「说完了」结束。在执行卡�
 点虚线内的空位后可以说「放这里」。已尝试抓取时请先重置场景。
 关闭页面后，在终端显示的目录中打开 `replay.html` 回看。
 
+## Four-item sorting
+
+In the Mac app, press **⌘N → Sort four items**. For a browser session run
+`./robo live --scene PickPlaceAll --seed 2702 --open`. Pick the next item
+under the camera or type “milk next”. Review the order, confirm it, and
+press **Run**. A total of four items must appear exactly once. The source
+and destination bins are visible in the RGB-D camera. The highlighted ring
+marks the active item's destination.
+
+在 Mac App 按 **⌘N → 四件分拣**，默认种子为 2702。可以点画面下的物品，
+也可以输入「先牛奶，最后麦片」。确认顺序后点执行。抓取过程中可改后面的
+顺序。当前件通过验收后，新顺序才会生效。按 Esc 停止并清除排队建议。
+抓取后中断需先重置。点击每件的动作卡可以查看前后画面。
+
+Each item is one planning phase. Within the phase the gripper follows nine
+steps under local control. Camera and controller readings continue while
+Astra prepares a proposal. The app accepts edits only for the same task,
+plan, item phase and proposal version. Completed and active items are locked.
+An approved order takes effect only after independent verification. A stop
+clears drafts and pending changes. A late result never starts motion. The
+next pick uses a fresh calibrated depth measurement. Endpoints and grip
+angles use known upright package shapes and the public workcell dimensions.
+Tipped or overlapping packages, occlusion and limited arm reach can cause
+failure. This mode only controls the simulated Panda.
+
+### Repeatable evaluation
+
+Run `uv run --locked --group robo-lab python -m vibe.cli.robo.sort_eval --out ./sort-run`
+with a new output directory. Open `index.html` for all six trials. The suite
+uses seeds 2701–2703, each with can → milk → bread → cereal and cereal →
+milk → bread → can. It uses the local depth planner without any model calls.
+The fixed denominator includes incomplete runs and errors. Each simulation
+records events, a replay, individual placement checks and a separate final
+verification. A pass requires every package in its native bin, released and
+stable for 20 cycles after retreat, in the requested order. The first stable
+cycles appear in `results.json`. These development fixtures measure regression
+on known layouts. They do not establish performance on new layouts.
+
 ## Mac app
 
 On an Apple Silicon Mac with uv and Xcode Command Line Tools, run
@@ -71,7 +109,14 @@ process. Choose **Remove API key** to delete it. Compatible gateways must
 implement the OpenAI Responses API and accept image input. Requests use the
 configured base URL with `/responses` appended. Redirects are refused.
 
-Each request sends the current simulator JPEG, your latest instruction, the
+**Test connection** sends only a short text request to the saved endpoint.
+A stored key alone does not establish availability. Changing the endpoint
+requires entering a key. Network, authorization, rate, timeout and service
+errors are displayed separately. Requests can be cancelled. A retry sends a
+fresh observation and may incur another charge. Common status questions
+use local observations even when the model is unavailable.
+
+Each planning request sends the current simulator JPEG, your latest instruction, the
 frame number, seed and status, plus up to eight short text messages from the
 current task. Switching tasks clears the in-memory conversation. The request
 does not include a webcam, microphone recording, desktop capture or prior task
@@ -135,7 +180,7 @@ simulator images and goal state. During motion, the app samples changed frames
 roughly once per second and can send a new image on speech or completion.
 It skips identical consecutive images and can send state alone. Only audio
 and transcripts for the current requested response are accepted. API charges may apply. The browser does not capture the desktop
-or webcam. The Realtime response can describe the scene. To send free-form typed questions as well, choose OpenAI Realtime in Preferences after connecting. A local command still takes precedence. Only the user's input
+or webcam. The Realtime response can describe the scene. To send free-form typed questions as well, choose OpenAI Realtime in Preferences before connecting. A local command still takes precedence. Only the user's input
 transcript enters the local command grammar. Generated speech cannot set a verdict.
 
 ## Session boundaries

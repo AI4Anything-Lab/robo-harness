@@ -87,7 +87,14 @@ function resetChat() {
   say("");
 }
 function chatEvent(e) {
-  if (e.kind === "input") {
+  if (e.scene === "PickPlaceAll") {
+    sortEvent(e);
+    if (e.kind === "preview") {
+      message(sortNames(e.order) + tr(" · Press Run to confirm", " · 点击执行开始"));
+      return;
+    }
+  }
+  if (e.kind === "input" && e.source !== "model") {
     const names = {
       preview: tr("Preview stack", "预览堆叠路径"),
       resume: tr("Run", "执行"),
@@ -97,9 +104,13 @@ function chatEvent(e) {
     };
     message(
       e.source === "button" || e.source === "pointer"
-        ? e.source === "pointer" && e.text !== e.action
-          ? e.text
-          : names[e.action] || label(e.action)
+        ? e.scene === "PickPlaceAll"
+          ? e.text === e.action
+            ? label(e.action)
+            : e.text
+          : e.source === "pointer" && e.text !== e.action
+            ? e.text
+            : names[e.action] || label(e.action)
         : e.text,
       "user",
     );
@@ -113,10 +124,15 @@ function chatEvent(e) {
       renderTasks();
     }
   }
-  if (e.kind === "note" && ["text", "voice", "realtime"].includes(e.source) && !consumeAstraEcho(e.text))
+  if (
+    e.kind === "note" &&
+    ["text", "voice", "realtime"].includes(e.source) &&
+    !consumeAstraEcho(e.text)
+  )
     message(e.text, "user");
   if (e.kind === "note" && e.source === "system") message(e.text);
-  if (e.kind === "note" && e.source === "model") message(e.text, "assistant");
+  if (e.kind === "note" && e.source === "model" && !consumeAstraEcho(e.text))
+    message(e.text, "assistant");
   if (e.kind === "preview")
     message(
       e.text === "hover"
@@ -147,6 +163,34 @@ function chatEvent(e) {
 function statusAnswer(text) {
   if (!latest) return null;
   const f = latest;
+  if (f.goal === "sort") {
+    if (/验收标准|为什么|criteria|why/i.test(text))
+      return tr(
+        "Each item must stay in its assigned bin for 20 stable cycles after release and retreat, in order.",
+        "每件物品都要按顺序放入指定分区，松开并撤离后连续稳定 20 个周期。",
+      );
+    if (
+      /^(?:顺序|order)[?？。]*$|当前顺序|顺序是|状态|进度|到哪|在做什么|哪一步|下一件是|怎么样|完成了吗|status|progress|current order|what.*doing/i.test(
+        text,
+      )
+    )
+      return (
+        label(f.status) +
+        " · " +
+        f.done.length +
+        "/4 · " +
+        sortNames(f.order) +
+        " · " +
+        label(f.phase) +
+        (f.approved ? " · " + sortNames(f.proposal) : "")
+      );
+    if (/help|帮助|怎么用/i.test(text))
+      return tr(
+        "Select a package to move it up. Confirm and press Run.",
+        "点物品调整顺序，确认后点执行。",
+      );
+    return null;
+  }
   if (/help|how to|帮助|怎么用|能做什么/i.test(text))
     return tr(
       "Try “preview stack”, “hover over block 2” or pick a spot in Top. Press Esc to interrupt.",
@@ -168,7 +212,11 @@ function statusAnswer(text) {
       );
     }
   }
-  if (/状态|位置|进度|看到|什么情况|status|position|progress|where|see/i.test(text))
+  if (
+    /状态|位置|进度|看到|什么情况|到哪|在做什么|哪一步|怎么样|完成了吗|status|position|progress|where|what.*doing|\bsee\b/i.test(
+      text,
+    )
+  )
     return [
       $("plan").textContent,
       label(f.status),
@@ -190,7 +238,10 @@ function studio(data) {
   ws.send(JSON.stringify({ ...data, current: library.current }));
 }
 function titleFor(t) {
-  return t.title || tr("Stack", "堆叠任务") + " · " + t.seed;
+  return (
+    t.title ||
+    (t.scene === "PickPlaceAll" ? tr("Sort", "四件分拣") : tr("Stack", "堆叠任务")) + " · " + t.seed
+  );
 }
 function busy() {
   return pending || ["running", "stopping", "unconfirmed"].includes(latest?.status);
@@ -261,7 +312,12 @@ function editTask(rename = false, base = null) {
     : tr("New task", "新建任务");
   $("taskTitle").value = rename ? $("title").textContent : "";
   $("taskTitle").placeholder = tr("Task name (optional)", "任务名称（选填）");
-  $("layout").hidden = rename;
+  $("sceneField").hidden = $("layout").hidden = rename;
+  $("sceneChoice").value = base?.scene ?? latest.scene ?? "Stack";
+  $("sceneChoice").onchange = () => {
+    $("number").value = $("sceneChoice").value === "PickPlaceAll" ? 2702 : 1203;
+  };
+  $("sceneChoice").dataset.order = JSON.stringify(base?.order ?? null);
   $("number").value = base?.seed ?? latest.seed;
   $("edit").showModal();
   $("taskTitle").focus();
@@ -283,6 +339,9 @@ function applyTask() {
     target: library.current,
     title,
     seed: +$("number").value,
+    scene: $("sceneChoice").value,
+    order:
+      $("sceneChoice").value === "PickPlaceAll" ? JSON.parse($("sceneChoice").dataset.order) : null,
   });
   if (!editing) {
     pending = true;
@@ -303,9 +362,17 @@ function commandMenu() {
   q.value = "";
   q.placeholder = tr("Find a task or command", "搜索任务或命令");
   const list = [
-    [tr("Preview stack", "预览堆叠"), () => $("preview").click()],
-    [tr("Hover over green", "预览悬停"), () => $("hover").click()],
-    [tr("Check stack", "检查堆叠"), () => $("verify").click()],
+    [
+      latest?.goal === "sort" ? tr("Preview pick", "预览抓取") : tr("Preview stack", "预览堆叠"),
+      () => $("preview").click(),
+    ],
+    ...(latest?.goal === "sort"
+      ? []
+      : [[tr("Hover over green", "预览悬停"), () => $("hover").click()]]),
+    [
+      latest?.goal === "sort" ? tr("Check bins", "检查分区") : tr("Check stack", "检查堆叠"),
+      () => $("verify").click(),
+    ],
     [tr("Camera", "相机"), () => switchView("rgb")],
     [tr("Preferences", "偏好设置"), () => preferences()],
     [tr("Reset scene", "重置场景"), () => $("reset").click()],
@@ -404,8 +471,12 @@ function initWorkspace() {
     savePrefs();
   };
   $("planOnly").onchange = savePrefs;
+  $("testAstra").onclick = testAstra;
+  $("cancelModel").onclick = () => cancelAstra();
+  $("retryModel").onclick = () => retryAstra();
   $("saveAstra").onclick = saveAstraConfig;
   $("clearAstra").onclick = () => {
+    cancelAstra(false);
     const id = "clear-" + Date.now();
     nativeAstra()?.postMessage({ action: "clear", id });
     $("astraStatus").textContent = tr("Removing key…", "正在移除 Key…");
@@ -415,18 +486,28 @@ function initWorkspace() {
     "本地指令可离线使用。Astra 会根据画面起草计划，Realtime 语音为可选项。",
   );
   $("model").onchange = () => {
+    cancelAstra(false);
+    voice?.close();
+    resetAstraConversation();
     const online = $("model").value === "realtime";
     const astra = $("model").value === "astra";
     $("astraConfig").hidden = !astra;
     $("astraConfig").open = astra;
     if (astra && !nativeAstra()) {
-      $("modelInfo").textContent = tr("Astra is available in the installed Mac app.", "Astra 需要在已安装的 Mac App 中使用。");
+      $("modelInfo").textContent = tr(
+        "Astra is available in the installed Mac app.",
+        "Astra 需要在已安装的 Mac App 中使用。",
+      );
       $("model").value = "";
       $("astraConfig").hidden = true;
       return;
     }
-    if (astra && !astraReady) setAstraState(window.roboAstraConfig);
-    $("assistant").querySelector("span").textContent = astra ? "GPT-6.3 Astra" : online ? "Realtime" : tr("Local assistant", "本地助手");
+    if (astra && !astraReady && !$("astraEndpoint").value) setAstraState(window.roboAstraConfig);
+    $("assistant").querySelector("span").textContent = astra
+      ? "GPT-6.3 Astra"
+      : online
+        ? "Realtime"
+        : tr("Local assistant", "本地助手");
     if (astra || online) $("voice").open = true;
     savePrefs();
   };
@@ -483,7 +564,7 @@ function initWorkspace() {
       const saved = JSON.parse(localStorage.getItem("robo") || "null") || window.roboPrefs;
       if (saved) {
         zh = saved.zh;
-        if (["","astra","realtime"].includes(saved.assistant)) $("model").value = saved.assistant;
+        if (["", "astra", "realtime"].includes(saved.assistant)) $("model").value = saved.assistant;
         document.documentElement.classList.toggle("light", !!saved.light);
         $("planOnly").checked = !!saved.plan;
       }

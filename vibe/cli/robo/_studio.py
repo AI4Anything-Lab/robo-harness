@@ -10,11 +10,17 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from vibe.hardware_sim._live_plan import Order
+
+type Scene = Literal["Stack", "PickPlaceAll"]
+
 _ID = r"[a-f0-9]{32}"
 
 
 class WorkspaceCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
+    scene: Scene = "Stack"
+    order: Order | None = None
     studio: Literal["new", "rename", "pin"]
     current: str = Field(pattern=f"^{_ID}$")
     target: str = Field(default="", max_length=32)
@@ -23,6 +29,8 @@ class WorkspaceCommand(BaseModel):
 
 
 class Entry(BaseModel):
+    scene: Scene = "Stack"
+    order: Order | None = None
     id: str = Field(pattern=f"^{_ID}$")
     seed: int
     created: str
@@ -35,7 +43,7 @@ class Entry(BaseModel):
 class Library:
     """Only expose recordings made in this explicitly selected studio directory."""
 
-    def __init__(self, root: Path, seed: int) -> None:
+    def __init__(self, root: Path, seed: int, scene: Scene = "Stack") -> None:
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.root = root
         self.catalog: dict[str, Entry] = {}
@@ -48,7 +56,7 @@ class Library:
                     self.catalog[data.id] = data
             except (OSError, ValidationError):
                 continue
-        self.create(seed)
+        self.create(seed, scene=scene)
 
     def _recording(self, key: str) -> Path:
         return self.root / key / "events.jsonl"
@@ -66,8 +74,16 @@ class Library:
         except OSError:
             return None
 
-    def create(self, seed: int, title: str = "") -> None:
+    def create(
+        self,
+        seed: int,
+        title: str = "",
+        scene: Scene = "Stack",
+        order: Order | None = None,
+    ) -> None:
         self.current = Entry(
+            scene=scene,
+            order=order,
             id=uuid4().hex,
             seed=seed,
             title=title.strip(),
@@ -96,6 +112,9 @@ class Library:
 
     def observe(self, event: dict[str, Any]) -> None:
         item = self.current
+        if event["kind"] in {"applied", "preview", "measured"} and event.get("order"):
+            item.order = event["order"]
+            self.save(item)
         if (
             event["kind"] == "input"
             and not item.title

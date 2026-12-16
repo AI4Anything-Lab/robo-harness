@@ -9,13 +9,14 @@ import contextlib
 from math import dist
 from pathlib import Path
 import time
-from typing import Any
+from typing import Any, Literal
 
 from vibe.core.hardware import CommandStatus, HardwareCommand, HardwareRuntime
 from vibe.hardware_sim import MUJOCO_PANDA_DEVICE_ID as PANDA, RobosuiteSimulatorAdapter
 from vibe.hardware_sim._live_plan import (
     Color,
     Control,
+    Item,
     Plan,
     Point,
     Step,
@@ -24,6 +25,7 @@ from vibe.hardware_sim._live_plan import (
     top_face,
     tracking_error,
 )
+from vibe.hardware_sim._sort_plan import Pick
 
 _RUN = "live"
 _PICK_RADIUS = 0.046
@@ -37,15 +39,28 @@ _TABLE_TOP = 0.84
 class LiveCamera(RobosuiteSimulatorAdapter):
     """Deliver RGB-D observations between control cycles on the simulator thread."""
 
-    def __init__(self, seed: int, tick: Callable[[], Awaitable[None]]) -> None:
+    def __init__(
+        self,
+        seed: int,
+        tick: Callable[[], Awaitable[None]],
+        scene: Literal["Stack", "PickPlaceAll"] = "Stack",
+    ) -> None:
         super().__init__(
-            task="Stack",
+            task=scene,
             seed=seed,
             show_viewer=False,
             observation_mode="rgbd",
             max_control_cycles=2400,
         )
         self.tick = tick
+
+    def locate(self, item: Item) -> Pick:
+        from vibe.hardware_sim._sort_plan import locate
+
+        self._camera_perception()
+        if self._surface_frame is None:
+            raise ValueError("No calibrated depth frame")
+        return locate(item, *self._surface_frame)
 
     def display_simulation(self) -> Any:
         """Rigid body transforms for the viewer, separate from control observations."""
@@ -70,14 +85,18 @@ class LiveCamera(RobosuiteSimulatorAdapter):
         rgb = self._camera_image()
         if rgb is None:
             raise ValueError("Missing camera image")
-        ok, data = cv2.imencode(".jpg", rgb[:, :, ::-1], [cv2.IMWRITE_JPEG_QUALITY, 82])
+        ok, data = cv2.imencode(
+            ".jpg",
+            rgb[:, :, ::-1],
+            [cv2.IMWRITE_JPEG_QUALITY, 58 if self._task == "PickPlaceAll" else 82],
+        )
         if not ok:
             raise ValueError("Camera encoder failed")
         import numpy as np
 
         view = View(
             top_face(cloud),
-            top_face(self._support_perception),
+            top_face(self._support_perception) if self._task == "Stack" else None,
             self._end_effector_position(),
             np.asarray(cloud["intrinsics"]),
             np.asarray(cloud["camera_to_world"]),
@@ -88,6 +107,9 @@ class LiveCamera(RobosuiteSimulatorAdapter):
 
 class LiveStack:
     """One simulator instance, one control stream and a bounded frame history on disk."""
+
+    scene: Literal["Stack", "PickPlaceAll"] = "Stack"
+    default_goal = "stack"
 
     def __init__(
         self,
@@ -102,7 +124,7 @@ class LiveStack:
         self.publish = publish
         self.pace = pace
         self.start = time.monotonic()
-        self.camera = LiveCamera(seed, self._tick)
+        self.camera = LiveCamera(seed, self._tick, self.scene)
         self.runtime = HardwareRuntime(adapters=[self.camera], trace_dir=root)
         self.revision = 0
         self.frame = 0
@@ -112,7 +134,8 @@ class LiveStack:
         self.job: Plan | None = None
         self.phase = "idle"
         self.status = "ready"
-        self.goal = "stack"
+        self.goal = self.default_goal
+        self.manual = False
         self.blocked = False
         self.contact = False
         self.fault = ""
@@ -124,6 +147,8 @@ class LiveStack:
         self.step_index = 0
         self.checks: dict[str, Any] = {}
         self.lock = asyncio.Lock()
+        self.plan_id = 0
+        self.phase_id = 0
 
     async def connect(self) -> None:
         await self.runtime.discover()
@@ -134,6 +159,11 @@ class LiveStack:
     def event(self, kind: str, text: str = "", **extra: Any) -> None:
         self.publish({
             "kind": kind,
+            "scene": self.scene,
+            "plan_id": self.plan_id,
+            "phase_id": self.phase_id,
+            "step_id": self.step_index,
+            "contact": self.contact,
             "text": text,
             "revision": self.revision,
             "frame": self.frame,
@@ -171,13 +201,19 @@ class LiveStack:
             checks=self.checks,
             goal=self.goal,
             locked=self.blocked or self.contact,
+            manual=self.manual,
         )
 
     async def _tick(self) -> None:
         self.cycle += 1
         before = time.monotonic()
-        self.capture()
-        if self.job:
+        if self.scene == "PickPlaceAll" and self.cycle % 3:
+            # Keep proprioception and depth fresh at control rate. Only encode
+            # every third camera cycle for the longer four-item recording.
+            self.camera._camera_perception()
+        else:
+            self.capture()
+        if self.job and self.job.goal != "sort":
             reason = tracking_error(self.job, self.phase, self.view)
             self.alerts = self.alerts + 1 if reason else 0
             if reason and self.alerts >= _CONSECUTIVE_ALERTS:
@@ -232,11 +268,29 @@ class LiveStack:
             if cmd.action != "stop" and cmd.revision != self.revision:
                 self.event("rejected", "Expired instruction")
                 return
+            if cmd.source == "model" and (
+                cmd.action not in {"preview", "select", "propose", "stop"}
+                or (cmd.action != "stop" and cmd.frame is None)
+            ):
+                self.event(
+                    "rejected", "Models can only propose a plan from a measured frame"
+                )
+                return
+            if (
+                self.manual
+                and cmd.source != "button"
+                and cmd.action in {"stack", "hover", "place", "resume"}
+            ):
+                self.event("rejected", "Press Run to confirm the preview")
+                return
             self.event(
                 "input",
                 cmd.text or cmd.action,
                 source=cmd.source,
                 action=cmd.action,
+                request_frame=cmd.frame,
+                order=cmd.order,
+                proposal_id=cmd.proposal_id,
                 x=cmd.x,
                 y=cmd.y,
             )
@@ -258,6 +312,12 @@ class LiveStack:
             await self._verify("stack")
             self.show()
             return
+        if cmd.action in {"approve", "propose", "discard"} or cmd.order is not None:
+            raise ValueError("Choose the sorting scene first")
+        if cmd.source == "model" and (
+            self.status == "running" or cmd.frame != self.frame
+        ):
+            raise ValueError("Expired preview")
         stale = (
             cmd.action in {"select", "table"} or cmd.frame is not None
         ) and cmd.frame != self.frame
@@ -277,6 +337,9 @@ class LiveStack:
             raise ValueError("Grip attempted. Reset before another run.")
         goal, color, point = self._intent(cmd)
         job = plan(self.view, goal, color, point)
+        self.manual = cmd.source == "model"
+        self.plan_id += 1
+        self.phase_id = 0
         self.job = job
         self.step_index = 0
         self.goal, self.color, self.point = goal, color, point
@@ -328,7 +391,7 @@ class LiveStack:
             self.blocked = True
             raise ValueError("Simulator cleanup failed. Close this session.")
         self.revision += 1
-        self.camera = LiveCamera(self.seed, self._tick)
+        self.camera = LiveCamera(self.seed, self._tick, self.scene)
         self.runtime = HardwareRuntime(
             adapters=[self.camera],
             trace_dir=self.root / ("reset-" + str(self.revision)),
@@ -337,7 +400,8 @@ class LiveStack:
         self.step_index = 0
         self.point = None
         self.color = "red"
-        self.goal = "stack"
+        self.goal = self.default_goal
+        self.manual = False
         self.job = None
         self.phase = "idle"
         self.status = "ready"
@@ -353,11 +417,7 @@ class LiveStack:
             if rev != self.revision:
                 return
             await self.runtime.arm(PANDA, lease_id=self.lease, run_id=_RUN)
-            for index, step in enumerate(job.steps):
-                if rev != self.revision:
-                    return
-                self.step_index = index
-                await self._execute(step)
+            await self._perform(rev, job)
         except Exception as exc:
             if rev != self.revision:
                 return
@@ -385,8 +445,17 @@ class LiveStack:
                 self.show()
                 self.event("result", self.fault or self.status, checks=self.checks)
 
+    async def _perform(self, rev: int, job: Plan) -> None:
+        for index, step in enumerate(job.steps):
+            if rev != self.revision:
+                return
+            self.step_index = index
+            await self._execute(step)
+
     async def _execute(self, step: Step) -> None:
         self.phase = step.phase
+        if self.scene == "Stack":
+            self.phase_id += 1
         if self.phase == "grasp":
             self.contact = True
         first_frame = self.frame
@@ -400,6 +469,8 @@ class LiveStack:
             ),
             run_id=_RUN,
         )
+        if self.scene == "PickPlaceAll" and not self.camera.frozen and self.cycle % 3:
+            self.capture()
         error = dist(self.view.hand, step.position) if step.position else None
         observed = self.frame > first_frame and (error is None or error < _TOLERANCE)
         self.event(

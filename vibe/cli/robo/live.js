@@ -56,6 +56,18 @@ const zhLabels = {
   text: "文字",
   button: "操作",
   completed: "已完成",
+  propose: "提出顺序",
+  approve: "确认顺序",
+  discard: "撤销改序",
+  settled: "验收通过",
+  expired: "已过期",
+  queued: "已排队",
+  proposed: "待确认",
+  applied: "已切换",
+  measured: "重新测量",
+  model: "模型",
+  sort: "分拣",
+  audit: "独立验收",
 };
 let zh = navigator.language.startsWith("zh");
 const tr = (en, cn) => (zh ? cn : en);
@@ -76,6 +88,7 @@ const say = (text) => {
 function send(action, details = {}) {
   if (!ws || ws.readyState !== WebSocket.OPEN || !latest) return;
   if (pending && action !== "stop") return;
+  if (action === "stop") cancelAstra(false);
   const payload = { ...details, action, revision };
   if (library) payload.task = library.current;
   if (payload.text) payload.text = payload.text.slice(0, 400);
@@ -89,32 +102,46 @@ function dispatch(cmd, text, source, partial = false) {
     send("stop", { source, text });
     return;
   }
-  if (cmd?.action === "resume" && !$("planOnly").checked) {
-    send("resume", { source, text });
-    return;
+  const answer = statusAnswer(text);
+  if (answer) {
+    if (source === "text" || cmd) send("note", { source, text });
+    send("note", { source: "system", text: answer });
+    voice?.speak(answer);
+    return true;
   }
-  if ($("model").value === "astra" && cmd?.action !== "resume" && ["text", "voice", "realtime"].includes(source)) {
+  if (cmd?.action === "resume" && (latest.manual || $("model").value === "astra")) {
+    say(tr("Confirm with Run", "请点击执行确认"));
+    return true;
+  }
+  if ($("model").value === "astra" && ["text", "voice", "realtime"].includes(source)) {
     askAstra(text, source);
-    return;
+    return true;
   }
-  const answer = source !== "realtime" && cmd?.action !== "stop" && statusAnswer(text);
-  if (answer || !cmd) {
-    if (source === "text" || (answer && cmd)) {
+  if (latest.goal === "sort" && cmd?.action !== "verify") {
+    const order = parseOrder(text, latest);
+    if (order) send("propose", { ...sortContext(latest), order, source, text });
+    else
+      say(
+        tr(
+          "Name the next package or select it below the camera.",
+          "请说出下一件物品，或点击画面下方的物品。",
+        ),
+      );
+    return !!order;
+  }
+  if (!cmd) {
+    if (source === "text") {
       send("note", { source, text });
-      if (source === "text" && !answer && $("model").value === "realtime") {
-        if (!voice.ask(text))
-          say(tr("Connect Realtime in Preferences first.", "请先在偏好设置中连接 Realtime。"));
+      if ($("model").value === "realtime") {
+        if (!voice.ask(text)) say(tr("Connect Realtime first.", "请先连接 Realtime。"));
         return;
       }
     }
-    if (source === "realtime") return;
-    if (answer) voice?.speak(answer);
-    send("note", {
-      source: "system",
-      text:
-        answer ||
-        tr("Try “preview stack”, “run” or “stop”.", "可以说「预览堆叠」「执行」或「停」。"),
-    });
+    if (source !== "realtime")
+      send("note", {
+        source: "system",
+        text: tr("Try “preview stack”, “run” or “stop”.", "可以说「预览堆叠」「执行」或「停」。"),
+      });
     return;
   }
   if ($("planOnly").checked && ["stack", "place", "hover", "resume"].includes(cmd.action)) {
@@ -127,6 +154,7 @@ function dispatch(cmd, text, source, partial = false) {
   send(cmd.action, { ...cmd, text, source });
 }
 function transform() {
+  if (shown?.goal === "sort") return { scale: 1100, left: 10, top: -80 };
   const scale = zoom ? 1792 : 1000;
   return { scale, left: zoom ? -230 : 60, top: zoom ? -560 : 0 };
 }
@@ -180,6 +208,18 @@ function draw() {
     const color = target === c ? "#91efd0" : "#ffffff";
     ring(o[c], scale * (target === c ? 0.036 : 0.03), color, targetName(c));
   }
+  if (o.bins) {
+    for (const [item, pt] of Object.entries(o.bins)) {
+      const active = item === shown.item;
+      ring(
+        pt,
+        active ? 25 : 13,
+        active ? "#ffe598" : shown.done.includes(item) ? "#85ffda" : "#ddd",
+        active ? itemName(item) : null,
+      );
+    }
+    ring(o.pick, 36, "#85ffda", itemName(shown.item));
+  }
   ring(shown.point, 17, "#ffe598", tr("HERE", "这里"));
   ring(o.hand, 10, "#fff");
 }
@@ -208,6 +248,19 @@ function proof(report) {
   p.className = "";
   if (!report?.status) {
     p.textContent = tr("Waiting for verification", "等待验收");
+    return;
+  }
+  if (report.criterion === "sort_objects") {
+    const count = report.checks.filter(
+      (c) => c.name.endsWith("_settled") && c.status === "passed",
+    ).length;
+    p.className = report.status === "passed" ? "good" : "bad";
+    p.textContent =
+      tr("Bins ", "分区 ") +
+      count +
+      "/4 · " +
+      tr("Order ", "顺序 ") +
+      label(report.checks.find((c) => c.name === "placement_order").status);
     return;
   }
   const stable = report.checks?.find((c) => c.name === "stable_stack");
@@ -277,6 +330,7 @@ function panel(f) {
   $("verify").disabled = busy || offline;
   $("preview").disabled = f.locked || offline;
   proof(f.checks);
+  sortingPanel(f);
 }
 function log(e) {
   const div = document.createElement("div");
@@ -285,7 +339,10 @@ function log(e) {
     msg = document.createElement("span");
   t.textContent = e.time.toFixed(2);
   b.textContent = label(e.source || e.kind);
-  msg.textContent = label(e.text);
+  msg.textContent =
+    (e.plan_id
+      ? "P" + e.plan_id + " · " + e.phase_id + " · F" + (e.request_frame ?? e.frame) + "  "
+      : "") + label(e.text);
   if (["fault", "unconfirmed", "rejected"].includes(e.kind)) {
     msg.className = "bad";
     say(e.text);
@@ -309,19 +366,24 @@ function receive(e) {
   chatEvent(e);
   if (e.kind === "frame") {
     display(e);
-    const request=takeAstraAfterStop(e,library?.current??"");
-    if(request)requestAstra(request);
+    const request = takeAstraAfterStop(e, library?.current ?? "");
+    if (request) requestAstra(request);
     return;
   }
   log(e);
-  if (e.kind === "verified") proof(e.checks);
+  if (e.kind === "verified" || e.kind === "audit") proof(e.checks);
   if (["stopping", "connected", "command"].includes(e.kind)) $("ack").textContent = "";
   if (e.kind === "stopped" && e.acknowledged && astraAfterStop) {
     confirmAstraStop();
   }
   if (e.kind === "unconfirmed" && astraAfterStop) {
-    astraAfterStop=null;
-    say(tr("Astra request cancelled because the stop was not confirmed.","停止未获确认，已取消 Astra 请求。"));
+    astraAfterStop = null;
+    say(
+      tr(
+        "Astra request cancelled because the stop was not confirmed.",
+        "停止未获确认，已取消 Astra 请求。",
+      ),
+    );
   }
   if (e.kind === "stopped" && e.acknowledged && e.text !== "Plan complete") {
     $("ack").textContent = "✓ STOP ACK · " + e.cycle;
@@ -350,6 +412,8 @@ function language() {
   $("lang").textContent = tr("中文", "EN");
   $("words").placeholder = tr("Try “hover over block 2”", "试试「悬停在 2 号上方」");
   $("privacy").textContent = tr("Saved locally  ·  Esc to stop", "自动保存在本机  ·  Esc 停止");
+  $("assistant").querySelector("span").textContent =
+    $("model").selectedOptions[0].textContent.split(" · ")[0];
   renderTasks();
   if (latest) panel(latest);
   draw();
@@ -413,6 +477,7 @@ function live() {
   });
   $("preview").onclick = () => {
     override();
+    if (latest.goal === "sort") return send("preview");
     send("preview", { goal: "stack" });
     switchView("detail");
   };
@@ -433,6 +498,7 @@ function live() {
     const x = (((e.clientX - rect.left) * 1120) / rect.width - left) / scale;
     const y = (((e.clientY - rect.top) * 1000) / rect.height - top) / scale;
     if (latest.status === "running") return send("stop", { source: "pointer" });
+    if (latest.goal === "sort") return;
     if (Math.min(x, y) >= 0 && Math.max(x, y) <= 1)
       send("select", { source: "pointer", frame: shown.frame, x, y });
   };
@@ -465,6 +531,8 @@ function replay(events) {
   function seek(time) {
     if (time < previous) {
       index = 0;
+      shown = latest = photo = tentative = null;
+      imageId++;
       resetChat();
       $("ack").textContent = "";
       say("");

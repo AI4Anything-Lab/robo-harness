@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+import platform
+import sys
+from typing import Any
+
+from pydantic import ValidationError
+import pytest
+
+from vibe.hardware_sim._live_plan import Control
+from vibe.hardware_sim._live_sort import LiveSort
+from vibe.hardware_sim.live import LiveStack
+
+
+@pytest.fixture
+def rendering(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(
+        sys,
+        "platform",
+        {"Darwin": "darwin", "Linux": "linux", "Windows": "win32"}[platform.system()],
+    )
+    pytest.importorskip("robosuite")
+
+
+def test_order_requires_a_permutation():
+    for order in [["bread"], ["can", "can", "milk", "cereal"], ["a", "b", "c", "d"]]:
+        with pytest.raises(ValidationError):
+            Control.model_validate({"revision": 1, "action": "propose", "order": order})
+
+
+def change(sim: LiveSort, action: str, **kwargs: Any) -> Control:
+    return Control.model_validate({
+        "action": action,
+        "revision": sim.revision,
+        "frame": sim.frame,
+        "phase_id": sim.phase_id,
+        "plan_id": sim.plan_id,
+        "proposal_id": sim.proposal_id,
+        **kwargs,
+    })
+
+
+@pytest.mark.asyncio
+async def test_contact_lock_approval_and_local_stop(tmp_path: Path, rendering):
+    events: list[dict[str, Any]] = []
+    sim = LiveSort(tmp_path, 2702, events.append, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(change(sim, "resume", source="model"))
+        assert sim.task is None
+        await sim.control(change(sim, "resume"))
+        assert sim.task
+        while not sim.contact and not sim.task.done():
+            await asyncio.sleep(0)
+        assert sim.contact
+        order = ["can", "bread", "milk", "cereal"]
+        await sim.control(
+            change(sim, "propose", order=order, phase_id=sim.phase_id - 1)
+        )
+        assert not sim.proposal
+        await sim.control(
+            change(sim, "propose", order=["milk", "can", "bread", "cereal"])
+        )
+        assert not sim.proposal
+        await sim.control(change(sim, "propose", order=order, source="model"))
+        assert sim.proposal == order and sim.order != order
+        await sim.control(change(sim, "approve", source="model"))
+        assert not sim.approved
+        await sim.control(change(sim, "approve"))
+        assert sim.approved and sim.order != order
+        while not sim.done and not sim.task.done():
+            await asyncio.sleep(0)
+        assert sim.done == ["can"] and sim.order == order and sim.current == "bread"
+        assert [
+            e["kind"] for e in events if e["kind"] in {"queued", "applied", "settled"}
+        ] == ["queued", "settled", "applied"]
+        while not sim.contact and not sim.task.done():
+            await asyncio.sleep(0)
+        assert sim.contact
+        await sim.control(
+            change(sim, "propose", order=["can", "bread", "cereal", "milk"])
+        )
+        late = change(sim, "approve")
+        await sim.control(Control(action="stop", revision=0))
+        assert not sim.lease and not sim.proposal and sim.status == "stopped"
+        await sim.control(late)
+        await sim.control(change(sim, "resume"))
+        assert sim.task is None and sim.order == order
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+async def test_preview_requires_explicit_confirmation(tmp_path: Path, rendering):
+    sim = LiveStack(tmp_path, 1203, lambda e: None, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(
+            Control(
+                action="preview",
+                source="model",
+                revision=0,
+                frame=sim.frame,
+                goal="stack",
+            )
+        )
+        assert sim.manual
+        await sim.control(
+            Control(action="resume", source="voice", revision=sim.revision)
+        )
+        assert not sim.task and not sim.lease
+    finally:
+        await sim.close()

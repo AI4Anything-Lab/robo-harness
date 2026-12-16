@@ -1090,3 +1090,15 @@ body.review .intro {
     animation: none !important;
   }
 }
+
+.sorting [data-view]:not([data-view=rgb]),.sorting #hover,.sorting #choose,.sorting #zoom{display:none}
+#items{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:7px 0}
+#items button{border:1px solid var(--edge);font-size:12px;padding:6px 2px;justify-content:center}
+#items button:disabled{opacity:.82}
+#items .next,#items button:hover:enabled{color:var(--mint);border-color:var(--mint);background:color-mix(in srgb,var(--mint) 8%,transparent)}
+#proposal{padding:6px 9px;border-left:2px solid var(--mint);font-size:13px;background:color-mix(in srgb,var(--mint) 7%,transparent)}
+#proposal .row{justify-content:flex-end}
+#service,#health,#rtcStatus,#astraStatus{font-size:11px;color:var(--dim);overflow-wrap:anywhere}
+#network{flex:1}
+#service button,#testAstra{color:var(--mint);font-size:12px}
+#preferences{max-height:88vh;overflow:auto}

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import dist, isfinite
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
 type Point = tuple[float, float, float]
 type Pixel = tuple[float, float]
@@ -26,6 +26,19 @@ _NEAR_X = 0.06
 _NEAR_Y = 0.10
 
 
+type Item = Literal["can", "milk", "bread", "cereal"]
+DEFAULT_ORDER: tuple[Item, ...] = ("can", "milk", "bread", "cereal")
+
+
+def _validate_order(items: list[Item]) -> list[Item]:
+    if len(items) != len(DEFAULT_ORDER) or set(items) != set(DEFAULT_ORDER):
+        raise ValueError("Use each item exactly once")
+    return items
+
+
+type Order = Annotated[list[Item], AfterValidator(_validate_order)]
+
+
 class Control(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     action: Literal[
@@ -40,8 +53,15 @@ class Control(BaseModel):
         "reset",
         "verify",
         "note",
+        "propose",
+        "approve",
+        "discard",
     ]
     revision: int = Field(ge=0)
+    order: Order | None = None
+    plan_id: int | None = Field(default=None, ge=0)
+    phase_id: int | None = Field(default=None, ge=0)
+    proposal_id: int | None = Field(default=None, ge=0)
     target: Color | None = None
     goal: Literal["stack", "hover", "place"] | None = None
     x: float | None = Field(default=None, ge=0, le=1)
