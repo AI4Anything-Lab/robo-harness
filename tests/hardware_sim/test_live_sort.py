@@ -13,6 +13,10 @@ from vibe.hardware_sim._live_plan import Control
 from vibe.hardware_sim._live_sort import LiveSort
 from vibe.hardware_sim.live import LiveStack
 
+# OSMesa on a shared Linux runner can take over 40 s per 512px RGB-D item.
+# Only an independently verified placement earns another interval.
+_ITEM_SECONDS = 60
+
 
 @pytest.fixture
 def rendering(monkeypatch: pytest.MonkeyPatch):
@@ -43,6 +47,7 @@ def change(sim: LiveSort, action: str, **kwargs: Any) -> Control:
 
 
 @pytest.mark.asyncio
+@pytest.mark.timeout(2 * _ITEM_SECONDS)
 async def test_contact_lock_approval_and_local_stop(tmp_path: Path, rendering):
     events: list[dict[str, Any]] = []
     sim = LiveSort(tmp_path, 2702, events.append, pace=False)
@@ -116,13 +121,20 @@ async def test_preview_requires_explicit_confirmation(tmp_path: Path, rendering)
 
 
 @pytest.mark.asyncio
-@pytest.mark.timeout(120)
+@pytest.mark.timeout(4 * _ITEM_SECONDS + 30)  # Four items plus setup and cleanup
 @pytest.mark.parametrize(
     "reply", ["before", "after", "in_transit", "cancel", "discard", "stop"]
 )
 async def test_review_at_verified_boundary(tmp_path: Path, rendering, reply: str):
     events: list[dict[str, Any]] = []
-    sim = LiveSort(tmp_path, 2702, events.append, pace=False)
+    progress: asyncio.Timeout | None = None
+
+    def record(event: dict[str, Any]) -> None:
+        events.append(event)
+        if event["kind"] == "settled" and progress is not None:
+            progress.reschedule(asyncio.get_running_loop().time() + _ITEM_SECONDS)
+
+    sim = LiveSort(tmp_path, 2702, record, pace=False)
     order = ["can", "bread", "milk", "cereal"]
     try:
         await sim.connect()
@@ -136,7 +148,7 @@ async def test_review_at_verified_boundary(tmp_path: Path, rendering, reply: str
         )
         if reply in {"before", "discard", "stop"}:
             await sim.control(request)
-        await asyncio.wait_for(task, timeout=60)
+        await asyncio.wait_for(task, timeout=_ITEM_SECONDS)
         assert sim.done == ["can"] and sim.status == "stopped"
         assert not sim.lease and sim.camera.frozen and not sim.contact
         assert sum(e["kind"] == "command" for e in events) == 9
@@ -173,8 +185,10 @@ async def test_review_at_verified_boundary(tmp_path: Path, rendering, reply: str
         if reply in {"before", "discard"}:
             await sim.control(change(sim, "resume"))
             assert sim.task and sim.task is not task
-            await asyncio.wait_for(sim.task, timeout=90)
+            async with asyncio.timeout(_ITEM_SECONDS) as progress:
+                await sim.task
             assert sim.status == "passed" and sim.done == sim.order
+            assert [e["item"] for e in events if e["kind"] == "settled"] == sim.order
             assert sum(e["kind"] == "receipt" for e in events) == 36
     finally:
         await sim.close()
