@@ -45,6 +45,7 @@ start from matched observations. The 3D page opens after both finish.
 
 | Try this | What to inspect |
 |---|---|
+| `scripts/macos/build.sh` | [Install Robo.app](docs/live.md#mac-app) for a Mac workspace with live 3D, task history and replay |
 | `./robo live --open` | [Steer a simulated Panda](docs/live.md) by text, pointer or optional voice. Press Esc to interrupt and close the tab to save a replay |
 | `./robo demo stack --open` | Select action 07 to see the placement target and the model's original code |
 | `./robo demo lift --open` | Follow a [point-cloud grasp](docs/demos/lift/policy-1.py.txt) |

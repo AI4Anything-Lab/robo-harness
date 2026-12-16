@@ -56,7 +56,7 @@ function table(scene) {
   mesh(scene,new THREE.PlaneGeometry(18,18),surface(0xd5dedf,0,.97),0,0,.001).castShadow=false;
 }
 
-function buildModel(shape) {
+export function buildModel(shape) {
   const robot=new THREE.Group();
   const links=shape.bodies.map(()=>new THREE.Group());
   robot.add(...links);
@@ -107,7 +107,7 @@ function buildModel(shape) {
   return {robot,setFrame,addMesh};
 }
 
-function illuminate(scene) {
+export function illuminate(scene) {
   scene.add(new THREE.HemisphereLight(0xffffff,0xc8dbed,1.55));
   const sun=new THREE.DirectionalLight(0xfff8f0,1.93);
   sun.position.set(1.4,-1.75,3.4);

@@ -18,7 +18,7 @@ and onboarding for local commands.
 
 | Command | Purpose |
 |---|---|
-| `robo live [--open] [--seed N] [--port N] [--out NEW_DIR]` | [Control a live Panda simulation](live.md) in one local browser tab. Closing it saves a replay |
+| `robo live [--open] [--seed N] [--port N] [--out NEW_DIR] [--studio LIBRARY]` | [Control a live Panda simulation](live.md) in one local browser tab. Closing it saves a replay |
 | `robo demo [lift\|stack\|pickplace]` | Execute saved policies, or a trusted file with `--policy` |
 | `robo bench [smoke\|variation\|stack\|stack100\|stack-next100\|stack-release100\|stack-recovery100]` | Run a [fixed simulation suite](offline-lab.md#run-a-suite) and checkpoint JSON, HTML, Markdown and JUnit |
 | `robo compare SCENE [--baseline FILE] --candidate FILE --seeds N [N ...]` | Run paired simulations and write JSON, Markdown and paired replays when available |
@@ -26,6 +26,8 @@ and onboarding for local commands.
 | `robo report DIR [--policies DIR] [--run ID]` | Render a local hardware trace as HTML |
 | `robo doctor [--json]` | Check package discovery and saved source hashes |
 | `robo --version` | Show the Robo checkout revision and upstream Vibe version |
+
+Use either `--out` for a single recording or `--studio` for a local task library. On macOS, [install Robo.app](live.md#mac-app) for a dedicated window.
 
 For Stack, `robo compare --orbit` records extra poses and writes a
 [3D replay](offline-lab.md#inspect-a-3d-pair) for each eligible pair.

@@ -4,12 +4,12 @@ Run `./robo live --open` from the checkout with [uv installed](getting-started.m
 A single local tab controls a MuJoCo Panda in the Stack scene. Text, pointer and
 simulation work without an API key. Use **中文** or **EN** to switch languages.
 
-1. Choose **Preview stack** to inspect the approach, lift and release path.
+1. Choose **Preview a stack** to inspect the approach, lift and release path.
    No motion is dispatched. The white marker follows the gripper. Click the
    zoom control to see the wider camera view.
-2. Click a block to preview a hover. Click an empty spot inside the dashed
+2. Switch to **Camera** and click a block to preview a hover. Click an empty spot inside the dashed
    region to place the red block. **Run** executes the displayed goal.
-3. During motion, press **Esc**, click the image or say “stop”. Look for
+3. During motion, press **Esc**, click the camera image or say “stop”. Look for
    **STOP ACK** and the control cycle. After the stop, select a new target or
    resume. The controller takes a fresh observation. After any attempt to grip,
    reset the scene before another run. Close the session if the stop is unconfirmed.
@@ -23,6 +23,34 @@ simulation work without an API key. Use **中文** or **EN** to switch languages
 接近方块时说「等等」或按 Esc，看到 STOP ACK 后说「换成绿块」预览悬停，再说「继续」。
 点虚线内的空位后可以说「放这里」。已尝试抓取时请先重置场景。
 关闭页面后，在终端显示的目录中打开 `replay.html` 回看。
+
+## Mac app
+
+On an Apple Silicon Mac with uv and Xcode Command Line Tools, run
+`scripts/macos/build.sh` from the checkout. Open `~/Applications/Robo.app`
+in Finder. This local build is signed ad hoc. It needs the same Mac's uv
+and Python installation and provisions roughly 1 GB of simulator packages
+in `~/Library/Application Support/Robo/Runtime`. The app includes its own
+copy of the application code. Move an older app aside before rebuilding.
+
+Press ⌘N to start a task with a name and seed. Click its title to rename it
+and the star to pin it. Use ⌘K to search, ⌘B to toggle the sidebar, ⌘O to
+open the recording folder, and ⌘, to switch language, appearance or preview
+mode. Use Esc or ⌘. to stop. Ask “status” or “现在的状态” for the current
+goal, gripper position and latest check. The local assistant uses command
+patterns and scene data. It does not require a language model.
+
+Drag the 3D view to orbit and scroll to zoom. The 3D renderer displays
+MuJoCo body transforms. Planning continues to use RGB-D measurements.
+Use Camera to pick a block or point. When WebGL 2 is unavailable the camera
+view remains usable. Run `node scripts/robo-orbit/build.js --studio` after
+installing the locked npm dependencies in that directory to rebuild the renderer.
+
+The desktop task library lives in `~/Library/Application Support/Robo/Tasks`.
+Click a previous entry to review its recording or start a fresh simulation
+with its seed. A closed task never resumes a motion. The browser equivalent
+is `./robo live --studio ~/RoboTasks --open`. Choose one of `--studio` and
+`--out`. A standalone replay embeds the current task only.
 
 ## Voice and visual feedback
 
@@ -51,7 +79,7 @@ secret into the Realtime field and press **Realtime** to connect. Press it again
 disconnect. The browser sends microphone audio directly to OpenAI plus sampled
 simulator images and goal state (roughly once per second during motion and on
 speech turns). API charges may apply. The browser does not capture the desktop
-or webcam. The Realtime response can describe the scene. Only the user's input
+or webcam. The Realtime response can describe the scene. To send free-form typed questions as well, choose OpenAI Realtime in Preferences after connecting. A local command still takes precedence. Only the user's input
 transcript enters the local command grammar. Generated speech cannot set a verdict.
 
 ## Session boundaries

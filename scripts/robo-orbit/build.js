@@ -10,9 +10,9 @@ const licenses = await Promise.all(['three','fflate','diff'].map(async name=>{
   const license=await readFile(new URL('node_modules/'+name+'/LICENSE',import.meta.url),'utf8');
   return name+'\n'+license.trim();
 }));
-export async function player(split=false){
+export async function player(split=false,entry='main.js'){
   const result=await build({
-    absWorkingDir:cwd,entryPoints:['main.js'],bundle:true,write:false,
+    absWorkingDir:cwd,entryPoints:[entry],bundle:true,write:false,
     format:split?'esm':'iife',splitting:split,outdir:'dist',chunkNames:'viewer-[hash]',
     minify:true,target:'es2022',legalComments:'none',
     banner:{js:'/*!\n'+licenses.join('\n\n')+'\n*/'}
@@ -27,5 +27,7 @@ export async function player(split=false){
   return files;
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
-  await writeFile(output,gzipSync((await player())['main.js'],{level:9}));
+  if(process.argv.includes('--studio')){
+    await writeFile(new URL('studio.js.gz',output),gzipSync((await player(false,'studio.js'))['studio.js'],{level:9}));
+  }else await writeFile(output,gzipSync((await player())['main.js'],{level:9}));
 }

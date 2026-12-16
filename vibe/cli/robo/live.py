@@ -5,7 +5,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 from collections import deque
+from collections.abc import Callable
 import contextlib
+import gzip
 from http import HTTPStatus
 import json
 from pathlib import Path
@@ -19,6 +21,7 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Request, Response
 
+from vibe.cli.robo._studio import Library, WorkspaceCommand
 from vibe.cli.robo.commands import _output, require_simulator
 from vibe.hardware_sim._live_plan import Control
 from vibe.hardware_sim.live import LiveStack
@@ -31,7 +34,15 @@ _MAX_PORT = 65535
 
 def page() -> str:
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
-    for name in ("voice", "live"):
+    template = template.replace(
+        "/* studio.css */",
+        Path(__file__).with_name("studio.css").read_text(encoding="utf-8"),
+    )
+    template = template.replace(
+        "/* scene.js */",
+        gzip.decompress(Path(__file__).with_name("studio.js.gz").read_bytes()).decode(),
+    )
+    for name in ("voice", "workspace", "live"):
         template = template.replace(
             f"/* {name}.js */",
             Path(__file__).with_name(name + ".js").read_text(encoding="utf-8"),
@@ -73,6 +84,11 @@ class Stream:
         frame = event["kind"] == "frame"
         if frame and self.pending and self.pending[-1][0]:
             self.pending.pop()
+        if event["kind"] == "library":
+            if len(self.pending) < _MAX_EVENTS:
+                self.pending.append((False, data))
+                self.wake.set()
+            return
         self.size += len(data) + 1
         if self.size > _MAX_BYTES or len(self.pending) >= _MAX_EVENTS:
             self.overflow = True
@@ -98,7 +114,8 @@ class Stream:
 
 
 class Session:
-    def __init__(self, root: Path, seed: int) -> None:
+    def __init__(self, root: Path, seed: int, library: Library | None = None) -> None:
+        self.library = library
         self.root = root
         self.seed = seed
         self.path = "/" + secrets.token_urlsafe(24)
@@ -109,7 +126,30 @@ class Session:
 
     def request(self, ws: ServerConnection, request: Request) -> Response | None:
         headers = request.headers
-        if headers.get_all("Host") != [self.host] or request.path != self.path:
+        if headers.get_all("Host") != [self.host]:
+            return ws.respond(HTTPStatus.NOT_FOUND, "Not found")
+        if (
+            self.library
+            and request.path.startswith(self.path + "/history/")
+            and "Upgrade" not in headers
+        ):
+            data = self.library.read(request.path.removeprefix(self.path + "/history/"))
+            if data is not None:
+                body = page().replace(
+                    "<!-- recording -->",
+                    '<script id="recording" type="application/json">['
+                    + ",".join(data.decode().splitlines()).replace("<", r"\u003c")
+                    + "]</script>",
+                )
+                response = ws.respond(HTTPStatus.OK, body)
+                del response.headers["Content-Type"]
+                response.headers["Content-Type"] = "text/html; charset=utf-8"
+                response.headers["Content-Security-Policy"] = (
+                    "default-src 'none'; img-src data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'"
+                )
+                response.headers["Cache-Control"] = "no-store"
+                return response
+        if request.path != self.path:
             return ws.respond(HTTPStatus.NOT_FOUND, "Not found")
         if "Upgrade" in headers:
             if headers.get_all("Origin") != ["http://" + self.host]:
@@ -123,7 +163,7 @@ class Session:
         response.headers["Content-Security-Policy"] = (
             "default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
             "script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; "
-            f"connect-src ws://{self.host} https://api.openai.com; media-src blob:"
+            f"frame-src 'self'; connect-src 'self' ws://{self.host} https://api.openai.com; media-src blob:"
         )
         return response
 
@@ -133,8 +173,15 @@ class Session:
             return
         self.claimed = True
         try:
-            with (self.root / "events.jsonl").open("x", encoding="utf-8") as log:
-                await self._drive(ws, Stream(log))
+            while True:
+                with (self.root / "events.jsonl").open("x", encoding="utf-8") as log:
+                    next_task = await self._drive(ws, Stream(log))
+                if self.failed or not next_task or not self.library:
+                    break
+                await asyncio.to_thread(replay, self.root)
+                self.library.create(next_task.seed, next_task.title)
+                self.root = self.library.directory
+                self.seed = next_task.seed
         except Exception as exc:
             self.failed = True
             print(f"Live session failed: {exc}", file=sys.stderr)
@@ -143,8 +190,59 @@ class Session:
         finally:
             self.done.set()
 
-    async def _drive(self, ws: ServerConnection, stream: Stream) -> None:
-        sim = LiveStack(self.root, self.seed, stream.publish)
+    def _workspace(
+        self, cmd: WorkspaceCommand, sim: LiveStack, stream: Stream
+    ) -> WorkspaceCommand | None:
+        library = self.library
+        if not library or cmd.current != library.current.id:
+            raise ValueError("Unknown task")
+        if cmd.studio == "new":
+            if sim.status in {"running", "stopping"} or sim.blocked:
+                raise ValueError("Stop motion before starting another task")
+            return cmd
+        library.update(cmd)
+        stream.publish(library.snapshot())
+        return None
+
+    def _publisher(self, stream: Stream) -> Callable[[dict[str, Any]], None]:
+        from vibe.cli.robo.orbit import _BODIES, _geometry
+
+        scene_ready = False
+
+        def publish(event: dict[str, Any]) -> None:
+            nonlocal scene_ready
+            if self.library:
+                self.library.observe(event)
+            if event["kind"] == "frame":
+                simulation = self.sim.camera.display_simulation()
+                model = simulation.model._model
+                if not scene_ready:
+                    try:
+                        stream.publish({
+                            "kind": "scene",
+                            "geometry": _geometry(model),
+                            "time": 0,
+                        })
+                    except (ValueError, KeyError, AttributeError):
+                        pass
+                    scene_ready = True
+                data = simulation.data._data
+                ids = [model.body(name).id for name in _BODIES]
+                event["poses"] = [
+                    [*data.xpos[i].tolist(), *data.xquat[i][[1, 2, 3, 0]].tolist()]
+                    for i in ids
+                ]
+            stream.publish(event)
+
+        return publish
+
+    async def _drive(
+        self, ws: ServerConnection, stream: Stream
+    ) -> WorkspaceCommand | None:
+        sim = LiveStack(self.root, self.seed, self._publisher(stream))
+        self.sim = sim
+        if self.library:
+            stream.publish(self.library.snapshot())
         sender = asyncio.create_task(stream.send(ws))
         try:
             await sim.connect()
@@ -152,9 +250,24 @@ class Session:
                 if stream.overflow:
                     break
                 try:
-                    cmd = Control.model_validate_json(raw)
-                except ValidationError:
+                    message = json.loads(raw)
+                    if isinstance(message, dict) and "studio" in message:
+                        launch = self._workspace(
+                            WorkspaceCommand.model_validate(message), sim, stream
+                        )
+                        if launch:
+                            return launch
+                        continue
+                    if self.library and (
+                        not isinstance(message, dict)
+                        or message.pop("task", None) != self.library.current.id
+                    ):
+                        raise ValueError("Expired task")
+                    cmd = Control.model_validate(message)
+                except (ValidationError, ValueError, UnicodeError):
                     sim.event("rejected", "Invalid instruction")
+                    if self.library:
+                        stream.publish(self.library.snapshot())
                     continue
                 await sim.control(cmd)
         except ConnectionClosed:
@@ -200,20 +313,29 @@ def run_live(argv: list[str]) -> int:
     parser.add_argument(
         "--port", type=int, default=0, help="Loopback port (default: automatic)"
     )
-    parser.add_argument("--out", type=Path, help="New session directory")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--out", type=Path, help="New session directory")
+    output.add_argument("--studio", type=Path, help="Persistent local task library")
     parser.add_argument("--open", action="store_true", help="Open the local browser")
     args = parser.parse_args(argv)
     try:
         if not 0 <= args.seed < 2**32 or not 0 <= args.port <= _MAX_PORT:
             raise ValueError("Choose a 32-bit unsigned seed and port 0–65535.")
         require_simulator()
-        root = _output(args.out, "live")
-        root.mkdir(parents=True, mode=0o700, exist_ok=False)
-        session = Session(root, args.seed)
+        library = (
+            Library(args.studio.expanduser().absolute(), args.seed)
+            if args.studio
+            else None
+        )
+        root = library.directory if library else _output(args.out, "live")
+        if not library:
+            root.mkdir(parents=True, mode=0o700, exist_ok=False)
+        session = Session(root, args.seed, library)
         try:
             asyncio.run(run_server(session, args.port, launch=args.open))
         except KeyboardInterrupt:
             print("Session closed.")
+        root = session.root
         if (root / "events.jsonl").is_file():
             print(f"Replay   {replay(root)}")
         if session.failed:

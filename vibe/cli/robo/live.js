@@ -1,6 +1,6 @@
 const $ = (id) => document.getElementById(id);
 const recording = $("recording");
-const canvas = document.querySelector("canvas");
+const canvas = $("camera");
 const ctx = canvas.getContext("2d");
 const phases = [
   "open",
@@ -74,7 +74,9 @@ const say = (text) => {
 };
 function send(action, details = {}) {
   if (!ws || ws.readyState !== WebSocket.OPEN || !latest) return;
+  if (pending && action !== "stop") return;
   const payload = { ...details, action, revision };
+  if (library) payload.task = library.current;
   if (payload.text) payload.text = payload.text.slice(0, 400);
   ws.send(JSON.stringify(payload));
 }
@@ -82,8 +84,31 @@ function dispatch(cmd, text, source, partial = false) {
   tentative = partial ? cmd : null;
   draw();
   if (partial) return;
-  if (!cmd)
-    return say(tr("Try “preview stack”, “run” or “stop”.", "可以说「预览堆叠」「执行」或「停」。"));
+  const answer = source === "text" && cmd?.action !== "stop" && statusAnswer(text);
+  if (answer || !cmd) {
+    if (source === "text") {
+      send("note", { source, text });
+      if (!answer && $("model").value === "realtime") {
+        if (!voice.ask(text))
+          say(tr("Connect Realtime in Preferences first.", "请先在偏好设置中连接 Realtime。"));
+        return;
+      }
+    }
+    if (source === "realtime") return;
+    send("note", {
+      source: "system",
+      text:
+        answer || tr("Try “preview stack”, “run” or “stop”.", "可以说「预览堆叠」「执行」或「停」。"),
+    });
+    return;
+  }
+  if ($("planOnly").checked && ["stack", "place", "hover", "resume"].includes(cmd.action)) {
+    cmd = {
+      action: "preview",
+      goal: cmd.action === "resume" ? latest.goal : cmd.action,
+      target: cmd.target,
+    };
+  }
   if (cmd.action === "quiet") return voice.silence();
   if (cmd.action === "stop") {
     send("stop", { source, text });
@@ -156,6 +181,11 @@ function draw() {
 }
 function display(frame) {
   latest = frame;
+  if (frame.poses && scene) scene.update(frame);
+  $("seed").textContent = "Seed " + frame.seed;
+  $("xyz").textContent = frame.hand
+    ? "XYZ  " + frame.hand.map((v) => Math.round(v * 1000)).join("  ") + " mm"
+    : "";
   const image = new Image(),
     id = ++imageId;
   image.onload = () => {
@@ -226,6 +256,11 @@ function panel(f) {
               "Click a block to preview a hover. Click a clear spot inside the dashed line to place red.",
               "点方块预览悬停，点虚线内的空位预览放置红块。",
             );
+  if (view !== "rgb" && !busy && !recording && !f.locked)
+    $("hint").textContent = tr(
+      "Drag to orbit · Scroll to zoom · Pick targets in Camera",
+      "拖动旋转 · 滚轮缩放 · 切到相机点选目标",
+    );
   $("track").replaceChildren(
     ...(f.goal === "hover" ? ["hover"] : phases).map((phase, n) => {
       const i = document.createElement("i");
@@ -258,7 +293,16 @@ function log(e) {
   if ($("feed").childElementCount > 60) $("feed").lastChild.remove();
 }
 function receive(e) {
+  if (e.kind === "library") {
+    indexTasks(e);
+    return;
+  }
+  if (e.kind === "scene") {
+    loadScene(e.geometry);
+    return;
+  }
   revision = e.revision;
+  chatEvent(e);
   if (e.kind === "frame") {
     display(e);
     return;
@@ -292,18 +336,15 @@ function language() {
   });
   $("lang").textContent = tr("中文", "EN");
   $("words").placeholder = tr("Try “stack red on green”", "试试「把红块叠到绿块上」");
-  $("privacy").textContent = recording
-    ? tr("Read-only · recorded locally", "只读 · 本地记录")
-    : tr(
-        "Close this tab to save frames, transcripts and events locally.",
-        "关闭页面后在本地保存画面、转写文本和事件。",
-      );
+  $("privacy").textContent = tr("Saved locally  ·  Esc to stop", "自动保存在本机  ·  Esc 停止");
+  renderTasks();
   if (latest) panel(latest);
   draw();
 }
 $("lang").onclick = () => {
   voice?.close();
   zh = !zh;
+  savePrefs();
   language();
 };
 $("zoom").onclick = () => {
@@ -341,11 +382,13 @@ function live() {
     send("stop");
   };
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !e.repeat) $("stop").click();
+    if (e.key === "Escape" && !e.repeat && (busy() || !document.querySelector("dialog[open]")))
+      $("stop").click();
   });
   $("preview").onclick = () => {
     override();
     send("preview", { goal: "stack" });
+    switchView("detail");
   };
   $("go").onclick = () => {
     override();
@@ -383,7 +426,8 @@ function live() {
 function replay(events) {
   document.querySelectorAll("[data-live]").forEach((b) => (b.hidden = true));
   canvas.style.cursor = "default";
-  $("mode").textContent = "REPLAY";
+  $("mode").textContent = tr("Replay", "回放");
+  $("title").textContent = tr("Task replay", "任务回放");
   $("review").hidden = false;
   const scrub = $("scrub"),
     play = $("play");
@@ -395,7 +439,7 @@ function replay(events) {
   function seek(time) {
     if (time < previous) {
       index = 0;
-      $("feed").replaceChildren();
+      resetChat();
       $("ack").textContent = "";
       say("");
     }
@@ -431,9 +475,10 @@ function replay(events) {
     pause();
     seek(+scrub.value);
   };
-  scrub.min = events[0]?.time || 0;
+  scrub.min = events.find((e) => e.kind === "frame")?.time || 0;
   seek(+scrub.min);
 }
+initWorkspace();
 language();
 if (recording) replay(JSON.parse(recording.textContent));
 else live();

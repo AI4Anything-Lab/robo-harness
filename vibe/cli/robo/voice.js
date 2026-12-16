@@ -218,6 +218,14 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
     }
     const channel = (rtc = {
       observe,
+      ask(text) {
+        if (!ready) return false;
+        observe(getFrame(), true);
+        suppress=false;
+        emit({ type:"conversation.item.create", item:{type:"message",role:"user",content:[{type:"input_text",text}]} });
+        emit({type:"response.create"});
+        return true;
+      },
       silence() {
         suppress = true;
         speaker.muted = true;
@@ -318,7 +326,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
           note("end · Realtime");
           break;
         case "response.output_audio_transcript.done":
-          if (!suppress) note(m.transcript);
+          if (!suppress) note(m.transcript, "system");
           break;
         case "conversation.item.input_audio_transcription.failed":
           say(tr("Transcription failed", "转写失败"));
@@ -375,6 +383,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
     speak,
     silence,
     observe: (frame) => rtc?.observe(frame),
+    ask: (text) => rtc?.ask(text) || false,
     close() {
       interrupt();
       stopBrowser();

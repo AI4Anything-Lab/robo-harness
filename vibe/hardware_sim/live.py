@@ -47,6 +47,10 @@ class LiveCamera(RobosuiteSimulatorAdapter):
         )
         self.tick = tick
 
+    def display_simulation(self) -> Any:
+        """Rigid body transforms for the viewer, separate from control observations."""
+        return self._require_environment().sim
+
     frozen = False
 
     def _step_once(self, action: Any) -> None:
@@ -149,6 +153,11 @@ class LiveStack:
             "frame",
             image=self.image,
             overlay=self.view.overlay(),
+            seed=self.seed,
+            hand=self.view.hand,
+            waypoints=[step.position for step in self.job.steps if step.position]
+            if self.job
+            else [],
             selected=self.color,
             point=self.view.project(self.point),
             path=self.job.path(self.view) if self.job else [],

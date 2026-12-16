@@ -122,6 +122,9 @@ These subcommands bypass onboarding and configured hardware.
   Optional browser speech or Realtime WebRTC may use external services.
   Closing the tab saves events.jsonl and a standalone read-only replay.html.
   The default seed is 1203. Use --out NEW_DIR or --seed N.
+  Use --studio LIBRARY instead of --out to organize local tasks, revisit
+  recordings and start new simulations. The 3D view supports orbit and zoom.
+  Pick points in Camera. On macOS scripts/macos/build.sh installs Robo.app.
 - `doctor --json` checks packages and saved policy hashes without rendering.
 - `bench --list` lists fixed simulation suites. `bench smoke --open` checks the
   three reference seeds. Use `bench variation` for nine trials or `bench stack`
