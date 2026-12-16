@@ -28,7 +28,8 @@ cd robo-harness
 
 | 命令 | 可以看到什么 |
 |---|---|
-| `scripts/macos/build.sh` | [安装 Robo.app](docs/live.md#mac-app)，在 3D 中点选目标，用本机听写和 GPT-6.3 Astra 图像规划指挥仿真机械臂，逐步复盘执行 |
+| `scripts/macos/build.sh` | [安装 Robo.app](docs/live.md#mac-app)，适用于 Apple Silicon 和 macOS 14 及以上版本。内置仿真环境，支持 3D 点选、本机听写和 GPT-6.3 Astra 图像规划 |
+| `scripts/macos/Release.command` | [一键生成 Mac 候选包](docs/release/mac.md)，自动测试、解压试运行并输出校验值 |
 | `./robo live --scene PickPlaceAll --seed 2702 --open` | [四件分拣](docs/live.md#four-item-sorting)，运行中改序、逐件验收、回放和固定种子评测 |
 | `./robo live --open` | [实时操控仿真机械臂](docs/live.md)。点方块预览悬停，输入「把红块叠到绿块上」，按 Esc 接管，关闭页面保存回放。语音可选 |
 | `./robo demo stack --open` | 在第 7 个动作查看放置目标和模型当时写的代码 |

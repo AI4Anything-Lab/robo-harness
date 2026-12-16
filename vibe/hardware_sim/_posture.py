@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+from functools import cache
 import time
 from typing import Any
 
 from vibe.hardware_sim.models import TargetMoveParameters
+
+
+@cache
+def load_solver() -> tuple[Any, Any]:
+    """Keep the optional SciPy import out of the bounded pose search."""
+    from scipy.optimize import least_squares
+    from scipy.spatial.transform import Rotation
+
+    return least_squares, Rotation
 
 
 class _SearchExpired(Exception):
@@ -32,9 +42,8 @@ def joint_reference(
 
     mujoco_module: Any = mujoco
     import numpy as np
-    from scipy.optimize import least_squares
-    from scipy.spatial.transform import Rotation
 
+    least_squares, Rotation = load_solver()
     if request.target_yaw_rad is None or time.monotonic() >= deadline:
         return None
     data = mujoco_module.MjData(model)

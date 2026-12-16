@@ -34,6 +34,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     static let credentialAccount = "api-key"
     var closing = false
     var buffer = ""
+    var smokePassed = false
+    private var temporaryTasks: URL?
     let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Robo", isDirectory: true)
     let smoke = CommandLine.arguments.contains("--smoke-test")
@@ -58,6 +60,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
         var initial: [String: Any] = UserDefaults.standard.dictionary(forKey:"prefs") ?? ["zh":true,"plan":false,"light":false]
         initial["assistant"] = UserDefaults.standard.string(forKey:"assistant") ?? ""
+        if smoke {
+            initial = ["zh":true,"plan":false,"light":false,"assistant":""]
+            config.websiteDataStore = .nonPersistent()
+        }
         if let data = try? JSONSerialization.data(withJSONObject: initial), let json = String(data:data, encoding:.utf8) {
             config.userContentController.addUserScript(WKUserScript(source:"window.roboPrefs = "+json, injectionTime:.atDocumentStart, forMainFrameOnly:true))
         }
@@ -394,7 +400,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let endpoint, web.url == endpoint, !closing else { return }
+        guard !smoke, message.frameInfo.isMainFrame, let endpoint, web.url == endpoint, !closing else { return }
         if message.name == "dictation", let data = message.body as? [String:String],
            let id = data["id"] {
             switch data["action"] {
@@ -425,19 +431,30 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         let tasks = smoke ? FileManager.default.temporaryDirectory.appendingPathComponent("Robo-smoke-"+UUID().uuidString) : root.appendingPathComponent("Tasks")
         do {
             try FileManager.default.createDirectory(at:tasks,withIntermediateDirectories:true)
-            process.executableURL = URL(fileURLWithPath:try String(contentsOf:resources.appendingPathComponent("uv-path"),encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines))
-            let runtime = resources.appendingPathComponent("runtime")
-            let envPath = try String(contentsOf:resources.appendingPathComponent("environment-path"),encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
-            process.arguments = ["run","--no-sync","--offline","--project",runtime.path,"python","-B","-P","-c","from vibe.cli.entrypoint import main;main()","live","--studio",tasks.path]
+            if smoke {
+                temporaryTasks = tasks
+                DispatchQueue.main.asyncAfter(deadline:.now()+150) { [weak self] in
+                    self?.failure("App self-test timed out")
+                }
+            }
+            let engine = resources.appendingPathComponent("engine")
+            let python = engine.appendingPathComponent("bin/python3.12")
+            guard FileManager.default.isExecutableFile(atPath:python.path) else {
+                failure("Robo 的仿真环境不完整，请重新安装。")
+                return
+            }
+            process.executableURL = python
+            // The bundled interpreter runs only the local simulator. Keep user
+            // site packages, the current directory and shell credentials out.
+            process.arguments = ["-I","-B","-u","-c",
+                "import sys; from vibe.cli.robo.live import run_live; raise SystemExit(run_live(sys.argv[1:]))",
+                "--studio", tasks.path]
             process.currentDirectoryURL = tasks
-            var env = ProcessInfo.processInfo.environment
-            env.removeValue(forKey:"AGENT_HARNESS_API_KEY")
-            env["UV_PROJECT_ENVIRONMENT"] = envPath
-            env["PYTHONPATH"] = runtime.path
-            env["PYTHONUNBUFFERED"] = "1"
-            env["PYTHONNOUSERSITE"] = "1"
-            env["PYTHONDONTWRITEBYTECODE"] = "1"
-            env["NUMBA_CACHE_DIR"] = root.appendingPathComponent("Cache").path
+            let system = ProcessInfo.processInfo.environment
+            var env = system.filter { ["HOME","TMPDIR","LANG","USER","LOGNAME","__CF_USER_TEXT_ENCODING"].contains($0.key) }
+            env["PATH"] = "/usr/bin:/bin:/usr/sbin:/sbin"
+            env["NUMBA_CACHE_DIR"] = (smoke ? tasks : root).appendingPathComponent("Cache").path
+            env["PYGLFW_LIBRARY"] = engine.appendingPathComponent("lib/python3.12/site-packages/glfw/libglfw.3.dylib").path
             process.environment = env
             let out = Pipe()
             process.standardOutput = out
@@ -452,7 +469,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             process.terminationHandler = { [weak self] child in
                 DispatchQueue.main.async {
                     guard let self else { return }
-                    if self.closing { NSApp.reply(toApplicationShouldTerminate:true) }
+                    if self.closing {
+                        if self.smoke && child.terminationStatus != 0 { self.smokePassed = false }
+                        NSApp.reply(toApplicationShouldTerminate:true)
+                    }
                     else { self.failure("仿真服务已退出。请查看 "+log.path) }
                 }
             }
@@ -479,11 +499,40 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             self.web.evaluateJavaScript("typeof shown!=='undefined' && shown && library && typeof photo!=='undefined' && photo && photo.complete && photo.naturalWidth>0 ? [view,shown.seed,document.documentElement.lang,shown.status].join(' ') : ''") { value,error in
                 if let text=value as? String,!text.isEmpty {
                     print("Robo ready \(text)")
-                    self.capture()
+                    self.validateControls()
                 } else if attempt < 180 { self.check(attempt+1) }
                 else { self.failure("No live frame") }
             }
         }
+    }
+
+    func validateControls() {
+        guard let url = Bundle.main.url(forResource:"Smoke",withExtension:"js"),
+              let source = try? String(contentsOf:url,encoding:.utf8) else {
+            failure("Missing app self-test")
+            return
+        }
+        web.callAsyncJavaScript("return await " + source, arguments:[:], in:nil, in:.page) { [weak self] result in
+            guard let self, !self.closing else { return }
+            switch result {
+            case .success(let value):
+                guard let summary = value as? String, summary.hasPrefix("stop_ms=") else {
+                    self.failure("No self-test measurements")
+                    return
+                }
+                self.smokePassed = true
+                print("Robo validation passed \(summary)")
+                self.capture()
+            case .failure(let error):
+                let detail = (error as NSError).userInfo["WKJavaScriptExceptionMessage"] as? String
+                self.failure("Simulator self-test failed · " + (detail ?? error.localizedDescription))
+            }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let tasks = temporaryTasks { try? FileManager.default.removeItem(at:tasks) }
+        if smoke && !smokePassed { exit(1) }
     }
 
     func capture() {
@@ -531,7 +580,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     }
     func failure(_ text:String){
         if closing{return}
-        if smoke {print("ERROR \(text)")}
+        if smoke {smokePassed = false; print("ERROR \(text)")}
         else {let alert=NSAlert();alert.messageText="Robo";alert.informativeText=text;alert.runModal()}
         NSApp.terminate(nil)
     }
@@ -553,3 +602,4 @@ let delegate=App()
 application.delegate=delegate
 application.setActivationPolicy(.regular)
 application.run()
+if delegate.smoke && !delegate.smokePassed { exit(1) }

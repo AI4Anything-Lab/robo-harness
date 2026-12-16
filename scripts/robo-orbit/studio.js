@@ -149,15 +149,18 @@ window.createStudioScene = (canvas, geometry, projectLabels, select) => {
     if (!hit || Math.max(Math.abs(hit.x), Math.abs(hit.y)) > span) return;
     select("table", current, (hit.x / span + 1) / 2, (hit.y / span + 1) / 2);
   });
+  function paint() {
+    if (current && canvas.clientWidth && !context.isContextLost()) {
+      renderer.render(scene, camera);
+      projectLabels(current, project(current.targets?.red), project(current.targets?.green));
+    }
+  }
   function render() {
     if (queued) return;
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      if (current && canvas.clientWidth && !context.isContextLost()) {
-        renderer.render(scene, camera);
-        projectLabels(current, project(current.targets?.red), project(current.targets?.green));
-      }
+      paint();
     });
   }
   function update(frame) {
@@ -179,7 +182,10 @@ window.createStudioScene = (canvas, geometry, projectLabels, select) => {
     marker.visible = path.visible;
     const last = points.at(-1);
     marker.position.set(last.x, last.y, 0.802);
-    render();
+    // WebKit suspends animation frames in covered windows. Commit a settled
+    // pose and its hit targets together even when an old paint is suspended.
+    if (document.hidden && frame.status !== "running") paint();
+    else render();
   }
   function reset(name) {
     view = name;
@@ -202,6 +208,7 @@ window.createStudioScene = (canvas, geometry, projectLabels, select) => {
     reset(view);
   }
   controls.addEventListener("change", render);
+  canvas.addEventListener("webglcontextrestored", resize);
   new ResizeObserver(resize).observe(canvas);
   resize();
   return { update, reset };

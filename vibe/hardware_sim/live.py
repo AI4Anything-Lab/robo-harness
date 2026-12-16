@@ -36,6 +36,32 @@ _TOLERANCE = 0.015
 _TABLE_TOP = 0.84
 
 
+def _prepare_panda_controller() -> None:
+    """Compile Robosuite's Panda kernels before the first interruptible frame.
+
+    These are pure numerical inputs. Never step an environment, reset an RNG or
+    use the arm's control budget to warm a cache. Numba specializes on layout as
+    well as dtype, including the rotation slice and column-major inertia matrix.
+    """
+    import numpy as np
+    from robosuite.utils.control_utils import (
+        nullspace_torques,
+        opspace_matrices,
+        orientation_error,
+    )
+    from robosuite.utils.transform_utils import mat2quat, quat2mat
+
+    rotation = np.eye(3)
+    mat2quat(np.eye(4)[:3, :3])
+    quat2mat(np.array([0.0, 0.0, 0.0, 1.0]))
+    orientation_error(rotation, rotation)
+    inertia = np.eye(7, order="F")
+    jacobian = np.eye(6, 7)
+    nullspace = opspace_matrices(inertia, jacobian, jacobian[:3], jacobian[3:])[-1]
+    rest = np.zeros(7)
+    nullspace_torques(inertia, nullspace, rest, rest, rest)
+
+
 class LiveCamera(RobosuiteSimulatorAdapter):
     """Deliver RGB-D observations between control cycles on the simulator thread."""
 
@@ -157,6 +183,7 @@ class LiveStack:
     async def connect(self) -> None:
         await self.runtime.discover()
         await self.runtime.connect(PANDA, run_id=_RUN)
+        await asyncio.to_thread(_prepare_panda_controller)
         self.capture()
         self.event("connected", "Panda · RGB-D")
 

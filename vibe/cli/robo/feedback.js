@@ -76,6 +76,7 @@ function select3D(which, frame, x, y) {
     });
 }
 function projectLabels(frame, red, green) {
+  if (frame !== latest) return;
   for (const [id, color, pos, other] of [
     ["pinRed", "red", red, green],
     ["pinGreen", "green", green, red],

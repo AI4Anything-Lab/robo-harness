@@ -45,7 +45,8 @@ start from matched observations. The 3D page opens after both finish.
 
 | Try this | What to inspect |
 |---|---|
-| `scripts/macos/build.sh` | [Install Robo.app](docs/live.md#mac-app) for 3D target picking, on-device dictation, model-guided plans and step-by-step review |
+| `scripts/macos/build.sh` | [Install Robo.app](docs/live.md#mac-app) on Apple Silicon running macOS 14+. Use 3D picking, on-device dictation and model-guided plans. The app includes the simulator. |
+| `scripts/macos/Release.command` | [Build a verified Mac ZIP](docs/release/mac.md) with a checksum and a fresh launch test |
 | `./robo live --scene PickPlaceAll --seed 2702 --open` | [Sort four packages](docs/live.md#four-item-sorting), change the remaining order during motion and inspect per-item replays |
 | `./robo live --open` | [Steer a simulated Panda](docs/live.md) by text, pointer or optional voice. Press Esc to interrupt and close the tab to save a replay |
 | `./robo demo stack --open` | Select action 07 to see the placement target and the model's original code |

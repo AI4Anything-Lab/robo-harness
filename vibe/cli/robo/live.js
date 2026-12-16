@@ -231,7 +231,12 @@ function draw() {
 }
 function display(frame) {
   latest = frame;
-  if (frame.poses && scene) scene.update(frame);
+  if (frame.poses && scene) {
+    // A reset can deliver new poses before the next paint. Do not offer a
+    // previous frame's buttons during that gap. Running pins remain stop targets.
+    if (frame.status !== "running") $("pinRed").hidden = $("pinGreen").hidden = true;
+    scene.update(frame);
+  }
   $("seed").textContent = "Seed " + frame.seed;
   $("xyz").textContent = frame.hand
     ? "XYZ  " + frame.hand.map((v) => Math.round(v * 1000)).join("  ") + " mm"

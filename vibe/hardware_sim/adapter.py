@@ -382,6 +382,10 @@ class RobosuiteSimulatorAdapter:
         self._stopped = False
         try:
             self._ensure_environment()
+            if self._posture_control == "joint_aware":
+                from vibe.hardware_sim._posture import load_solver
+
+                await asyncio.to_thread(load_solver)
             await self._initialize_scene()
         except BaseException:
             self._close_environment()

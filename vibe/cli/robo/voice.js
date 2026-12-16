@@ -11,7 +11,7 @@ function intent(raw, final) {
   // a stop is context for the model, not an instruction to stop the arm.
   const words = s.replace(/\s+/g, " ").replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1");
   const quiet =
-    /^(?:请|先|请先|please )?(?:别说了|不要说了|停止播报|闭嘴|静音|stop (?:talking|speaking)|be quiet|silence)$/;
+    /^(?:请|先|请先|please )?(?:别说了|不要说了|停止播报|停止朗读|停止说话|闭嘴|静音|stop (?:talking|speaking|reading|playback)|be quiet|silence)$/;
   const pause =
     /^(?:请|帮我|现在|立刻|马上|先|快|赶紧|让机械臂|机械臂|给我)*(?:停(?:下|止)?(?:来|一下|吧|动作|机械臂|分拣|执行|运行|运动)?|暂停|急停|别动|不要动|等一下|等等|取消(?:任务|执行)?)$/.test(
       words,
@@ -19,7 +19,9 @@ function intent(raw, final) {
     /(?:^|[，。？！,.?!]\s*)(?:请|先|立刻|马上|快|赶紧)*(?:停(?:下|止|下来)?|暂停|急停|别动|不要动|等一下|等等|别再动了|不要执行|别执行|取消任务)(?:[，。？！,.?!]|$)/.test(
       raw.trim(),
     ) ||
-    /^(?:please )?(?:stop(?! (?:talking|speaking))|wait|cancel|pause|hold on)\b/.test(words) ||
+    /^(?:please )?(?:stop(?! (?:talking|speaking|reading|playback))|wait|cancel|pause|hold on)\b/.test(
+      words,
+    ) ||
     /(?:^| )(?:急停|紧急停止|别动|立刻停下|emergency stop)(?: |$)/.test(words);
   s = s
     .replace(/\s+/g, " ")
@@ -31,8 +33,16 @@ function intent(raw, final) {
     )
     .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1");
   const preview = /预览|看看|标一下|指给|标记|在哪|换|preview|show|mark|switch/.test(s);
-  if (pause) return { action: "stop", preview };
   if (quiet.test(words)) return { action: "quiet" };
+  if (
+    !final &&
+    /^(?:please )?stop /.test(words) &&
+    ["stop talking", "stop speaking", "stop reading", "stop playback"].some((phrase) =>
+      phrase.startsWith(words.replace(/^please /, "")),
+    )
+  )
+    return null;
+  if (pause) return { action: "stop", preview };
   if (/\d|号|第|#/.test(s) || /绿.*红|green.*red/.test(s)) return null;
   const color = /绿|green/.test(s) ? "green" : /红|red/.test(s) ? "red" : null;
   const stack = /堆|叠|红.*(?:放|到).*绿|\bstack\b|red.*on.*green/.test(s);
@@ -144,11 +154,38 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
   }
   function hear(turn, text, final, source) {
     if (turn.id !== generation || turn.closed) return;
+    // An interim "stop" is also the beginning of "stop talking". Wait for
+    // the recognizer to disambiguate it. Never let a contradictory late
+    // execution command supersede a pending stop in the same utterance.
+    if (
+      turn.stopPrefix &&
+      final &&
+      (!text || ["stack", "place", "hover", "resume"].includes(intent(text, true)?.action))
+    ) {
+      text = turn.stopPrefix;
+    }
     if (!text) {
       if (final) dispatch(null, "", source, true);
       return;
     }
     const cmd = intent(text, final);
+    const fragment = text
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[\s.!?,。]+/g, "");
+    if (
+      !final &&
+      cmd?.action === "stop" &&
+      /^(?:(?:请|先|请先)?停(?:止)?|(?:please)?stop)$/.test(fragment)
+    ) {
+      turn.stopPrefix = text;
+      say(text);
+      dispatch(null, "", source, true);
+      return;
+    }
+    // Keep the conflict guard for the full turn, even if the recognizer
+    // rewrites a partial into "run" before confirming it as the final text.
+    // A complete silence request or a question still follows its own intent.
     // The system's echo cancellation can leave fragments of a long spoken reply.
     if (turn.playback && cmd?.action !== "stop") {
       const normalize = (line) => line.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -257,7 +294,8 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
         return;
       }
       releaseNative();
-      if (state === "final" && text.trim()) hear(current, text.trim(), true, "voice");
+      if (state === "final" && (text.trim() || current?.stopPrefix))
+        hear(current, text.trim(), true, "voice");
       else if (state === "idle")
         say(tr("Mic closed after two minutes of inactivity.", "两分钟没有说话，麦克风已关闭。"));
       else if (state === "audio")

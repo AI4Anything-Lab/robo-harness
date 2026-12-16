@@ -214,3 +214,44 @@ async def test_idle_stop_does_not_advance_fresh_scene(tmp_path: Path, rendering)
         assert any(e["kind"] == "stopped" and e["acknowledged"] for e in events)
     finally:
         await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(40)
+async def test_ready_controller_needs_no_first_step_compilation(
+    tmp_path: Path, rendering
+):
+    """First control input must yield to Stop, even with an empty JIT cache."""
+    from robosuite.utils import control_utils, transform_utils
+
+    sim = LiveStack(tmp_path, 1203, lambda _: None, pace=True)
+    try:
+        await sim.connect()
+        assert (
+            sim.cycle == 0
+            and not sim.lease
+            and sim.camera.display_simulation().data.time == 0
+        )
+        functions = (
+            control_utils.orientation_error,
+            control_utils.opspace_matrices,
+            control_utils.nullspace_torques,
+            transform_utils.mat2quat,
+            transform_utils.quat2mat,
+        )
+
+        def signatures() -> dict[str, tuple[Any, ...]]:
+            return {
+                fn.__name__: tuple(getattr(fn, "signatures", ())) for fn in functions
+            }
+
+        ready = signatures()
+        await sim.control(Control(action="resume", revision=0))
+        while sim.cycle == 0 and sim.task and not sim.task.done():
+            await asyncio.sleep(0.005)
+        assert sim.cycle > 0
+        await sim.control(Control(action="stop", revision=0))
+        assert sim.status == "stopped" and not sim.lease
+        assert signatures() == ready
+    finally:
+        await sim.close()

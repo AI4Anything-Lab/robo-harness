@@ -41,6 +41,7 @@ async def test_recorded_joint_limit_pose_reaches_without_extra_cycles(
             run_id="posture",
         )
         motion = TargetMoveReport.model_validate(result.receipts[0].result["motion"])
+        assert motion.posture_reference_used
         assert motion.reached
         assert motion.cycles <= 150
         assert motion.error_max_m < 0.006

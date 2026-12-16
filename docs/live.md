@@ -77,12 +77,19 @@ on known layouts. They do not establish performance on new layouts.
 
 ## Mac app
 
-On an Apple Silicon Mac with uv and Xcode Command Line Tools, run
-`scripts/macos/build.sh` from the checkout. Open `~/Applications/Robo.app`
-in Finder. This local build is signed ad hoc. It needs the same Mac's uv
-and Python installation and provisions roughly 1 GB of simulator packages
-in `~/Library/Application Support/Robo/Runtime`. The app includes its own
-copy of the application code. Move an older app aside before rebuilding.
+Robo.app runs on Apple Silicon with macOS 14 or later. Its simulator,
+CPython and locked dependencies travel inside the app. Local simulation
+works offline. On first launch, the app prepares its controller before
+enabling movement. Subsequent launches can reuse the cache.
+
+To build locally, install uv and Xcode Command Line Tools, then run
+`scripts/macos/build.sh` in a Git checkout. Open `~/Applications/Robo.app`
+in Finder. Move an older copy aside before building. Your task library
+stays in Application Support. Keep the older copy until the new one passes
+`~/Applications/Robo.app/Contents/MacOS/Robo --smoke-test`. This check
+creates a temporary session, stops a motion and verifies a hover without
+using your API key or microphone. See the [Mac release guide](release/mac.md)
+to build and test a ZIP or prepare a notarized prerelease.
 
 Press ⌘N to start a task with a name and seed. Click its title to rename it
 and the star to pin it. Use ⌘K to search, ⌘B to toggle the sidebar, ⌘O to
@@ -183,7 +190,10 @@ local dictation. A sustained utterance times out at 20 seconds.
 
 The Mac streams audio to on-device speech recognition, retains a short
 in-memory lead-in, and waits about 420 ms after speech before ending input.
-Partial words can stop motion or preview a target. Continuous conversation
+An unambiguous interruption like “stop now” can stop motion during
+transcription. A bare interim “stop” waits for the completed phrase so
+“stop talking” silences the reply while the simulation continues.
+Partial target words can preview a target. Continuous conversation
 requires manual confirmation before motion. A simple status question is
 answered from simulator state. With Astra, other requests send the final
 text, recent conversation, current image and task state to your configured
@@ -192,7 +202,8 @@ endpoint. API charges may apply. This mode needs no Realtime token.
 在 Mac App 的「偏好设置 → 语音对话」中点击「连续对话」。本机转写并播报，
 开口即可打断。选 Astra 后，可以在分拣时说「现在到哪了？下一件换成面包」。
 模型会收到整句、当前仿真画面、已验收物品和当前任务状态。改序仍须确认。
-「别说了」打断播报，「停」请求停止运动并关闭收音。语音识别可能出错，
+「停止播报」只让助手安静，仿真继续。「停」在整句确认后请求停止运动并关闭收音，
+「急停」和「停下」在收到明确的中间转写时就会触发。语音识别可能出错，
 需要立即停止时请使用停止按钮或 Esc。
 
 **Browser mic** uses the browser's speech recognition

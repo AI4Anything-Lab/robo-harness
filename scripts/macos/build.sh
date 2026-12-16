@@ -1,35 +1,39 @@
 #!/bin/sh
-# Build a signed local application and provision its dedicated simulator runtime.
+# Produce a movable Apple Silicon app. All staging happens outside the checkout.
 set -eu
 cd "$(dirname "$0")/../.."
-repo=$(pwd -P)
 dest=${1:-"$HOME/Applications/Robo.app"}
-envdir="$HOME/Library/Application Support/Robo/Runtime"
-if [ -e "$dest" ]; then
-    echo "Choose an unused output path or move the previous Robo.app to the Trash." >&2
+identity=${ROBO_SIGN_IDENTITY:--}
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+    echo "Choose a new output path. The existing app was left intact." >&2
     exit 2
 fi
-mkdir -p "$(dirname "$dest")" "$(dirname "$envdir")"
-if [ ! -d "$envdir" ] && [ -d "$repo/.venv-robo" ]; then
-    /bin/cp -cR "$repo/.venv-robo" "$envdir" || /usr/bin/rsync -a "$repo/.venv-robo/" "$envdir/"
+if [ "$(uname -s)-$(uname -m)" != "Darwin-arm64" ]; then
+    echo "Robo.app requires an Apple Silicon Mac." >&2
+    exit 2
 fi
-UV_PROJECT_ENVIRONMENT="$envdir" uv sync --locked --only-group robo-lab --python 3.12
-UV_PROJECT_ENVIRONMENT="$envdir" uv run --offline --no-sync python -c 'import robosuite, cv2, websockets'
-tmp=$(mktemp -d)
+mkdir -p "$(dirname "$dest")"
+tmp=$(mktemp -d "$(dirname "$dest")/.robo-stage.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 app="$tmp/Robo.app"
 res="$app/Contents/Resources"
-mkdir -p "$app/Contents/MacOS" "$res/runtime"
+mkdir -p "$app/Contents/MacOS" "$res"
 cp scripts/macos/Info.plist "$app/Contents/"
-cp pyproject.toml uv.lock LICENSE NOTICE.md "$res/runtime/"
-rsync -a --exclude __pycache__ --exclude '*.pyc' vibe "$res/runtime/"
-command -v uv > "$res/uv-path"
-printf '%s\n' "$envdir" > "$res/environment-path"
-UV_PROJECT_ENVIRONMENT="$envdir" uv run --no-sync --offline python scripts/macos/icon.py "$tmp/Robo.iconset"
+cp scripts/macos/Smoke.js "$res/"
+export UV_PROJECT_ENVIRONMENT="$tmp/packages"
+version=3.12.14
+uv python install --no-bin "$version"
+uv sync --managed-python --locked --only-group robo-lab --python "$version"
+uv run --no-sync --offline python scripts/macos/icon.py "$tmp/Robo.iconset"
 iconutil -c icns "$tmp/Robo.iconset" -o "$res/Robo.icns"
+uv run --no-sync --offline python scripts/macos/bundle.py "$res" --identity="$identity"
 cp scripts/macos/Robo.swift "$tmp/main.swift"
-swiftc -swift-version 5 -O -framework WebKit -framework AppKit -framework Speech -framework AVFoundation "$tmp/main.swift" scripts/macos/Dictation.swift -o "$app/Contents/MacOS/Robo"
-codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+swiftc -swift-version 5 -target arm64-apple-macosx14.0 -O -framework WebKit -framework AppKit -framework Speech -framework AVFoundation "$tmp/main.swift" scripts/macos/Dictation.swift -o "$app/Contents/MacOS/Robo"
+if [ "$identity" = "-" ]; then
+    codesign --force --sign - "$app"
+else
+    codesign --force --options runtime --timestamp --entitlements scripts/macos/Robo.entitlements --sign "$identity" "$app"
+fi
+codesign --verify --strict --deep "$app"
 mv "$app" "$dest"
 printf '%s\n' "$dest"

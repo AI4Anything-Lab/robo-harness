@@ -6,6 +6,10 @@ The inherited Python distribution remains `mistral-vibe` for compatibility; a
 Robo source tag, not that upstream package version alone, identifies the release.
 Do not publish this fork to the upstream PyPI name.
 
+For the self-contained macOS build, follow the [Mac release guide](mac.md).
+It adds a simulator check on the extracted app and a separate notarization
+step for public downloads.
+
 ## Release gates
 
 1. Preserve uncommitted changes, then organize the candidate into reviewed commits.

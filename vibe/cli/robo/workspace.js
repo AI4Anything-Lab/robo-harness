@@ -366,8 +366,16 @@ function applyTask() {
   }
 }
 function preferences(voiceOpen = false) {
+  const dialog = $("preferences");
+  $("astraConfig").open = !voiceOpen && !$("astraConfig").hidden;
   $("voice").open = voiceOpen;
-  $("preferences").showModal();
+  dialog.showModal();
+  dialog.scrollTop = 0;
+  if (voiceOpen) {
+    const control = $("continuousControls").hidden ? $("mic") : $("continuous");
+    control.scrollIntoView({ block: "center" });
+    if (!control.disabled) control.focus({ preventScroll: true });
+  }
 }
 function toggleSidebar() {
   if (innerWidth <= 930) document.body.classList.toggle("reveal");

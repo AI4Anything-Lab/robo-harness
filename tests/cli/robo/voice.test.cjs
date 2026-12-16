@@ -350,3 +350,80 @@ test("dispatch uses local telemetry for a whole question and forwards mixed requ
     ["preview"],
   );
 });
+
+test("partial stop may become a request to silence speech without cancelling the session", async () => {
+  for (const [prefix, whole] of [
+    ["停", "停止播报"],
+    ["停止", "停止播报"],
+    ["stop", "stop talking"],
+    ["stop", "stop speaking"],
+    ["please stop", "please stop speaking"],
+  ]) {
+    const { signal, requests, commands, turns, states } = await conversation();
+    signal(1, "speech");
+    signal(1, "partial", prefix);
+    for (let n = prefix.length + 1; n < whole.length; n++) signal(1, "partial", whole.slice(0, n));
+    signal(1, "partial", whole);
+    signal(1, "final", whole);
+    assert.deepEqual(commands, [], whole);
+    assert.equal(requests.length, 1);
+    assert.equal(states.at(-1), "waiting");
+    signal(2, "speech");
+    signal(2, "final", "现在到哪了");
+    assert.equal(turns.length, 1);
+  }
+});
+
+test("unambiguous stop is immediate, ambiguous speech cannot be rushed by a short pause", async () => {
+  for (const cmd of ["急停", "停下", "别动", "stop now", "emergency stop"]) {
+    const { signal, commands, requests } = await conversation();
+    signal(1, "speech");
+    signal(1, "partial", cmd);
+    assert.equal(commands.at(-1)?.action, "stop", cmd);
+    assert.equal(requests.at(-1).action, "cancel", cmd);
+    signal(1, "final", "执行");
+    assert.equal(commands.length, 1);
+  }
+  for (const cmd of ["停", "停止", "stop", "请停止"]) {
+    const { signal, commands } = await conversation();
+    signal(1, "speech");
+    signal(1, "partial", cmd);
+    signal(1, "pause");
+    assert.equal(commands.length, 0);
+    signal(1, "final", cmd);
+    assert.equal(commands.at(-1)?.action, "stop", cmd);
+  }
+});
+
+test("an unfinished stop cannot leak into a replacement turn or suppress a real stop", async () => {
+  const { signal, commands, turns } = await conversation();
+  signal(1, "speech");
+  signal(1, "partial", "停");
+  signal(2, "speech");
+  signal(1, "final", "停");
+  signal(2, "final", "现在到哪了");
+  assert.equal(commands.length, 0);
+  assert.equal(turns.length, 1);
+  signal(3, "speech");
+  signal(3, "partial", "停");
+  signal(3, "partial", "停止分拣");
+  assert.equal(commands.at(-1).action, "stop");
+});
+
+test("a revised interim motion cannot override an unresolved stop", async () => {
+  for (const [prefix, later] of [
+    ["停", "执行"],
+    ["stop", "continue"],
+    ["停止", "堆叠"],
+  ]) {
+    const { signal, commands } = await conversation();
+    signal(1, "speech");
+    signal(1, "partial", prefix);
+    signal(1, "partial", later);
+    signal(1, "final", later);
+    assert.deepEqual(
+      commands.filter((c) => !c.partial).map((c) => c.action),
+      ["stop"],
+    );
+  }
+});
