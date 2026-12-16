@@ -43,13 +43,20 @@ marks the active item's destination.
 也可以输入「先牛奶，最后麦片」。确认顺序后点执行。抓取过程中可改后面的
 顺序。当前件通过验收后，新顺序才会生效。按 Esc 停止并清除排队建议。
 抓取后中断需先重置。点击每件的动作卡可以查看前后画面。
+待确认的改序建议和仍在生成的改序请求会让机械臂在本件验收后停稳等待。
+此时可确认顺序或保留原顺序，再点执行或继续。取消模型请求不会让机械臂自动重启。
 
 Each item is one planning phase. Within the phase the gripper follows nine
 steps under local control. Camera and controller readings continue while
 Astra prepares a proposal. The app accepts edits only for the same task,
 plan, item phase and proposal version. Completed and active items are locked.
-An approved order takes effect only after independent verification. A stop
-clears drafts and pending changes. A late result never starts motion. The
+An order confirmed during motion takes effect after independent verification.
+If an edit is unconfirmed or Astra is still working on an editable order,
+Robo finishes the current pick, verifies it, stops and releases the controller.
+Review at your own pace. Choose **Confirm order** or **Keep order**, then
+press **Run** or **Resume**. Cancelling a pending request at this pause keeps
+the original order. An operator stop clears drafts and pending changes.
+A late result never starts motion. The
 next pick uses a fresh calibrated depth measurement. Endpoints and grip
 angles use known upright package shapes and the public workcell dimensions.
 Tipped or overlapping packages, occlusion and limited arm reach can cause
@@ -112,7 +119,10 @@ configured base URL with `/responses` appended. Redirects are refused.
 **Test connection** sends only a short text request to the saved endpoint.
 A stored key alone does not establish availability. Changing the endpoint
 requires entering a key. Network, authorization, rate, timeout and service
-errors are displayed separately. Requests can be cancelled. A retry sends a
+errors are displayed separately. Keychain access runs in the background.
+The app shows Keychain and network latency separately. A 60-second Keychain
+wait expires the request. Cancel and Stop invalidate pending requests even
+if the macOS authorization dialog remains open. Requests can be cancelled. A retry sends a
 fresh observation and may incur another charge. Common status questions
 use local observations even when the model is unavailable.
 

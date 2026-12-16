@@ -58,6 +58,9 @@ const zhLabels = {
   completed: "已完成",
   propose: "提出顺序",
   approve: "确认顺序",
+  review: "等待改序",
+  cancel_review: "结束等待",
+  review_paused: "已暂停",
   discard: "撤销改序",
   settled: "验收通过",
   expired: "已过期",
@@ -88,7 +91,7 @@ const say = (text) => {
 function send(action, details = {}) {
   if (!ws || ws.readyState !== WebSocket.OPEN || !latest) return;
   if (pending && action !== "stop") return;
-  if (action === "stop") cancelAstra(false);
+  if (action === "stop" || action === "reset") cancelAstra(false);
   const payload = { ...details, action, revision };
   if (library) payload.task = library.current;
   if (payload.text) payload.text = payload.text.slice(0, 400);
@@ -452,6 +455,7 @@ function live() {
   };
   ws.onclose = (e) => {
     offline = true;
+    cancelAstra(false);
     voice.close();
     say(
       e.reason ||

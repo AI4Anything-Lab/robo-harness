@@ -56,12 +56,15 @@ class Control(BaseModel):
         "propose",
         "approve",
         "discard",
+        "review",
+        "cancel_review",
     ]
     revision: int = Field(ge=0)
     order: Order | None = None
     plan_id: int | None = Field(default=None, ge=0)
     phase_id: int | None = Field(default=None, ge=0)
     proposal_id: int | None = Field(default=None, ge=0)
+    review_id: str | None = Field(default=None, min_length=1, max_length=80)
     target: Color | None = None
     goal: Literal["stack", "hover", "place"] | None = None
     x: float | None = Field(default=None, ge=0, le=1)

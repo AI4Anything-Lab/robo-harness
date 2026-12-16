@@ -121,6 +121,16 @@ function service(text, active = false, retry = false) {
 }
 function failure(result) {
   const messages = {
+    keychain: tr(
+      "Keychain access failed. Check macOS permissions.",
+      "无法访问钥匙串，请检查 macOS 授权。",
+    ),
+    key_timeout: tr(
+      "Keychain wait timed out. Retry with a fresh frame.",
+      "等待钥匙串超时，请用最新画面重试。",
+    ),
+    saving: tr("Wait for Keychain changes to finish.", "请等待钥匙串更新完成。"),
+    changed: tr("Connection settings changed. Try again.", "连接设置已变更，请重试。"),
     auth: tr("Check the API key and model access", "检查密钥和模型权限"),
     limit: tr("Rate limited · retry later", "请求限流，请稍后重试"),
     timeout: tr("Timed out", "请求超时"),
@@ -137,10 +147,13 @@ function failure(result) {
     .join(" · ");
 }
 function latency(r) {
-  return (
-    (Number.isFinite(r.ms) ? r.ms + " ms" : "") +
-    (Number.isFinite(r.tokens) ? " · " + r.tokens + " tokens" : "")
-  );
+  return [
+    Number.isFinite(r.key_ms) ? tr("Keychain ", "钥匙串 ") + r.key_ms + " ms" : "",
+    Number.isFinite(r.ms) ? tr("Network ", "网络 ") + r.ms + " ms" : "",
+    Number.isFinite(r.tokens) ? r.tokens + " tokens" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 function testAstra() {
   if (astraTest) {
@@ -167,14 +180,24 @@ function compatibleFrame(active, frame, task) {
     !frame ||
     active.task !== task ||
     active.seed !== frame.seed ||
-    active.revision !== frame.revision ||
     active.goal !== frame.goal ||
-    active.status !== frame.status ||
     active.plan_id !== frame.plan_id ||
     active.phase_id !== frame.phase_id ||
     active.proposal_id !== frame.proposal_id
   )
     return false;
+  // Only the matching in-flight request can cross a verified review stop.
+  if (
+    active.review_id &&
+    frame.review_id === active.review_id &&
+    active.goal === "sort" &&
+    active.status === "running" &&
+    frame.status === "stopped" &&
+    frame.revision === active.revision + 1 &&
+    !frame.locked
+  )
+    return frame.frame >= active.frame;
+  if (active.revision !== frame.revision || active.status !== frame.status) return false;
   return frame.status === "running" ? frame.frame >= active.frame : frame.frame === active.frame;
 }
 function modelNote(text) {
@@ -222,6 +245,14 @@ function setAstraState(state = {}) {
     ? tr("Key saved in Keychain", "Key 已保存到钥匙串")
     : tr("Add your API key to enable", "添加 API Key 后启用");
 }
+function endSortReview(request) {
+  if (!request?.review_id || request.task !== (library?.current ?? "")) return;
+  send("cancel_review", {
+    ...sortContext(request),
+    source: "system",
+    review_id: request.review_id,
+  });
+}
 function cancelAstra(quiet = true) {
   if (astraTest) {
     nativeAstra()?.postMessage({ action: "cancel", id: astraTest });
@@ -232,6 +263,7 @@ function cancelAstra(quiet = true) {
   if (!astraRequest && !astraAfterStop) return;
   service(tr("Cancelled", "已取消"));
   if (astraRequest) modelNote("Astra · " + tr("Cancelled", "已取消") + " · F" + astraRequest.frame);
+  endSortReview(astraRequest);
   if (astraRequest) nativeAstra()?.postMessage({ action: "cancel", id: astraRequest.id });
   if (
     astraRequest &&
@@ -314,6 +346,15 @@ function requestAstra(query) {
     goal: latest.goal,
     status: latest.status,
   };
+  if (
+    latest.goal === "sort" &&
+    latest.status === "running" &&
+    latest.order.length - latest.done.length >= 3 &&
+    !latest.proposal
+  ) {
+    astraRequest.review_id = query.id;
+    send("review", { ...sortContext(latest), source: "system", review_id: query.id });
+  }
   send("note", { source: query.source, text: query.text });
   say(tr("GPT-6.3 Astra · examining frame F", "GPT-6.3 Astra · 正在分析画面 F") + latest.frame);
   bridge.postMessage({
@@ -347,6 +388,19 @@ function saveAstraConfig() {
 }
 window.roboAstraState = setAstraState;
 window.roboAstraResult = function (result) {
+  if (result?.stage) {
+    const keychain = result.stage === "keychain";
+    const progress = keychain
+      ? tr(
+          "Waiting for macOS Keychain · check the permission dialog",
+          "等待钥匙串，请留意 macOS 授权弹窗",
+        )
+      : tr("Waiting for Astra", "正在等待 Astra 回复");
+    if (astraTest && astraTest === result.id) $("health").textContent = progress;
+    if (astraRequest && astraRequest.id === result.id)
+      service(progress + " · F" + astraRequest.frame, true);
+    return;
+  }
   if (astraTest && result?.id === astraTest) {
     astraTest = null;
     $("testAstra").textContent = tr("Test connection", "测试连接");
@@ -358,9 +412,7 @@ window.roboAstraResult = function (result) {
     if (result.ok) {
       resetAstraConversation();
       setAstraState(result);
-    } else
-      $("astraStatus").textContent =
-        result.error || tr("Could not save settings.", "设置保存失败。");
+    } else $("astraStatus").textContent = failure(result);
     return;
   }
   const active = astraRequest;
@@ -368,6 +420,7 @@ window.roboAstraResult = function (result) {
   astraRequest = null;
   const metric = "Astra · F" + active.frame + " · " + latency(result);
   function fail(reason, retry) {
+    endSortReview(active);
     if (astraConversation.at(-1)?.role === "user") astraConversation.pop();
     active.card.textContent = reason;
     active.card.className = "message bad";
@@ -397,6 +450,7 @@ window.roboAstraResult = function (result) {
     return;
   }
   if (p.action === "answer" || p.action === "clarify") {
+    endSortReview(active);
     active.card.textContent = p.reply;
     active.card.className = "message assistant";
     astraConversation.push({ role: "assistant", text: p.reply });
@@ -413,6 +467,7 @@ window.roboAstraResult = function (result) {
   if (p.action === "sort")
     send("propose", {
       ...sortContext(active),
+      review_id: active.review_id,
       source: "model",
       text: sortNames(p.order),
       order: p.order,

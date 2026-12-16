@@ -70,7 +70,11 @@ class LiveCamera(RobosuiteSimulatorAdapter):
 
     def _step_once(self, action: Any) -> None:
         # Stop may be awaiting trace I/O while a control loop is yielding.
-        # The adapter still performs its single neutral cleanup step.
+        # A fresh scene has never received a control input. Advancing physics
+        # here would cold-start the controller inside the stop timeout. The
+        # adapter still disarms, stops recording and returns its own receipt.
+        if self._cleanup_step and self._control_cycles_used == 0:
+            return
         if self.frozen and not self._cleanup_step:
             raise asyncio.CancelledError
         super()._step_once(action)
@@ -260,12 +264,15 @@ class LiveStack:
         if ok:
             self.capture()
 
+    def _current_revision(self, cmd: Control) -> bool:
+        return cmd.revision == self.revision
+
     async def control(self, cmd: Control) -> None:
         async with self.lock:
             if cmd.action == "note":
                 self.event("note", cmd.text, source=cmd.source)
                 return
-            if cmd.action != "stop" and cmd.revision != self.revision:
+            if cmd.action != "stop" and not self._current_revision(cmd):
                 self.event("rejected", "Expired instruction")
                 return
             if cmd.source == "model" and (
@@ -312,7 +319,10 @@ class LiveStack:
             await self._verify("stack")
             self.show()
             return
-        if cmd.action in {"approve", "propose", "discard"} or cmd.order is not None:
+        if (
+            cmd.action in {"approve", "propose", "discard", "review", "cancel_review"}
+            or cmd.order is not None
+        ):
             raise ValueError("Choose the sorting scene first")
         if cmd.source == "model" and (
             self.status == "running" or cmd.frame != self.frame

@@ -199,3 +199,18 @@ async def test_completed_receipt_cannot_override_observation(
         assert [e["observed"] for e in receipts] == [True, False]
     finally:
         await sim.close()
+
+
+@pytest.mark.asyncio
+async def test_idle_stop_does_not_advance_fresh_scene(tmp_path: Path, rendering):
+    events: list[dict[str, Any]] = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        before = sim.camera.display_simulation().data.time
+        await sim.control(Control(action="stop", revision=sim.revision))
+        assert sim.camera.display_simulation().data.time == before
+        assert sim.status == "stopped" and sim.cycle == 0
+        assert any(e["kind"] == "stopped" and e["acknowledged"] for e in events)
+    finally:
+        await sim.close()

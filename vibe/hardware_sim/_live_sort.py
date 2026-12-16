@@ -53,6 +53,7 @@ class LiveSort(LiveStack):
         self.approved = False
         self.proposal_id = 0
         self.first_frame = 0
+        self.review_id: str | None = None
 
     @property
     def current(self) -> Item | None:
@@ -91,10 +92,12 @@ class LiveSort(LiveStack):
             proposal=self.proposal,
             approved=self.approved,
             proposal_id=self.proposal_id,
+            review_id=self.review_id,
             manual=True,
         )
 
     def _clear(self) -> None:
+        self.review_id = None
         self.proposal = None
         self.approved = False
         self.proposal_id += 1
@@ -108,6 +111,38 @@ class LiveSort(LiveStack):
     def _measure(self, item: Item) -> Plan:
         return sort_plan(item, self.camera.locate(item))
 
+    def _current_revision(self, cmd: Control) -> bool:
+        # A response may already be in transit when the review stop increments
+        # the revision. Only this one outstanding request can cross that stop.
+        return super()._current_revision(cmd) or (
+            self.status == "stopped"
+            and self.review_id is not None
+            and cmd.review_id == self.review_id
+            and cmd.revision + 1 == self.revision
+            and cmd.action in {"propose", "cancel_review"}
+        )
+
+    def _review(self, cmd: Control) -> None:
+        if cmd.source != "system" or not cmd.review_id:
+            raise ValueError("Missing review request")
+        if cmd.action == "cancel_review":
+            if self.review_id != cmd.review_id:
+                raise ValueError("Expired review")
+            self.review_id = None
+            return
+        # At least two packages after the active one must be editable.
+        editable = self.order[len(self.done) + 1 :]
+        if (
+            self.status != "running"
+            or self.proposal
+            or self.review_id
+            or len(editable) <= 1
+        ):
+            raise ValueError("No editable order to review")
+        if cmd.frame is None or not self.first_frame <= cmd.frame <= self.frame:
+            raise ValueError("Expired frame")
+        self.review_id = cmd.review_id
+
     def _change(self, cmd: Control) -> None:
         running = self.status == "running"
         if (cmd.plan_id, cmd.phase_id, cmd.proposal_id) != (
@@ -116,19 +151,22 @@ class LiveSort(LiveStack):
             self.proposal_id,
         ):
             raise ValueError("Expired proposal")
-        if cmd.action == "propose":
-            if (
-                cmd.frame is None
-                or not (self.first_frame if running else self.frame)
-                <= cmd.frame
-                <= self.frame
+        if cmd.action in {"review", "cancel_review"}:
+            self._review(cmd)
+        elif cmd.action == "propose":
+            if cmd.review_id != self.review_id or (
+                self.review_id and cmd.source != "model"
             ):
+                raise ValueError("Expired review")
+            earliest = self.first_frame if running or self.review_id else self.frame
+            if cmd.frame is None or not earliest <= cmd.frame <= self.frame:
                 raise ValueError("Expired frame")
             n = len(self.done) + int(running)
-            if not cmd.order or cmd.order[:n] != self.order[:n]:
+            if n >= len(self.order) or not cmd.order or cmd.order[:n] != self.order[:n]:
                 raise ValueError("Keep completed and active items in place")
             if self.proposal:
                 raise ValueError("Confirm or discard the pending proposal first")
+            self.review_id = None
             self.proposal = cmd.order.copy()
             self.proposal_id += 1
             self.event(
@@ -172,7 +210,7 @@ class LiveSort(LiveStack):
             return
         if not self.current or (self.contact and self.status != "running"):
             raise ValueError("Reset before the next run")
-        if cmd.action in {"propose", "approve", "discard"}:
+        if cmd.action in {"propose", "approve", "discard", "review", "cancel_review"}:
             self._change(cmd)
             return
         if cmd.order is not None or cmd.goal or cmd.target:
@@ -180,6 +218,7 @@ class LiveSort(LiveStack):
         if (
             self.status == "running"
             or self.proposal
+            or self.review_id
             or cmd.action not in {"preview", "resume"}
             or cmd.source != "button"
         ):
@@ -244,8 +283,9 @@ class LiveSort(LiveStack):
             if self.proposal and self.approved:
                 self.order = self.proposal
                 self.event("applied", " → ".join(self.order), order=self.order)
-            elif self.proposal:
-                self.event("expired", "Not approved before the item settled")
+            elif self.current and (self.proposal or self.review_id):
+                await self._pause_for_review(rev, item)
+                return
             self._clear()
             self.phase_id += 1
             self.first_frame = self.frame + 1
@@ -258,3 +298,18 @@ class LiveSort(LiveStack):
             job = self._measure(self.current)
             self.job = job
             self.show()
+
+    async def _pause_for_review(self, rev: int, item: Item) -> None:
+        # Release the arm after retreat and grading. Preserve only the
+        # suffix draft / request for this exact verified prefix.
+        async with self.lock:
+            if rev != self.revision:
+                return
+            if not await super()._halt("Order review"):
+                self._clear()
+                return
+            self.job = None
+            self.step_index = 0
+            self.phase = "idle"
+            self.event("review_paused", item)
+            self.capture()

@@ -18,10 +18,20 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     let dictation = Dictation()
     var modelTask: URLSessionDataTask?
     var modelRequestID: String?
+    private var modelGeneration: UInt64 = 0
+    private var credentialRead: BlockOperation?
+    private var credentialWrite = false
+    private let keychain: OperationQueue = {
+        let queue = OperationQueue()
+        queue.name = "org.ai4anything.robo.keychain"
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
     var modelSession: URLSession!
     private let modelGuard = NoRedirect()
-    let credentialService = "org.ai4anything.robo.astra"
-    let credentialAccount = "api-key"
+    static let credentialService = "org.ai4anything.robo.astra"
+    static let credentialAccount = "api-key"
     var closing = false
     var buffer = ""
     let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -106,7 +116,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     @objc func settings(){ action("settings") }
     @objc func commands(){ action("commands") }
     @objc func sidebar(){ action("sidebar") }
-    @objc func stop(){ action("stop") }
+    @objc func stop(){ cancelModel(nil); action("stop") }
     @objc func reveal(){ NSWorkspace.shared.open(root.appendingPathComponent("Tasks")) }
     func action(_ name:String){ web.evaluateJavaScript("window.nativeAction?.('\(name)')") }
 
@@ -126,7 +136,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
 
     // Check presence only. Do not read secret data or trigger an access
     // prompt on startup, especially when launching an offline simulator.
-    func hasKey() -> Bool {
+    static func hasKey() -> Bool {
         let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
             kSecAttrService as String:credentialService,kSecAttrAccount as String:credentialAccount,
             kSecReturnAttributes as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
@@ -134,7 +144,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         return SecItemCopyMatching(query as CFDictionary,&attributes)==errSecSuccess
     }
 
-    func getKey() -> String? {
+    static func getKey() -> String? {
         let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
             kSecAttrService as String:credentialService,kSecAttrAccount as String:credentialAccount,
             kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
@@ -144,7 +154,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         return String(data:data,encoding:.utf8)
     }
 
-    @discardableResult func setKey(_ value:String?) -> Bool {
+    @discardableResult static func setKey(_ value:String?) -> Bool {
         let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
             kSecAttrService as String:credentialService,kSecAttrAccount as String:credentialAccount]
         if let value,!value.isEmpty {
@@ -166,6 +176,8 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
 
     func cancelModel(_ id:String?) {
         guard let active=modelRequestID,id==nil || active==id else { return }
+        credentialRead?.cancel()
+        credentialRead=nil
         modelTask?.cancel()
         modelTask=nil
         modelRequestID=nil
@@ -245,14 +257,14 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             cancelModel(data["id"] as? String)
             return
         }
+        let messageID=data["id"] as? String ?? ""
+        guard !closing else { return }
+        guard !credentialWrite else {
+            publishAstra(["id":messageID,"ok":false,"code":"saving"])
+            return
+        }
         if action=="clear" {
-            cancelModel(nil)
-            guard setKey(nil) else {
-                publishAstra(["id":data["id"] ?? "", "ok":false,"error":"Could not remove the API key."])
-                return
-            }
-            publishAstra(["id":data["id"] ?? "", "ok":true,"configured":false,
-                          "baseURL":UserDefaults.standard.string(forKey:"baseURL") ?? ""])
+            updateCredentials(id:messageID,base:nil,value:nil)
             return
         }
         if action=="save" {
@@ -266,19 +278,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                 publishAstra(["id":data["id"] ?? "", "ok":false,"error":"Enter a new API key when changing the API URL."])
                 return
             }
-            cancelModel(nil)
             if incoming.utf8.count>4096 {
                 publishAstra(["id":data["id"] ?? "", "ok":false,"error":"API key is too long."])
                 return
             }
-            if !incoming.isEmpty && !setKey(incoming) {
-                publishAstra(["id":data["id"] ?? "", "ok":false,"error":"Could not save the API key to macOS Keychain."])
-                return
-            }
-            UserDefaults.standard.set(raw.trimmingCharacters(in:.whitespacesAndNewlines),forKey:"baseURL")
-            publishAstra(["id":data["id"] ?? "", "ok":true,"configured":getKey() != nil,
-                          "baseURL":UserDefaults.standard.string(forKey:"baseURL") ?? "",
-                          "model":"gpt-6.3-astra"])
+            updateCredentials(id:messageID,base:base,value:incoming)
             return
         }
         let check=action=="check"
@@ -286,14 +290,77 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
               let prompt=data["prompt"] as? String,!prompt.isEmpty,prompt.count<=400,
               let image=data["image"] as? String,image.count<5_000_000,
               Data(base64Encoded:image) != nil,
-              let base=UserDefaults.standard.string(forKey:"baseURL"),let url=validModelURL(base),
-              let key=getKey(),!key.isEmpty else {
+              let base=UserDefaults.standard.string(forKey:"baseURL"),let url=validModelURL(base) else {
             publishAstra(["id":data["id"] ?? "", "ok":false,
                           "error":"Configure an HTTPS API URL and key in Preferences first."])
             return
         }
         cancelModel(nil)
+        modelGeneration &+= 1
+        let generation = modelGeneration
         modelRequestID=id
+        let start = ProcessInfo.processInfo.systemUptime
+        let operation = BlockOperation()
+        credentialRead = operation
+        publishAstra(["id":id,"stage":"keychain"])
+        operation.addExecutionBlock { [weak self, weak operation] in
+            guard operation?.isCancelled == false else { return }
+            let key = App.getKey()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.closing, self.modelRequestID == id,
+                      self.modelGeneration == generation, self.credentialRead != nil else { return }
+                self.credentialRead = nil
+                let wait = Int(1000 * (ProcessInfo.processInfo.systemUptime - start))
+                guard UserDefaults.standard.string(forKey:"baseURL") == base,
+                      self.web.url == self.endpoint, self.endpoint != nil else {
+                    self.cancelModel(id)
+                    self.publishAstra(["id":id,"ok":false,"code":"changed"])
+                    return
+                }
+                guard let key, !key.isEmpty, wait < 60_000 else {
+                    self.cancelModel(id)
+                    self.publishAstra(["id":id,"ok":false,"code":wait >= 60_000 ? "key_timeout" : "keychain","key_ms":wait])
+                    return
+                }
+                self.publishAstra(["id":id,"stage":"network","key_ms":wait])
+                self.sendAstra(data,id:id,prompt:prompt,image:image,check:check,url:url,
+                               key:key,generation:generation,wait:wait)
+            }
+        }
+        keychain.addOperation(operation)
+        // The system prompt can outlive the request. Never submit its stale image.
+        DispatchQueue.main.asyncAfter(deadline:.now()+60) { [weak self] in
+            guard let self, self.modelRequestID == id, self.modelGeneration == generation,
+                  self.credentialRead != nil else { return }
+            self.cancelModel(id)
+            self.publishAstra(["id":id,"ok":false,"code":"key_timeout","key_ms":60_000])
+        }
+    }
+
+    private func updateCredentials(id:String,base:String?,value:String?) {
+        cancelModel(nil)
+        credentialWrite = true
+        keychain.addOperation { [weak self] in
+            // A blank key keeps the saved value. Checking attributes avoids a second prompt.
+            let ok = value == "" || App.setKey(value)
+            let configured = ok && base != nil && App.hasKey()
+            if ok, let base { UserDefaults.standard.set(base,forKey:"baseURL") }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.credentialWrite = false
+                guard ok else {
+                    self.publishAstra(["id":id,"ok":false,"code":"keychain"])
+                    return
+                }
+                self.publishAstra(["id":id,"ok":true,"configured":configured,
+                    "baseURL":UserDefaults.standard.string(forKey:"baseURL") ?? "",
+                    "model":"gpt-6.3-astra"])
+            }
+        }
+    }
+
+    private func sendAstra(_ data:[String:Any],id:String,prompt:String,image:String,
+                           check:Bool,url:URL,key:String,generation:UInt64,wait:Int) {
         let request=Self.astraRequest(data,prompt:prompt,image:image,check:check)
         var apiComponents=URLComponents(url:url,resolvingAgainstBaseURL:false)
         let apiPrefix=url.path.trimmingCharacters(in:CharacterSet(charactersIn:"/"))
@@ -312,10 +379,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         let started=ProcessInfo.processInfo.systemUptime
         modelTask=modelSession.dataTask(with:native) { [weak self] body,response,error in
             DispatchQueue.main.async {
-                guard let self,self.modelRequestID==id,!self.closing else { return }
+                guard let self,self.modelRequestID==id,self.modelGeneration==generation,!self.closing else { return }
                 self.modelTask=nil;self.modelRequestID=nil
                 var result=Self.astraResult(body:body,response:response,error:error)
                 result["id"]=id
+                result["key_ms"]=wait
                 result["ms"]=Int(1000*(ProcessInfo.processInfo.systemUptime-started))
                 self.publishAstra(result)
             }
@@ -425,13 +493,25 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         }
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        cancelModel(nil)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard webView.url == endpoint else { return }
-        let state = ["configured":!smoke && hasKey(),
-                     "model":"gpt-6.3-astra",
-                     "baseURL":UserDefaults.standard.string(forKey:"baseURL") ?? ""] as [String:Any]
-        web.callAsyncJavaScript("window.roboAstraState?.(state)",
-            arguments:["state":state],in:nil,in:.page,completionHandler:nil)
+        cancelModel(nil)
+        keychain.addOperation { [weak self] in
+            guard let self else { return }
+            let configured = !self.smoke && App.hasKey()
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.closing, !self.credentialWrite,
+                      self.web.url == self.endpoint else { return }
+                let state = ["configured":configured, "model":"gpt-6.3-astra",
+                    "baseURL":UserDefaults.standard.string(forKey:"baseURL") ?? ""] as [String:Any]
+                self.web.callAsyncJavaScript("window.roboAstraState?.(state)",
+                    arguments:["state":state],in:nil,in:.page,completionHandler:nil)
+            }
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void){

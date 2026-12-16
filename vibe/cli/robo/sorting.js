@@ -64,6 +64,7 @@ function sortingPanel(f) {
     n,
     f.done.length,
     !!f.proposal,
+    !!f.review_id,
     f.status,
     f.locked,
   ]);
@@ -76,7 +77,12 @@ function sortingPanel(f) {
         button.className = i < f.done.length ? "good" : item === f.item ? "next" : "";
         button.title = tr("Make next · ", "设为下一件 · ") + itemName(item);
         button.disabled =
-          !!recording || i <= n || !!f.proposal || offline || (f.locked && f.status !== "running");
+          !!recording ||
+          i <= n ||
+          !!f.proposal ||
+          !!f.review_id ||
+          offline ||
+          (f.locked && f.status !== "running");
         button.onclick = () => {
           const order = latest.order.filter((x) => x !== item);
           order.splice(n, 0, item);
@@ -86,28 +92,61 @@ function sortingPanel(f) {
       }),
     );
   }
+  const held = f.status === "stopped" && (f.proposal || f.review_id);
   $("proposal").hidden = !f.proposal;
+  if (held)
+    $("state").textContent = f.review_id
+      ? tr("Waiting for Astra", "已停稳，等待模型")
+      : tr("Awaiting review", "已停稳，等待确认");
   if (f.proposal) {
     $("orderText").textContent =
       (f.approved ? tr("Queued · ", "已排队 · ") : tr("Proposed · ", "待确认 · ")) +
       sortNames(f.proposal);
     $("approve").hidden = f.approved;
+    $("discard").textContent = held ? tr("Keep order", "保留原顺序") : tr("Discard", "撤销");
     for (const action of ["approve", "discard"])
       $(action).onclick = () => send(action, sortContext(latest));
   }
-  $("go").disabled ||= !!f.proposal;
+  $("go").disabled ||= !!f.proposal || !!f.review_id;
+  $("preview").disabled ||= !!f.proposal || !!f.review_id || f.status === "running";
   $("hint").textContent = recording
     ? tr("Offline replay", "离线回放")
-    : f.status === "running"
-      ? tr("Changes apply after verification · Esc stops now", "本件验收后切换顺序 · Esc 立即停机")
-      : f.locked
-        ? tr("Reset to start over", "重置场景后可重新开始")
+    : held
+      ? f.review_id
+        ? tr(
+            "Cancel the request to keep the original order.",
+            "取消请求可保留原顺序，点继续再启动。",
+          )
         : tr(
-            "Select an item to move it up next. Confirm, then Run.",
-            "点物品将它移到下一位，确认顺序后点执行。",
-          );
+            "Choose an order, then press Run to resume.",
+            "选择新顺序或保留原顺序，再点执行或继续。",
+          )
+      : f.status === "running"
+        ? f.review_id || (f.proposal && !f.approved)
+          ? tr(
+              "Will pause after this item for review · Esc stops now",
+              "本件验收后暂停等确认 · Esc 立即停机",
+            )
+          : tr(
+              "Changes apply after verification · Esc stops now",
+              "本件验收后切换顺序 · Esc 立即停机",
+            )
+        : f.locked
+          ? tr("Reset to start over", "重置场景后可重新开始")
+          : tr(
+              "Select an item to move it up next. Confirm, then Run.",
+              "点物品将它移到下一位，确认顺序后点执行。",
+            );
 }
 function sortEvent(e) {
+  if (e.kind === "review_paused") {
+    message(
+      itemName(e.text) +
+        tr(" verified. Paused before the next pick.", "已验收。下一件抓取前已暂停。"),
+      "event",
+    );
+    return;
+  }
   const info = {
     settled: tr("Verified", "验收通过"),
     applied: tr("Order applied", "已切换顺序"),

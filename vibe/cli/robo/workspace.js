@@ -94,7 +94,7 @@ function chatEvent(e) {
       return;
     }
   }
-  if (e.kind === "input" && e.source !== "model") {
+  if (e.kind === "input" && e.source !== "model" && e.source !== "system") {
     const names = {
       preview: tr("Preview stack", "预览堆叠路径"),
       resume: tr("Run", "执行"),

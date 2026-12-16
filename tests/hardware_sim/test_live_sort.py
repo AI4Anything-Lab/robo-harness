@@ -113,3 +113,68 @@ async def test_preview_requires_explicit_confirmation(tmp_path: Path, rendering)
         assert not sim.task and not sim.lease
     finally:
         await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(120)
+@pytest.mark.parametrize(
+    "reply", ["before", "after", "in_transit", "cancel", "discard", "stop"]
+)
+async def test_review_at_verified_boundary(tmp_path: Path, rendering, reply: str):
+    events: list[dict[str, Any]] = []
+    sim = LiveSort(tmp_path, 2702, events.append, pace=False)
+    order = ["can", "bread", "milk", "cereal"]
+    try:
+        await sim.connect()
+        await sim.control(change(sim, "resume"))
+        task = sim.task
+        assert task
+        review = {"source": "system", "review_id": "astra-1"}
+        await sim.control(change(sim, "review", **review))
+        request = change(
+            sim, "propose", order=order, source="model", review_id="astra-1"
+        )
+        if reply in {"before", "discard", "stop"}:
+            await sim.control(request)
+        await asyncio.wait_for(task, timeout=60)
+        assert sim.done == ["can"] and sim.status == "stopped"
+        assert not sim.lease and sim.camera.frozen and not sim.contact
+        assert sum(e["kind"] == "command" for e in events) == 9
+        assert any(e["kind"] == "review_paused" for e in events)
+        await sim.control(change(sim, "resume"))
+        assert sim.task is task
+        if reply == "cancel":
+            await sim.control(change(sim, "cancel_review", **review))
+            await sim.control(request)
+            assert not sim.review_id and not sim.proposal
+            return
+        if reply == "stop":
+            late = change(sim, "approve")
+            await sim.control(change(sim, "stop"))
+            await sim.control(late)
+            assert not sim.proposal and sim.order != order
+            return
+        if reply in {"after", "in_transit"}:
+            await sim.control(request.model_copy(update={"review_id": "wrong"}))
+            assert not sim.proposal
+            if reply == "after":
+                request = request.model_copy(update={"revision": sim.revision})
+            await sim.control(request)
+        assert sim.proposal == order and sim.order != order
+        await sim.control(change(sim, "approve", source="model"))
+        assert sim.order != order
+        if reply == "discard":
+            await sim.control(change(sim, "discard"))
+            assert sim.order != order and not sim.proposal
+        else:
+            await sim.control(change(sim, "approve"))
+            assert sim.order == order and sim.status == "preview"
+        assert not sim.lease and sim.task is task
+        if reply in {"before", "discard"}:
+            await sim.control(change(sim, "resume"))
+            assert sim.task and sim.task is not task
+            await asyncio.wait_for(sim.task, timeout=90)
+            assert sim.status == "passed" and sim.done == sim.order
+            assert sum(e["kind"] == "receipt" for e in events) == 36
+    finally:
+        await sim.close()
