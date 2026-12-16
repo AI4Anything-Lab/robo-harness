@@ -1,7 +1,7 @@
 # Robo for Apple Silicon
 
 Use a Git checkout on macOS 14 or later. Install Xcode Command Line Tools,
-uv and Node.js 22 or later. Run from a logged-in desktop so the WebKit test
+uv 0.12.15 or newer and Node.js 22 or later. Run from a logged-in desktop so the WebKit test
 can render the 3D view. The first build downloads a managed Python and the
 dependencies pinned by `uv.lock`. Leave several GB free for the temporary
 test environment, app and archive.

@@ -22,7 +22,9 @@ cp scripts/macos/Info.plist "$app/Contents/"
 cp scripts/macos/Smoke.js "$res/"
 export UV_PROJECT_ENVIRONMENT="$tmp/packages"
 version=3.12.14
-uv python install --no-bin "$version"
+if ! uv python find --managed-python "$version" >/dev/null 2>&1; then
+    uv python install --no-bin "$version"
+fi
 uv sync --managed-python --locked --only-group robo-lab --python "$version"
 uv run --no-sync --offline python scripts/macos/icon.py "$tmp/Robo.iconset"
 iconutil -c icns "$tmp/Robo.iconset" -o "$res/Robo.icns"
