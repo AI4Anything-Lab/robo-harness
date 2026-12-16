@@ -7,12 +7,20 @@ function intent(raw, final) {
     .toLowerCase()
     .replace(/[。！？，、.!?,]/g, " ")
     .trim();
-  const quiet = /别说了|停止播报|闭嘴|静音|stop (talking|speaking)|be quiet|silence/;
-  const rest = s.replace(quiet, "");
+  // Reserve local interruption for explicit requests. A negation or a question about
+  // a stop is context for the model, not an instruction to stop the arm.
+  const words = s.replace(/\s+/g, " ").replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1");
+  const quiet =
+    /^(?:请|先|请先|please )?(?:别说了|不要说了|停止播报|闭嘴|静音|stop (?:talking|speaking)|be quiet|silence)$/;
   const pause =
-    /(?<!悬)停|等一下|等等|先别|不要|别动|取消|暂停|不(?:要|用|许|能|想|执行|抓|叠)|别|\b(stop|wait|cancel|pause|hold on|no|not|never|don['’]?t)\b/.test(
-      rest,
-    );
+    /^(?:请|帮我|现在|立刻|马上|先|快|赶紧|让机械臂|机械臂|给我)*(?:停(?:下|止)?(?:来|一下|吧|动作|机械臂|分拣|执行|运行|运动)?|暂停|急停|别动|不要动|等一下|等等|取消(?:任务|执行)?)$/.test(
+      words,
+    ) ||
+    /(?:^|[，。？！,.?!]\s*)(?:请|先|立刻|马上|快|赶紧)*(?:停(?:下|止|下来)?|暂停|急停|别动|不要动|等一下|等等|别再动了|不要执行|别执行|取消任务)(?:[，。？！,.?!]|$)/.test(
+      raw.trim(),
+    ) ||
+    /^(?:please )?(?:stop(?! (?:talking|speaking))|wait|cancel|pause|hold on)\b/.test(words) ||
+    /(?:^| )(?:急停|紧急停止|别动|立刻停下|emergency stop)(?: |$)/.test(words);
   s = s
     .replace(/\s+/g, " ")
     .replace(/(?:第\s*)?([一二两12])\s*(?:号|个)(?:积木|方块|块)?/g, (_, n) =>
@@ -24,7 +32,7 @@ function intent(raw, final) {
     .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1");
   const preview = /预览|看看|标一下|指给|标记|在哪|换|preview|show|mark|switch/.test(s);
   if (pause) return { action: "stop", preview };
-  if (quiet.test(s)) return { action: "quiet" };
+  if (quiet.test(words)) return { action: "quiet" };
   if (/\d|号|第|#/.test(s) || /绿.*红|green.*red/.test(s)) return null;
   const color = /绿|green/.test(s) ? "green" : /红|red/.test(s) ? "red" : null;
   const stack = /堆|叠|红.*(?:放|到).*绿|\bstack\b|red.*on.*green/.test(s);
@@ -68,6 +76,8 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
   const $ = element;
   let recognition,
     nativeTurn,
+    session,
+    sessionNumber = 0,
     localSpeech,
     rtc,
     generation = 0,
@@ -87,7 +97,13 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
     rtc?.silence();
   }
   function speak(text) {
-    if (!read || rtc || !window.speechSynthesis) return;
+    if (
+      (!read && !session?.aloud) ||
+      rtc ||
+      !window.speechSynthesis ||
+      (session?.continuous && nativeTurn)
+    )
+      return;
     silence();
     const line = new SpeechSynthesisUtterance(text);
     localSpeech = line;
@@ -99,6 +115,9 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
     line.onboundary = (e) => {
       line.offset = e.charIndex;
     };
+    line.onerror = () => {
+      if (line === localSpeech) localSpeech = null;
+    };
     line.onend = () => {
       if (line === localSpeech) {
         note("end · " + text);
@@ -107,12 +126,21 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
     };
     speechSynthesis.speak(line);
   }
-  // A later gesture or stop invalidates already captured speech, even before its final arrives.
-  function interrupt() {
+  function cutReply() {
     generation++;
-    cancelNative();
-    if (typeof cancelAstra === "function") cancelAstra(false);
     silence();
+    if (typeof cancelAstra === "function") cancelAstra(false);
+  }
+  // Manual takeover closes the mic. A speech onset cuts only the old reply.
+  function interrupt() {
+    cancelNative();
+    cutReply();
+  }
+  function confirmRun() {
+    if (!session?.continuous) return interrupt();
+    nativeTurn = null;
+    cutReply();
+    onState("waiting");
   }
   function hear(turn, text, final, source) {
     if (turn.id !== generation || turn.closed) return;
@@ -121,10 +149,19 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
       return;
     }
     const cmd = intent(text, final);
+    // The system's echo cancellation can leave fragments of a long spoken reply.
+    if (turn.playback && cmd?.action !== "stop") {
+      const normalize = (line) => line.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+      const fragment = normalize(text);
+      if (fragment.length >= 6 && normalize(turn.playback).includes(fragment)) {
+        dispatch(null, "", source, true);
+        return;
+      }
+    }
     say(text);
     if (final && (cmd?.action === "quiet" || (!cmd && $("model").value !== "astra")))
       note(text, source);
-    if (cmd?.action === "quiet") {
+    if (final && cmd?.action === "quiet") {
       dispatch(null, "", source, true);
       silence();
       turn.closed = true;
@@ -142,41 +179,91 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
       return;
     }
     turn.closed = true;
-    turn.handled = dispatch(cmd, text, source, false);
+    turn.handled = dispatch(cmd, text, source, false, !!turn.continuous);
   }
   const native = typeof window !== "undefined" && window.webkit?.messageHandlers?.dictation;
+  function releaseNative() {
+    const button = session.continuous ? "continuous" : "dictate";
+    session = nativeTurn = null;
+    active(button, false);
+    active("talk", read);
+  }
   function cancelNative() {
-    if (!nativeTurn) return;
-    native.postMessage({ action: "cancel", id: String(nativeTurn.id) });
-    nativeTurn = null;
-    active("dictate", false);
+    if (!session) return;
+    native.postMessage({ action: "cancel", id: session.id });
+    releaseNative();
+  }
+  function startNative(continuous) {
+    disconnect();
+    stopBrowser();
+    interrupt();
+    session = { id: String(++sessionNumber), continuous, sequence: 0, aloud: continuous };
+    if (!continuous) nativeTurn = { id: generation };
+    active(continuous ? "continuous" : "dictate", true);
+    active("talk", read || continuous);
+    native.postMessage({
+      action: "start",
+      id: session.id,
+      lang: document.documentElement.lang,
+      mode: continuous ? "continuous" : "single",
+    });
   }
   if (native) {
-    $("dictate").hidden = false;
+    $("dictate").hidden = $("continuousControls").hidden = false;
     $("dictate").onclick = () => {
-      if (nativeTurn) {
-        native.postMessage({ action: "end", id: String(nativeTurn.id) });
+      if (session && !session.continuous) native.postMessage({ action: "end", id: session.id });
+      else startNative(false);
+    };
+    $("continuous").onclick = () => {
+      if (session?.continuous) return interrupt();
+      if ($("model").value === "realtime") {
+        say(
+          tr(
+            "Select Local or Astra for on-device conversation.",
+            "请选择本地助手或 Astra 开启连续对话。",
+          ),
+        );
         return;
       }
-      disconnect();
-      stopBrowser();
-      interrupt();
-      nativeTurn = { id: generation };
-      active("dictate", true);
-      native.postMessage({
-        action: "start",
-        id: String(generation),
-        lang: document.documentElement.lang,
-      });
+      startNative(true);
+      $("preferences").close?.();
     };
-    window.roboDictation = (id, state, text) => {
+    window.roboDictation = (id, state, text = "", sequence = 0) => {
+      if (!session || session.id !== id) return;
+      const { continuous } = session;
+      if (state === "speech" && continuous) {
+        if (!Number.isSafeInteger(sequence) || sequence <= session.sequence) return;
+        session.sequence = sequence;
+        const playback = localSpeech?.text;
+        cutReply();
+        nativeTurn = { id: generation, continuous, playback };
+        dispatch(null, "", "voice", true);
+        return onState("hearing");
+      }
+      if (sequence !== session.sequence) return;
+      if (state === "listening") return onState(continuous ? "waiting" : "listening");
       const current = nativeTurn;
-      if (!current || String(current.id) !== id || current.id !== generation) return;
-      if (state === "listening" || state === "finishing") return onState(state);
-      if (state === "partial") return hear(current, text, false, "voice");
-      nativeTurn = null;
-      active("dictate", false);
-      if (state === "final" && text.trim()) hear(current, text, true, "voice");
+      if (["finishing", "pause", "partial", "final"].includes(state) && !current) return;
+      if (state === "finishing") return onState(continuous ? "transcribing" : "finishing");
+      if (state === "pause") return onState("pause");
+      if (state === "partial") {
+        if (continuous) onState("hearing");
+        return hear(current, text.trim(), false, "voice");
+      }
+      if (continuous && state === "final") {
+        nativeTurn = null;
+        onState("waiting");
+        hear(current, text.trim(), true, "voice");
+        return;
+      }
+      releaseNative();
+      if (state === "final" && text.trim()) hear(current, text.trim(), true, "voice");
+      else if (state === "idle")
+        say(tr("Mic closed after two minutes of inactivity.", "两分钟没有说话，麦克风已关闭。"));
+      else if (state === "audio")
+        say(
+          tr("Check the audio device or try single dictation.", "请检查音频设备，或尝试单句听写。"),
+        );
       else if (state === "denied")
         say(
           tr(
@@ -540,15 +627,18 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
     }
   };
   $("talk").onclick = () => {
-    read = !read;
-    active("talk", read);
-    if (!read) silence();
+    const enabled = !(read || session?.aloud);
+    if (session?.continuous) session.aloud = false;
+    read = enabled;
+    active("talk", enabled);
+    if (!enabled) silence();
     else speak(tr("Listening controls are available.", "语音播报已开启。"));
   };
   $("quiet").onclick = silence;
   $("rtc").onclick = () => (rtc ? disconnect() : connect());
   return {
     interrupt,
+    confirmRun,
     speak,
     silence,
     observe: (frame) => rtc?.observe(frame),

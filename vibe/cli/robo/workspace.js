@@ -162,18 +162,32 @@ function chatEvent(e) {
 }
 function statusAnswer(text) {
   if (!latest) return null;
+  // Only answer whole, unambiguous telemetry questions here. Preserve the full
+  // original utterance for visual reasoning, follow-ups and multi-part requests.
+  text = text
+    .normalize("NFKC")
+    .trim()
+    .replace(/[?!.。]+$/, "")
+    .trim()
+    .replace(/\s+/g, " ");
+  const help = /^(?:help|how to use|帮助|怎么用|能做什么)$/i.test(text);
+  const criteria =
+    /^(?:验收标准(?:是什么)?|怎么验收|(?:what are the )?(?:verification )?criteria)$/i.test(text);
+  const progress =
+    /^(?:请问)?(?:现在|目前|当前)?(?:状态|进度|什么情况|到哪(?:儿|里)?了?|在做什么|哪一步了?|怎么样|完成了吗|顺序(?:是什么)?|下一件是什么|任务进度|进度如何|进度怎么样)$/.test(
+      text,
+    ) ||
+    /^(?:(?:what(?:'s| is) (?:the )?)?(?:current )?(?:status|progress|order)|what are you doing(?: now)?)$/i.test(
+      text,
+    );
   const f = latest;
   if (f.goal === "sort") {
-    if (/验收标准|为什么|criteria|why/i.test(text))
+    if (criteria)
       return tr(
         "Each item must stay in its assigned bin for 20 stable cycles after release and retreat, in order.",
         "每件物品都要按顺序放入指定分区，松开并撤离后连续稳定 20 个周期。",
       );
-    if (
-      /^(?:顺序|order)[?？。]*$|当前顺序|顺序是|状态|进度|到哪|在做什么|哪一步|下一件是|怎么样|完成了吗|status|progress|current order|what.*doing/i.test(
-        text,
-      )
-    )
+    if (progress)
       return (
         label(f.status) +
         " · " +
@@ -184,19 +198,24 @@ function statusAnswer(text) {
         label(f.phase) +
         (f.approved ? " · " + sortNames(f.proposal) : "")
       );
-    if (/help|帮助|怎么用/i.test(text))
+    if (help)
       return tr(
         "Select a package to move it up. Confirm and press Run.",
         "点物品调整顺序，确认后点执行。",
       );
     return null;
   }
-  if (/help|how to|帮助|怎么用|能做什么/i.test(text))
+  if (help)
     return tr(
       "Try “preview stack”, “hover over block 2” or pick a spot in Top. Press Esc to interrupt.",
       "试试「预览堆叠」「悬停在 2 号上方」，或在俯视图点选空位。按 Esc 接管。",
     );
-  if (/在哪|位置|where|position/i.test(text) && f.targets) {
+  if (
+    f.targets &&
+    /^(?:(?:红|绿|一号|二号|[12]\s*号)(?:色)?(?:方块|积木|块)?(?:在哪(?:里|儿)?|的位置)|where is (?:the )?(?:red|green|block [12])(?: block)?)$/i.test(
+      text,
+    )
+  ) {
     const color = /红|一号|1\s*号|red|block 1/i.test(text)
       ? "red"
       : /绿|二号|2\s*号|green|block 2/i.test(text)
@@ -212,11 +231,7 @@ function statusAnswer(text) {
       );
     }
   }
-  if (
-    /状态|位置|进度|看到|什么情况|到哪|在做什么|哪一步|怎么样|完成了吗|status|position|progress|where|what.*doing|\bsee\b/i.test(
-      text,
-    )
-  )
+  if (progress)
     return [
       $("plan").textContent,
       label(f.status),
@@ -225,7 +240,7 @@ function statusAnswer(text) {
       $("xyz").textContent,
       $("proof").textContent,
     ].join(" · ");
-  if (/为什么|验收标准|why|criteria/i.test(text))
+  if (criteria)
     return tr(
       "A stack needs a released red cube resting on green for 20 consecutive stable cycles. " +
         $("proof").textContent,
@@ -283,6 +298,7 @@ function renderTasks() {
 function indexTasks(data) {
   pending = false;
   if (library?.current !== data.current) {
+    voice?.close();
     cancelAstra(false);
     resetAstraConversation();
     resetChat();
@@ -492,6 +508,7 @@ function initWorkspace() {
     const online = $("model").value === "realtime";
     const astra = $("model").value === "astra";
     $("astraConfig").hidden = !astra;
+    $("continuous").disabled = online;
     $("astraConfig").open = astra;
     if (astra && !nativeAstra()) {
       $("modelInfo").textContent = tr(

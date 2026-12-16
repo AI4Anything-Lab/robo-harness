@@ -234,3 +234,29 @@ test("expired, invalid, timeout and non-motion responses release review", () => 
     );
   }
 });
+
+test("voice proposals carry the latest verified context and stay pending for confirmation", () => {
+  const { page, sent, native } = modelSession();
+  page.cancelAstra();
+  const spoken = [];
+  page.voice = { speak: (text) => spoken.push(text) };
+  Object.assign(page.latest, { item: "milk", done: ["can"], image: "fresh" });
+  page.askAstra("现在到哪了？下一件换成麦片", "voice");
+  const q = native.at(-1);
+  assert.deepEqual([...q.done], ["can"]);
+  assert.deepEqual([...q.locked], ["can", "milk"]);
+  assert.equal(q.image, "fresh");
+  assert.equal(q.item, "milk");
+  page.window.roboAstraResult({
+    id: q.id,
+    ok: true,
+    text: JSON.stringify({
+      action: "sort",
+      order: ["can", "milk", "cereal", "bread"],
+      reply: "已完成一件，建议下一件改为麦片。",
+    }),
+  });
+  assert.equal(sent.at(-1).action, "propose");
+  assert.match(spoken[0], /麦片.*Preview only/);
+  assert.ok(!sent.some((e) => e.action === "resume" || e.action === "approve"));
+});

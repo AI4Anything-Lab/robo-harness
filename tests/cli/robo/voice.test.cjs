@@ -12,7 +12,28 @@ async function fixture() {
     requests = [],
     buttons = {};
   let dc, speaker;
+  const played = [],
+    turns = [],
+    states = [];
   const env = {
+    cancelled: 0,
+    cancelAstra() {
+      env.cancelled++;
+    },
+    SpeechSynthesisUtterance: class {
+      constructor(text) {
+        this.text = text;
+      }
+    },
+    speechSynthesis: {
+      speak(line) {
+        played.push(line.text);
+        line.onstart();
+      },
+      cancel() {
+        played.push(null);
+      },
+    },
     Audio: class {
       constructor() {
         speaker = this;
@@ -47,6 +68,7 @@ async function fixture() {
       webkit: { messageHandlers: { dictation: { postMessage: (r) => requests.push(r) } } },
     },
   };
+  env.window.speechSynthesis = env.speechSynthesis;
   vm.runInNewContext(source, env);
   const element = (id) => (buttons[id] ??= { value: "ek_offline", setAttribute() {} });
   const frame = { time: 1, frame: 1, phase: "idle", status: "ready", checks: {}, image: "same" };
@@ -54,7 +76,9 @@ async function fixture() {
     element,
     getFrame: () => frame,
     send: (_, data) => history.push(data),
-    dispatch: (cmd, text, source, partial) => {
+    onState: (state) => states.push(state),
+    dispatch: (cmd, text, source, partial, continuous) => {
+      if (!partial) turns.push({ text, source, continuous });
       if (cmd) commands.push({ ...cmd, partial });
     },
     say() {},
@@ -88,6 +112,9 @@ async function fixture() {
     requests,
     buttons,
     env,
+    played,
+    turns,
+    states,
   };
 }
 
@@ -173,5 +200,153 @@ test("a pointer can overrule pending Mac dictation and a correction only preview
   assert.deepEqual(
     commands.map((x) => x.action),
     ["preview", "preview"],
+  );
+});
+
+async function conversation() {
+  const f = await fixture();
+  f.buttons.continuous.onclick();
+  const { id, mode } = f.requests.at(-1);
+  assert.equal(mode, "continuous");
+  const signal = (n, state, text) => f.env.window.roboDictation(id, state, text, n);
+  signal(0, "listening");
+  assert.equal(f.states.at(-1), "waiting");
+  return { ...f, signal };
+}
+test("onset cuts playback and inference before text, only the newest final is dispatched", async () => {
+  const { voice, played, signal, turns, requests, env, states } = await conversation();
+  voice.speak("Checking your plan");
+  const before = env.cancelled;
+  signal(1, "speech");
+  assert.deepEqual(played, ["Checking your plan", null]);
+  assert.equal(env.cancelled, before + 1);
+  signal(1, "partial", "现在到哪了");
+  signal(1, "pause");
+  signal(1, "partial", "现在到哪了下一件");
+  signal(1, "finishing");
+  voice.speak("stale");
+  assert.equal(played.length, 2);
+  signal(2, "speech");
+  signal(1, "final", "执行");
+  signal(1, "speech");
+  signal(1, "partial", "停");
+  assert.equal(turns.length, 0);
+  const text = "现在到哪了？下一件换成牛奶";
+  signal(2, "final", text);
+  signal(2, "final", text);
+  assert.deepEqual(turns, [{ text, source: "voice", continuous: true }]);
+  assert.equal(states.at(-1), "waiting");
+  signal(3, "speech");
+  signal(3, "final", "为什么先拿罐头？");
+  assert.equal(turns.length, 2);
+  assert.equal(requests.length, 1);
+});
+test("Run keeps conversation open, explicit stop invalidates the whole session", async () => {
+  const { voice, requests, signal, turns, commands } = await conversation();
+  signal(1, "speech");
+  voice.confirmRun();
+  signal(1, "final", "执行");
+  signal(2, "speech");
+  signal(2, "final", "别说了");
+  assert.equal(turns.length, 0);
+  assert.equal(requests.length, 1);
+  signal(3, "speech");
+  signal(3, "partial", "停");
+  signal(3, "final", "继续");
+  assert.equal(requests.at(-1).action, "cancel");
+  assert.deepEqual(
+    commands.map((c) => c.action),
+    ["stop"],
+  );
+});
+test("no audio echo loop and no transcript after disconnect, denial or session replacement", async () => {
+  for (const reason of ["close", "denied", "idle", "restart"]) {
+    const { signal, buttons, voice, turns, states } = await conversation();
+    voice.speak("我正在看当前的分拣进度。");
+    signal(1, "speech");
+    signal(1, "final", "我正在看当前的分拣进度");
+    signal(2, "speech");
+    if (reason === "close") voice.close();
+    else if (reason === "restart") buttons.dictate.onclick();
+    else signal(2, reason);
+    signal(2, "final", "把一号叠到二号上");
+    assert.equal(turns.length, 0);
+    if (reason !== "restart") assert.equal(states.at(-1), null);
+  }
+});
+test("only clear interruptions take priority over model understanding", async () => {
+  const { env } = await fixture();
+  for (const words of [
+    "不要先抓面包，牛奶放最后",
+    "为什么停了",
+    "别把面包放最后",
+    "不要停",
+    "do not stop",
+    "what did you stop for?",
+  ])
+    assert.notEqual(env.intent(words, true)?.action, "stop", words);
+  for (const words of ["停", "马上停下来", "暂停", "请停下", "stop now", "别动", "别说了，停"])
+    assert.equal(env.intent(words, true).action, "stop", words);
+  for (const words of ["别说了", "stop talking", "停止播报"])
+    assert.equal(env.intent(words, true).action, "quiet", words);
+});
+
+test("dispatch uses local telemetry for a whole question and forwards mixed requests intact", () => {
+  const file = (name) =>
+    fs.readFileSync(path.resolve(__dirname, "../../../vibe/cli/robo", name), "utf8");
+  const sent = [],
+    questions = [];
+  const elements = { model: { value: "astra" }, planOnly: { checked: false } };
+  const env = {
+    latest: {
+      goal: "sort",
+      status: "running",
+      done: ["can"],
+      order: ["can", "milk", "bread", "cereal"],
+      phase: "lift",
+    },
+    setDraft() {},
+    say() {},
+    voice: null,
+    label: (x) => x,
+    sortNames: (x) => x.join(" "),
+    tr: (en) => en,
+    $: (id) => elements[id],
+    send: (action, fields) => sent.push({ action, ...fields }),
+    askAstra: (text) => questions.push(text),
+  };
+  vm.createContext(env);
+  const live = file("live.js"),
+    workspace = file("workspace.js");
+  vm.runInContext(
+    source +
+      "\n" +
+      workspace.slice(
+        workspace.indexOf("function statusAnswer"),
+        workspace.indexOf("function studio("),
+      ) +
+      live.slice(live.indexOf("function dispatch("), live.indexOf("function transform(")),
+    env,
+  );
+  const hear = (text) => env.dispatch(env.intent(text, true), text, "voice", false, true);
+  hear("现在到哪了？");
+  assert.match(sent.at(-1).text, /1\/4/);
+  assert.equal(questions.length, 0);
+  const mixed = [
+    "现在到哪了？下一件换成牛奶",
+    "进度怎么样，别先拿麦片",
+    "为什么先拿面包？",
+    "what is the status and can you move bread next?",
+  ];
+  mixed.forEach(hear);
+  assert.deepEqual(questions, mixed);
+  assert.ok(sent.every((s) => s.action === "note"));
+  env.latest.goal = "stack";
+  elements.model.value = "";
+  hear("把一号叠到二号上");
+  hear("继续");
+  assert.deepEqual(
+    sent.filter((s) => s.action !== "note").map((s) => s.action),
+    ["preview"],
   );
 });

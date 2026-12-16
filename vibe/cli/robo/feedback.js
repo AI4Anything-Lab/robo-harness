@@ -30,6 +30,20 @@ function listenState(id) {
   $("dictate").querySelector("span").textContent = native
     ? tr("Finish", "说完了")
     : tr("On device", "本机听写");
+  const states = {
+    continuous: tr("Preparing microphone…", "正在准备麦克风…"),
+    waiting: tr("Conversation · listening", "连续对话 · 在听"),
+    hearing: tr("Hearing you…", "正在听你说…"),
+    pause: tr("Listening…", "等你说完…"),
+    transcribing: tr("Transcribing locally…", "本机转写中…"),
+  };
+  $("continuous").textContent = states[id]
+    ? tr("End conversation", "结束连续对话")
+    : tr("Start conversation", "连续对话");
+  if (states[id]) {
+    $("listenText").textContent = states[id];
+    return;
+  }
   if (native) {
     $("listenText").textContent =
       id === "listening"

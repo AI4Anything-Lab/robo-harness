@@ -97,7 +97,7 @@ function send(action, details = {}) {
   if (payload.text) payload.text = payload.text.slice(0, 400);
   ws.send(JSON.stringify(payload));
 }
-function dispatch(cmd, text, source, partial = false) {
+function dispatch(cmd, text, source, partial = false, continuous = false) {
   setDraft(partial ? cmd : null);
   if (partial) return;
   if (cmd?.action === "quiet") return voice.silence();
@@ -107,12 +107,12 @@ function dispatch(cmd, text, source, partial = false) {
   }
   const answer = statusAnswer(text);
   if (answer) {
-    if (source === "text" || cmd) send("note", { source, text });
+    if (source === "text" || cmd || $("model").value === "astra") send("note", { source, text });
     send("note", { source: "system", text: answer });
     voice?.speak(answer);
     return true;
   }
-  if (cmd?.action === "resume" && (latest.manual || $("model").value === "astra")) {
+  if (cmd?.action === "resume" && (continuous || latest.manual || $("model").value === "astra")) {
     say(tr("Confirm with Run", "请点击执行确认"));
     return true;
   }
@@ -147,7 +147,10 @@ function dispatch(cmd, text, source, partial = false) {
       });
     return;
   }
-  if ($("planOnly").checked && ["stack", "place", "hover", "resume"].includes(cmd.action)) {
+  if (
+    (continuous || $("planOnly").checked) &&
+    ["stack", "place", "hover", "resume"].includes(cmd.action)
+  ) {
     cmd = {
       action: "preview",
       goal: cmd.action === "resume" ? latest.goal : cmd.action,
@@ -486,7 +489,8 @@ function live() {
     switchView("detail");
   };
   $("go").onclick = () => {
-    override();
+    voice.confirmRun();
+    setDraft(null);
     send("resume");
   };
   $("reset").onclick = () => {

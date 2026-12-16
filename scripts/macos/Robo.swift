@@ -51,10 +51,10 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
                                    "model":"gpt-6.3-astra"])
         config.userContentController.addUserScript(WKUserScript(source:"window.roboAstraConfig = "+configJSON,
             injectionTime:.atDocumentStart,forMainFrameOnly:true))
-        dictation.publish = { [weak self] id, state, text in
+        dictation.publish = { [weak self] id, state, text, turn in
             guard let self, !self.closing else { return }
-            self.web.callAsyncJavaScript("window.roboDictation?.(id, state, text)",
-                arguments: ["id":id,"state":state,"text":text], in:nil, in:.page, completionHandler:nil)
+            self.web.callAsyncJavaScript("window.roboDictation?.(id, state, text, turn)",
+                arguments: ["id":id,"state":state,"text":text,"turn":turn], in:nil, in:.page, completionHandler:nil)
         }
         var initial: [String: Any] = UserDefaults.standard.dictionary(forKey:"prefs") ?? ["zh":true,"plan":false,"light":false]
         initial["assistant"] = UserDefaults.standard.string(forKey:"assistant") ?? ""
@@ -203,7 +203,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         if data["scene"] as? String=="sort" {
             let order=data["order"] as? [String] ?? []
             let locked=data["locked"] as? [String] ?? []
-            instructions+="This is four-package sorting. Current order \(order). The immutable prefix including the active pick is \(locked). To propose an order return exactly {\"action\":\"sort\",\"order\":[...],\"reply\":\"...\"}. Use each of can, milk, bread, cereal once. Keep the prefix unchanged. Preserve relative order for unspecified items. No coordinates."
+            let done=data["done"] as? [String] ?? []
+            let item=data["item"] as? String ?? "none"
+            instructions+="This is four-package sorting. Current order \(order). Verified items \(done). Current item \(item) is active only when running. For a combined progress question and reorder, return a sort proposal and include both measured progress and the proposed change in reply. Never count an active item as verified. If the requested item is already next, answer without proposing a change. The immutable prefix including the active pick is \(locked). To propose an order return exactly {\"action\":\"sort\",\"order\":[...],\"reply\":\"...\"}. Use each of can, milk, bread, cereal once. Keep the prefix unchanged. Preserve relative order for unspecified items. No coordinates."
         } else {
             instructions+="Only propose a motion if idle or previewing or ready and the named blocks are clearly visible. Number 1 is red, number 2 green. For motion return exactly the keys action, target, x, y, reply. action is stack for red onto green, hover over a block, or place red on a clear visible table point far from both cubes and arm. target is red or green for hover, null otherwise. x and y are normalized image coordinates only for place, null otherwise."
         }
@@ -396,7 +398,9 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         if message.name == "dictation", let data = message.body as? [String:String],
            let id = data["id"] {
             switch data["action"] {
-            case "start": dictation.start(id, language: data["lang"] == "zh-CN" ? "zh-CN" : "en-US")
+            case "start":
+                dictation.start(id, language: data["lang"] == "zh-CN" ? "zh-CN" : "en-US",
+                                continuous: data["mode"] == "continuous")
             case "end": dictation.end(id)
             case "cancel": dictation.cancel()
             default: break
@@ -494,6 +498,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        dictation.cancel()
         cancelModel(nil)
     }
 
@@ -519,7 +524,11 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
         let local=url.scheme=="http" && url.host=="127.0.0.1" && url.port==endpoint?.port
         decisionHandler(local || url.absoluteString=="about:blank" ? .allow:.cancel)
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView){failure("窗口已关闭，请重新启动 Robo。")}
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        dictation.cancel()
+        cancelModel(nil)
+        failure("窗口已关闭，请重新启动 Robo。")
+    }
     func failure(_ text:String){
         if closing{return}
         if smoke {print("ERROR \(text)")}

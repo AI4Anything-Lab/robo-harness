@@ -368,6 +368,8 @@ function requestAstra(query) {
     history,
     scene: latest.goal,
     order: latest.order || [],
+    done: latest.done || [],
+    item: latest.item || "",
     locked: latest.order?.slice(0, latest.done.length + Number(latest.status === "running")) || [],
     phase: latest.phase,
   });
@@ -464,6 +466,7 @@ window.roboAstraResult = function (result) {
   astraConversation.push({ role: "assistant", text: p.reply });
   astraConversation = astraConversation.slice(-8);
   modelNote(metric + " · " + p.reply);
+  if (active.source === "voice") voice?.speak(active.card.textContent);
   if (p.action === "sort")
     send("propose", {
       ...sortContext(active),

@@ -173,6 +173,28 @@ requires local recognition support for the current language. Audio capture
 times out after 15 seconds. Unfinished recognition is discarded on timeout or
 when interrupted. Use the keyboard if local speech is unavailable.
 
+In Robo.app, choose **Preferences → Voice → Start conversation** with Local
+or Astra selected. The microphone stays open across turns, including when you
+press Run. Speak to cut off playback and cancel a pending Astra response.
+Press **Disconnect** to exit. A stop, a task or language change, or two
+minutes of silence also closes the microphone. Use headphones if the speakers
+trigger interruptions. Continuous mode requires macOS voice processing and
+local dictation. A sustained utterance times out at 20 seconds.
+
+The Mac streams audio to on-device speech recognition, retains a short
+in-memory lead-in, and waits about 420 ms after speech before ending input.
+Partial words can stop motion or preview a target. Continuous conversation
+requires manual confirmation before motion. A simple status question is
+answered from simulator state. With Astra, other requests send the final
+text, recent conversation, current image and task state to your configured
+endpoint. API charges may apply. This mode needs no Realtime token.
+
+在 Mac App 的「偏好设置 → 语音对话」中点击「连续对话」。本机转写并播报，
+开口即可打断。选 Astra 后，可以在分拣时说「现在到哪了？下一件换成面包」。
+模型会收到整句、当前仿真画面、已验收物品和当前任务状态。改序仍须确认。
+「别说了」打断播报，「停」请求停止运动并关闭收音。语音识别可能出错，
+需要立即停止时请使用停止按钮或 Esc。
+
 **Browser mic** uses the browser's speech recognition
 service, which may send audio off-device. **Read aloud** uses speech synthesis.
 Support varies across browsers. Use headphones to reduce feedback. Interim words
@@ -223,5 +245,8 @@ and the public OpenAI Agents SDK implementations of
 and [image input](https://github.com/openai/openai-agents-js/blob/3b9207ff5d9fb8fd1d6dbe4e2fc70aa48289d04b/packages/agents-realtime/src/openaiRealtimeBase.ts).
 The numbered references, local speech handling, response isolation and action
 review draw on the [OpenSky engineering notes](https://github.com/saadkamal/opensky/blob/3941f8538e5fc6d8d45c97c7cf129e8fedff5582/docs/inside-opensky/README.md).
-Robo implements the control loop locally. Run `node --test tests/cli/robo/voice.test.cjs`
-for offline speech event tests.
+The continuous mode adapts the [OpenSky speech turn design](https://github.com/saadkamal/opensky/blob/2ad949d6574f1a867fc8bfec9a1c73f3e4bba7cf/app/speech.js)
+to Apple's streaming recognizer. Robo implements the control loop locally. Run `node --test tests/cli/robo/voice.test.cjs`
+for offline speech event tests. On macOS compile
+`swiftc scripts/macos/Dictation.swift tests/cli/robo/SpeechGateTests.swift -o /tmp/robo-speech-tests`
+and run `/tmp/robo-speech-tests` to check speech timing without a microphone.
