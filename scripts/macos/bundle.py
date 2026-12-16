@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import ast
+from base64 import urlsafe_b64encode
 from collections.abc import Iterator
+import csv
+from hashlib import file_digest
 from importlib import metadata
 from pathlib import Path
 import shutil
@@ -139,6 +143,49 @@ def relocate(engine: Path, paths: list[Path]) -> None:
             raise ValueError(f"External runtime dependency in {file}: {link}")
 
 
+def relocate_sysconfig(stdlib: Path) -> None:
+    """Resolve the managed Python prefix in the installed app, including flags."""
+    (module,) = stdlib.glob("_sysconfigdata_*.py")
+    (assignment,) = ast.parse(module.read_text()).body
+    if not isinstance(assignment, ast.Assign):
+        raise ValueError("Unexpected CPython build variables")
+    fields = ast.literal_eval(assignment.value)
+    prefix = fields["prefix"]
+    if not prefix or prefix == "/" or not Path(prefix).is_absolute():
+        raise ValueError("Invalid CPython prefix")
+    lines = ["import sys", "", "build_time_vars = {"]
+    for key, value in fields.items():
+        expression = repr(value)
+        if isinstance(value, str) and prefix in value:
+            expression = " + sys.base_prefix + ".join(map(repr, value.split(prefix)))
+        lines.append(f"    {key!r}: {expression},")
+    module.write_text("\n".join([*lines, "}", ""]))
+
+
+def refresh_records(packages: Path) -> None:
+    """Record only shipped files, using their post-signing hashes."""
+    for record in packages.glob("*.dist-info/RECORD"):
+        rows = []
+        with record.open(newline="") as source:
+            for name, _, _ in csv.reader(source):
+                path = packages / name
+                if (
+                    ".." in Path(name).parts
+                    or Path(name).is_absolute()
+                    or not path.is_file()
+                ):
+                    continue
+                if path == record:
+                    rows.append((name, "", ""))
+                    continue
+                with path.open("rb") as stream:
+                    digest = file_digest(stream, "sha256").digest()
+                checksum = urlsafe_b64encode(digest).decode().rstrip("=")
+                rows.append((name, f"sha256={checksum}", str(path.stat().st_size)))
+        with record.open("w", newline="") as dest:
+            csv.writer(dest).writerows(rows)
+
+
 def assemble(resources: Path, identity: str) -> None:
     engine = resources / "engine"
     stdlib = Path("lib") / f"python{VERSION}"
@@ -151,6 +198,7 @@ def assemble(resources: Path, identity: str) -> None:
     python = f"bin/python{VERSION}"
     shutil.copy2(base / python, engine / python)
     shutil.copytree(base / stdlib, engine / stdlib, ignore=ignore)
+    relocate_sysconfig(engine / stdlib)
     shutil.copytree(source, engine / packages, ignore=ignore)
     root = Path(__file__).resolve().parents[2]
     # Use only files tracked by this checkout. Exclude local profiles, generated
@@ -208,6 +256,7 @@ def assemble(resources: Path, identity: str) -> None:
         subprocess.run(
             [*args, file], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
         )
+    refresh_records(engine / packages)
     print(f"Bundled {len(versions)} distributions and signed {len(code)} native files.")
 
 

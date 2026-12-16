@@ -2,13 +2,56 @@
 
 from __future__ import annotations
 
+from base64 import urlsafe_b64encode
+import csv
+from hashlib import sha256
 import json
 from pathlib import Path
+import runpy
 import subprocess
+import sys
 
 import pytest
 
 from scripts.macos import bundle, release
+
+
+def test_copied_interpreter_uses_its_installed_prefix(tmp_path):
+    module = tmp_path / "_sysconfigdata__darwin_darwin.py"
+    prefix = "/Users/tester's Mac/编译"
+    config = {
+        "prefix": prefix,
+        "BINDIR": f"{prefix}/bin",
+        "DESTDIRS": f"{prefix}/lib {prefix}/include",
+        "MULTIARCH": "",
+        "SIZEOF_LONG": 8,
+    }
+    module.write_text(f"# CPython\nbuild_time_vars = {config!r}\n")
+    bundle.relocate_sysconfig(tmp_path)
+    assert "/Users/tester" not in module.read_text()
+    result = runpy.run_path(str(module))["build_time_vars"]
+    assert result["prefix"] == sys.base_prefix
+    assert result["BINDIR"] == f"{sys.base_prefix}/bin"
+    assert result["DESTDIRS"] == f"{sys.base_prefix}/lib {sys.base_prefix}/include"
+    assert result["SIZEOF_LONG"] == 8 and result["MULTIARCH"] == ""
+
+
+def test_installed_metadata_matches_signed_files_and_excludes_build_scripts(tmp_path):
+    record = tmp_path / "demo.dist-info" / "RECORD"
+    record.parent.mkdir()
+    record.write_text(
+        "../../../bin/helper,sha256=build,22\n"
+        "pruned.txt,sha256=omitted,8\n"
+        '"lib,local.dylib",sha256=before,5\n'
+        "demo.dist-info/RECORD,,\n"
+    )
+    (tmp_path / "lib,local.dylib").write_bytes(b"signed")
+    bundle.refresh_records(tmp_path)
+    expected = urlsafe_b64encode(sha256(b"signed").digest()).decode().rstrip("=")
+    assert list(csv.reader(record.read_text().splitlines())) == [
+        ["lib,local.dylib", f"sha256={expected}", "6"],
+        ["demo.dist-info/RECORD", "", ""],
+    ]
 
 
 def test_macho_install_identity_is_not_a_runtime_dependency(monkeypatch, tmp_path):
