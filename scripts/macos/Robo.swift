@@ -6,6 +6,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     var web: WKWebView!
     let process = Process()
     var endpoint: URL?
+    let dictation = Dictation()
     var closing = false
     var buffer = ""
     let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -15,6 +16,12 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     func applicationDidFinishLaunching(_ notification: Notification) {
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "prefs")
+        config.userContentController.add(self, name: "dictation")
+        dictation.publish = { [weak self] id, state, text in
+            guard let self, !self.closing else { return }
+            self.web.callAsyncJavaScript("window.roboDictation?.(id, state, text)",
+                arguments: ["id":id,"state":state,"text":text], in:nil, in:.page, completionHandler:nil)
+        }
         let initial = UserDefaults.standard.dictionary(forKey: "prefs") ?? ["zh": true,"plan": false,"light": false]
         if let data = try? JSONSerialization.data(withJSONObject: initial), let json = String(data:data, encoding:.utf8) {
             config.userContentController.addUserScript(WKUserScript(source:"window.roboPrefs = "+json, injectionTime:.atDocumentStart, forMainFrameOnly:true))
@@ -79,7 +86,17 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     func action(_ name:String){ web.evaluateJavaScript("window.nativeAction?.('\(name)')") }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        if message.frameInfo.isMainFrame, let prefs = message.body as? [String:Bool] {
+        guard message.frameInfo.isMainFrame, let endpoint, web.url == endpoint, !closing else { return }
+        if message.name == "dictation", let data = message.body as? [String:String],
+           let id = data["id"] {
+            switch data["action"] {
+            case "start": dictation.start(id, language: data["lang"] == "zh-CN" ? "zh-CN" : "en-US")
+            case "end": dictation.end(id)
+            case "cancel": dictation.cancel()
+            default: break
+            }
+        }
+        if message.name == "prefs", let prefs = message.body as? [String:Bool] {
             UserDefaults.standard.set(prefs,forKey:"prefs")
         }
     }
@@ -175,6 +192,7 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
     func windowShouldClose(_ sender:NSWindow)->Bool {NSApp.terminate(nil);return false}
     func applicationShouldTerminate(_ sender:NSApplication)->NSApplication.TerminateReply{
         closing=true
+        dictation.cancel()
         if !process.isRunning{return .terminateNow}
         web.evaluateJavaScript("if(typeof ws!=='undefined')ws?.close()")
         if endpoint==nil {process.interrupt()}

@@ -45,6 +45,7 @@ const zhLabels = {
   resume: "继续",
   place: "放置",
   select: "点选",
+  table: "标出放置位置",
   reset: "重置",
   verify: "检查",
   stop: "停止",
@@ -81,24 +82,25 @@ function send(action, details = {}) {
   ws.send(JSON.stringify(payload));
 }
 function dispatch(cmd, text, source, partial = false) {
-  tentative = partial ? cmd : null;
-  draw();
+  setDraft(partial ? cmd : null);
   if (partial) return;
-  const answer = source === "text" && cmd?.action !== "stop" && statusAnswer(text);
+  const answer = source !== "realtime" && cmd?.action !== "stop" && statusAnswer(text);
   if (answer || !cmd) {
-    if (source === "text") {
+    if (source === "text" || (answer && cmd)) {
       send("note", { source, text });
-      if (!answer && $("model").value === "realtime") {
+      if (source === "text" && !answer && $("model").value === "realtime") {
         if (!voice.ask(text))
           say(tr("Connect Realtime in Preferences first.", "请先在偏好设置中连接 Realtime。"));
         return;
       }
     }
     if (source === "realtime") return;
+    if (answer) voice?.speak(answer);
     send("note", {
       source: "system",
       text:
-        answer || tr("Try “preview stack”, “run” or “stop”.", "可以说「预览堆叠」「执行」或「停」。"),
+        answer ||
+        tr("Try “preview stack”, “run” or “stop”.", "可以说「预览堆叠」「执行」或「停」。"),
     });
     return;
   }
@@ -169,12 +171,7 @@ function draw() {
   }
   for (const c of ["red", "green"]) {
     const color = target === c ? "#91efd0" : "#ffffff";
-    ring(
-      o[c],
-      scale * (target === c ? 0.036 : 0.03),
-      color,
-      c === "red" ? tr("RED", "红块") : tr("GREEN", "绿块"),
-    );
+    ring(o[c], scale * (target === c ? 0.036 : 0.03), color, targetName(c));
   }
   ring(shown.point, 17, "#ffe598", tr("HERE", "这里"));
   ring(o.hand, 10, "#fff");
@@ -231,9 +228,7 @@ function panel(f) {
   $("phase").textContent = label(f.phase);
   $("cycle").textContent = "F" + f.frame + "  /  " + tr("cycle ", "周期 ") + f.cycle;
   $("targets").textContent = ["red", "green"]
-    .map(
-      (c) => (f.overlay[c] ? "● " : "○ ") + (c === "red" ? tr("Red", "红块") : tr("Green", "绿块")),
-    )
+    .map((c) => (f.overlay[c] ? "● " : "○ ") + targetName(c))
     .join("    ");
   $("plan").textContent =
     f.goal === "stack"
@@ -258,14 +253,15 @@ function panel(f) {
             );
   if (view !== "rgb" && !busy && !recording && !f.locked)
     $("hint").textContent = tr(
-      "Drag to orbit · Scroll to zoom · Pick targets in Camera",
-      "拖动旋转 · 滚轮缩放 · 切到相机点选目标",
+      "Click a number to preview · Drag to orbit · Pick a free spot in Top",
+      "点击编号预览悬停 · 拖动旋转 · 在俯视图点选空位放置红块",
     );
   $("track").replaceChildren(
     ...(f.goal === "hover" ? ["hover"] : phases).map((phase, n) => {
       const i = document.createElement("i");
-      if (f.status === "passed" || (busy && (phase === "hover" || n <= phases.indexOf(f.phase))))
-        i.className = "done";
+      if (f.status === "passed" || (busy && n < f.step)) i.className = "done";
+      else if (busy && phase === f.phase) i.className = "moving";
+      i.title = label(phase);
       return i;
     }),
   );
@@ -287,7 +283,7 @@ function log(e) {
     msg.className = "bad";
     say(e.text);
   }
-  if (e.kind === "input" || e.kind === "note") say(label(e.text));
+  if (e.kind === "input" || e.kind === "note") say(e.source === "playback" ? "" : label(e.text));
   div.append(t, b, msg);
   $("feed").prepend(div);
   if ($("feed").childElementCount > 60) $("feed").lastChild.remove();
@@ -302,6 +298,7 @@ function receive(e) {
     return;
   }
   revision = e.revision;
+  recordEvidence(e);
   chatEvent(e);
   if (e.kind === "frame") {
     display(e);
@@ -309,8 +306,8 @@ function receive(e) {
   }
   log(e);
   if (e.kind === "verified") proof(e.checks);
-  if (e.kind === "stopping" || e.kind === "connected") $("ack").textContent = "";
-  if (e.kind === "stopped" && e.acknowledged) {
+  if (["stopping", "connected", "command"].includes(e.kind)) $("ack").textContent = "";
+  if (e.kind === "stopped" && e.acknowledged && e.text !== "Plan complete") {
     $("ack").textContent = "✓ STOP ACK · " + e.cycle;
     if (e.text === "Operator stop") voice?.speak(tr("Motion halted.", "机械臂已停下。"));
   }
@@ -335,7 +332,7 @@ function language() {
     node.textContent = tr(node.dataset.en, node.dataset.zh);
   });
   $("lang").textContent = tr("中文", "EN");
-  $("words").placeholder = tr("Try “stack red on green”", "试试「把红块叠到绿块上」");
+  $("words").placeholder = tr("Try “hover over block 2”", "试试「悬停在 2 号上方」");
   $("privacy").textContent = tr("Saved locally  ·  Esc to stop", "自动保存在本机  ·  Esc 停止");
   renderTasks();
   if (latest) panel(latest);
@@ -354,7 +351,20 @@ $("zoom").onclick = () => {
 };
 function live() {
   ws = new WebSocket("ws://" + location.host + location.pathname);
-  voice = makeVoice({ getFrame: () => latest, send, dispatch, say, tr, element: $ });
+  voice = makeVoice({
+    getFrame: () => latest,
+    send,
+    dispatch,
+    say,
+    tr,
+    element: $,
+    onState: listenState,
+  });
+  $("muteMic").onclick = () => voice.close();
+  $("words").oninput = () => {
+    const cmd = intent($("words").value, false);
+    setDraft(cmd?.action === "preview" ? cmd : null);
+  };
   ws.onmessage = (e) => {
     receive(JSON.parse(e.data));
     $("stop").disabled = !latest;
@@ -374,8 +384,7 @@ function live() {
   };
   const override = () => {
     voice.interrupt();
-    tentative = null;
-    draw();
+    setDraft(null);
   };
   $("stop").onclick = () => {
     override();
@@ -447,8 +456,10 @@ function replay(events) {
     let frame;
     while (index < events.length && events[index].time <= time) {
       const e = events[index++];
-      if (e.kind === "frame") frame = e;
-      else receive(e);
+      if (e.kind === "frame") {
+        frame = e;
+        recordEvidence(e);
+      } else receive(e);
     }
     if (frame) display(frame);
     scrub.value = time;
@@ -461,7 +472,8 @@ function replay(events) {
   }
   play.onclick = () => {
     if (timer) return pause();
-    const start = performance.now() - 1000 * (+scrub.value >= end - 0.01 ? +scrub.min : +scrub.value);
+    const start =
+      performance.now() - 1000 * (+scrub.value >= end - 0.01 ? +scrub.min : +scrub.value);
     play.textContent = "Ⅱ";
     function step(now) {
       const t = Math.max(+scrub.min, Math.min(end, (now - start) / 1000));
@@ -470,6 +482,10 @@ function replay(events) {
       else timer = requestAnimationFrame(step);
     }
     timer = requestAnimationFrame(step);
+  };
+  jumpTo = (time) => {
+    pause();
+    seek(time);
   };
   scrub.oninput = () => {
     pause();

@@ -3,8 +3,8 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { buildModel, illuminate } from "./scene.js";
 
-// Display-only. Pointer selections always go through the calibrated RGB-D view.
-window.createStudioScene = (canvas, geometry) => {
+// Rigid body transforms are only for display. All picks reference the displayed RGB-D frame.
+window.createStudioScene = (canvas, geometry, projectLabels, select) => {
   const context = canvas.getContext("webgl2", {
     alpha: true,
     antialias: true,
@@ -64,6 +64,25 @@ window.createStudioScene = (canvas, geometry) => {
   const marker = new T.Mesh(new T.RingGeometry(0.027, 0.03, 48), glow);
   marker.renderOrder = 5;
   scene.add(marker);
+  const boundary = new T.LineLoop(
+    new T.BufferGeometry().setFromPoints(
+      [
+        [-1, -1],
+        [-1, 1],
+        [1, 1],
+        [1, -1],
+      ].map(([x, y]) => new T.Vector3(x, y, 0)),
+    ),
+    new T.LineDashedMaterial({
+      color: 0x94d5f5,
+      transparent: true,
+      opacity: 0.65,
+      dashSize: 0.06,
+      gapSize: 0.04,
+    }),
+  );
+  boundary.computeLineDistances();
+  scene.add(boundary);
   const camera = new T.PerspectiveCamera(32, 1, 0.02, 10);
   camera.up.set(0, 0, 1);
   const controls = new OrbitControls(camera, canvas);
@@ -79,17 +98,76 @@ window.createStudioScene = (canvas, geometry) => {
   let current,
     view = "wide",
     queued = false;
+  function project(p) {
+    if (!p) return null;
+    const q = new T.Vector3(...p).project(camera);
+    if (Math.max(Math.abs(q.x), Math.abs(q.y), Math.abs(q.z)) > 1) return null;
+    return [((q.x + 1) * canvas.clientWidth) / 2, ((1 - q.y) * canvas.clientHeight) / 2];
+  }
+  let down = null;
+  canvas.addEventListener("pointerdown", (e) => {
+    down =
+      e.isPrimary && e.button === 0 && current
+        ? { x: e.clientX, y: e.clientY, frame: current }
+        : null;
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) down = null;
+  });
+  canvas.addEventListener("pointercancel", () => {
+    down = null;
+  });
+  canvas.addEventListener("pointerup", (e) => {
+    const start = down;
+    down = null;
+    if (
+      !start ||
+      !select ||
+      !current.targets ||
+      Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5
+    )
+      return;
+    if (start.frame.status === "running" || current.status === "running") return select("stop");
+    if (start.frame !== current) return;
+    const rect = canvas.getBoundingClientRect(),
+      x = e.clientX - rect.left,
+      y = e.clientY - rect.top;
+    const { span, height } = current.targets;
+    const ray = new T.Raycaster();
+    ray.setFromCamera({ x: (2 * x) / rect.width - 1, y: 1 - (2 * y) / rect.height }, camera);
+    for (const c of ["red", "green"]) {
+      const p = current.targets[c];
+      if (!p) continue;
+      const center = new T.Vector3(...p);
+      center.z -= 0.02;
+      if (ray.ray.distanceToPoint(center) < 0.033) return select(c, current);
+    }
+    const hit = ray.ray.intersectPlane(
+      new T.Plane(new T.Vector3(0, 0, 1), -height),
+      new T.Vector3(),
+    );
+    if (!hit || Math.max(Math.abs(hit.x), Math.abs(hit.y)) > span) return;
+    select("table", current, (hit.x / span + 1) / 2, (hit.y / span + 1) / 2);
+  });
   function render() {
     if (queued) return;
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      if (current && canvas.clientWidth && !context.isContextLost()) renderer.render(scene, camera);
+      if (current && canvas.clientWidth && !context.isContextLost()) {
+        renderer.render(scene, camera);
+        projectLabels(current, project(current.targets?.red), project(current.targets?.green));
+      }
     });
   }
   function update(frame) {
     current = frame;
     setFrame(frame.poses.flat(), 0, view === "top");
+    boundary.visible = !!frame.targets && view !== "wide";
+    if (frame.targets) {
+      boundary.position.z = frame.targets.height + 0.001;
+      boundary.scale.setScalar(frame.targets.span);
+    }
     const points = [frame.hand, ...frame.waypoints].map((p) => new T.Vector3(...p));
     path.visible = points.length > 1;
     if (path.visible) {

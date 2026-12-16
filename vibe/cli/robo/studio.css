@@ -902,6 +902,187 @@ body.review .intro {
     font-size: 12px;
   }
 }
+#pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.pin {
+  position: absolute;
+  pointer-events: auto;
+  transform: translate(14px, -51px);
+  height: 27px;
+  width: 27px;
+  padding: 0;
+  border-radius: 50%;
+  justify-content: center;
+  font: bold 13px var(--mono);
+  color: #10161b;
+  background: var(--pin);
+  box-shadow:
+    0 0 0 3px #12172099,
+    0 4px 10px #0004;
+}
+.pin.red {
+  --pin: #ff9b8c;
+}
+.pin.green {
+  --pin: #85f6bd;
+}
+.pin.left {
+  transform: translate(-41px, -51px);
+}
+.pin:before {
+  content: "";
+  position: absolute;
+  width: 1px;
+  top: 27px;
+  height: 26px;
+  background: var(--pin);
+  transform-origin: top;
+  transform: rotate(38deg);
+  left: 6px;
+  pointer-events: none;
+}
+.pin.left:before {
+  transform: rotate(-38deg);
+  left: 20px;
+}
+.pin:enabled:hover,
+.pin:enabled:active,
+.pin.proposed {
+  background: white;
+  color: #111;
+  box-shadow:
+    0 0 0 4px var(--pin),
+    0 0 24px var(--pin);
+  transform: translate(14px, -51px);
+}
+.pin.left:enabled:hover,
+.pin.left:enabled:active,
+.pin.left.proposed {
+  transform: translate(-41px, -51px);
+}
+.pin:disabled {
+  opacity: 0.86;
+  pointer-events: none;
+}
+#listening,
+#draft {
+  border-radius: 10px;
+  padding: 5px 10px;
+  margin-top: 4px;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--mint) 8%, transparent);
+  color: var(--mint);
+}
+#draft {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+#muteMic {
+  padding: 4px;
+}
+#track .moving {
+  background: var(--accent);
+}
+#progress {
+  font: 11px var(--mono);
+  color: var(--dim);
+}
+.motion {
+  font-size: 13px;
+  color: var(--dim);
+  border: 1px solid var(--edge);
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--raised);
+}
+.motion b {
+  color: var(--text);
+}
+.steps,
+#inspectSteps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+.steps button,
+#inspectSteps button,
+.motion .inspect {
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--soft);
+  opacity: 1;
+}
+.steps .ok {
+  color: var(--mint);
+  background: color-mix(in srgb, var(--mint) 9%, transparent);
+}
+.steps .now,
+.motion .inspect {
+  color: var(--accent);
+}
+.steps .miss {
+  color: var(--red);
+}
+.motion .inspect {
+  margin-top: 8px;
+  background: transparent;
+  padding-left: 0;
+}
+#inspection {
+  width: 780px;
+}
+#compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 12px 0;
+}
+#compare button {
+  display: grid;
+  gap: 9px;
+  overflow: hidden;
+  opacity: 1;
+  padding: 0 0 8px;
+  background: var(--bg);
+  font: 12px var(--mono);
+}
+#compare img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  transform: scale(1.52);
+  clip-path: inset(17.1%);
+  transform-origin: 50% 67%;
+}
+#compare span {
+  z-index: 1;
+}
+#inspection p {
+  margin-bottom: 0;
+}
+@media (max-height: 720px) {
+  #control {
+    padding: 8px 14px;
+    gap: 5px;
+  }
+  .viewbar {
+    padding: 7px 10px;
+  }
+  #compare img {
+    max-height: 47vh;
+  }
+  .intro {
+    gap: 6px;
+  }
+  #examples {
+    margin-top: 5px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

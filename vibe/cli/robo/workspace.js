@@ -38,7 +38,7 @@ function glyph(name) {
 function switchView(name) {
   view = scene ? name : "rgb";
   $("camera").hidden = $("zoom").hidden = view !== "rgb";
-  $("three").hidden = view === "rgb";
+  $("three").hidden = $("pins").hidden = view === "rgb";
   document.querySelectorAll("[data-view]").forEach((b) => {
     b.classList.toggle("chosen", b.dataset.view === view);
     b.disabled = !scene && b.dataset.view !== "rgb";
@@ -49,7 +49,12 @@ function switchView(name) {
 function loadScene(geometry) {
   if (!scene) {
     try {
-      scene = window.createStudioScene($("three"), geometry);
+      scene = window.createStudioScene(
+        $("three"),
+        geometry,
+        projectLabels,
+        recording ? null : select3D,
+      );
     } catch {
       scene = null;
     }
@@ -70,8 +75,11 @@ function message(text, type = "assistant") {
   area.classList.add("talking");
   $("chat").append(item);
   if (follow) area.scrollTop = area.scrollHeight;
+  return item;
 }
 function resetChat() {
+  resetEvidence();
+  setDraft(null);
   $("messages").classList.remove("talking");
   $("chat").replaceChildren();
   $("feed").replaceChildren();
@@ -85,9 +93,14 @@ function chatEvent(e) {
       resume: tr("Run", "执行"),
       verify: tr("Check stack", "检查堆叠"),
       select: tr("Select target", "点选目标"),
+      table: tr("Mark destination", "标出放置位置"),
     };
     message(
-      e.source === "button" || e.source === "pointer" ? names[e.action] || label(e.action) : e.text,
+      e.source === "button" || e.source === "pointer"
+        ? e.source === "pointer" && e.text !== e.action
+          ? e.text
+          : names[e.action] || label(e.action)
+        : e.text,
       "user",
     );
     if (
@@ -100,7 +113,8 @@ function chatEvent(e) {
       renderTasks();
     }
   }
-  if (e.kind === "note" && e.source === "text") message(e.text, "user");
+  if (e.kind === "note" && ["text", "voice", "realtime"].includes(e.source))
+    message(e.text, "user");
   if (e.kind === "note" && e.source === "system") message(e.text);
   if (e.kind === "preview")
     message(
@@ -119,8 +133,6 @@ function chatEvent(e) {
               "已规划抓取、转移和释放。切到近景查看虚线，确认后点「执行」。",
             ),
     );
-  if (e.kind === "command" && ["open", "hover", "grasp", "transfer", "release"].includes(e.phase))
-    message(label(e.phase) + "  ·  " + tr("cycle ", "周期 ") + e.cycle, "event");
   if (e.kind === "stopped" && e.text !== "Plan complete")
     message(tr("Stop confirmed at cycle ", "已确认停止，控制周期 ") + e.cycle, "event");
   if (e.kind === "verified") {
@@ -136,9 +148,25 @@ function statusAnswer(text) {
   const f = latest;
   if (/help|how to|帮助|怎么用|能做什么/i.test(text))
     return tr(
-      "Try “preview stack”, “hover over green” or select a table point in Camera. Press Esc to interrupt.",
-      "可以说「预览堆叠」「悬停在绿块上方」，或切换到相机点选空位。按 Esc 接管。",
+      "Try “preview stack”, “hover over block 2” or pick a spot in Top. Press Esc to interrupt.",
+      "试试「预览堆叠」「悬停在 2 号上方」，或在俯视图点选空位。按 Esc 接管。",
     );
+  if (/在哪|位置|where|position/i.test(text) && f.targets) {
+    const color = /红|一号|1\s*号|red|block 1/i.test(text)
+      ? "red"
+      : /绿|二号|2\s*号|green|block 2/i.test(text)
+        ? "green"
+        : null;
+    if (color) {
+      const p = f.targets[color];
+      return (
+        targetName(color) +
+        (p
+          ? " · XYZ  " + p.map((v) => Math.round(v * 1000)).join("  ") + " mm · RGB-D F" + f.frame
+          : tr(" is out of sight.", "当前被遮挡，无法定位。"))
+      );
+    }
+  }
   if (/状态|位置|进度|看到|什么情况|status|position|progress|where|see/i.test(text))
     return [
       $("plan").textContent,
@@ -219,7 +247,10 @@ function indexTasks(data) {
 function editTask(rename = false, base = null) {
   if (!library || busy() || !latest)
     return say(
-      tr("Wait for the current operation or stop it first.", "请先等待当前操作完成，或按 Esc 停止。"),
+      tr(
+        "Wait for the current operation or stop it first.",
+        "请先等待当前操作完成，或按 Esc 停止。",
+      ),
     );
   editing = rename;
   $("editHeading").textContent = rename
@@ -383,6 +414,7 @@ function initWorkspace() {
   };
   $("hover").onclick = () => {
     voice?.interrupt();
+    setDraft(null);
     send("preview", {
       goal: "hover",
       target: "green",
@@ -392,7 +424,7 @@ function initWorkspace() {
     switchView("detail");
   };
   $("choose").onclick = () => {
-    switchView("rgb");
+    switchView("top");
     say(tr("Click a clear spot inside the dashed line.", "请点选虚线内的空位。"));
   };
   $("number").required = true;

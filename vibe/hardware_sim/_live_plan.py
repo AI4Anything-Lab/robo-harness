@@ -31,6 +31,7 @@ class Control(BaseModel):
     action: Literal[
         "preview",
         "select",
+        "table",
         "stack",
         "place",
         "hover",
@@ -109,13 +110,28 @@ class View:
         if ray[2] >= 0:
             raise ValueError("Pick a visible spot on the table")
         p = origin + ray * ((_TABLE - origin[2]) / ray[2])
-        if max(abs(p[0]), abs(p[1])) > _WORKSPACE:
+        return self.clear_point(float(p[0]), float(p[1]))
+
+    def clear_point(self, x: float, y: float) -> Point:
+        p = (x, y, _TABLE)
+        if max(abs(x), abs(y)) > _WORKSPACE:
             raise ValueError("Choose a point inside the dashed work area")
         if any(
             c and dist(c[:2], p[:2]) < _MIN_CLEARANCE for c in (self.red, self.green)
         ):
             raise ValueError("Choose a clear spot away from both blocks")
-        return (float(p[0]), float(p[1]), _TABLE)
+        return p
+
+    def from_grid(self, x: float, y: float) -> Point:
+        return self.clear_point((2 * x - 1) * _WORKSPACE, (2 * y - 1) * _WORKSPACE)
+
+    def targets(self) -> dict[str, Any]:
+        return {
+            "red": self.red,
+            "green": self.green,
+            "span": _WORKSPACE,
+            "height": _TABLE,
+        }
 
     def overlay(self) -> dict[str, Any]:
         return {

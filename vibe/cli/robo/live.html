@@ -36,16 +36,18 @@
    <div class="intro">
     <div class="spark"><i data-icon="spark"></i></div>
     <h1 data-zh="想让机械臂做什么？">What should Panda do?</h1>
-    <p data-zh="描述一个动作，或在相机中点选目标。我会显示路径、执行进度和验收结果。">Describe a move or pick a target in the camera. Follow the plan, motion and final checks here.</p>
+    <p data-zh="点击 3D 里的编号，或试着说「把 1 号叠到 2 号上」。你可以随时叫停，换个目标。">Pick a number in 3D or say “Stack block 1 on block 2”. Interrupt at any time to change the target.</p>
     <div id="examples" data-live>
-      <button id="preview"><i data-icon="path"></i><span data-zh="预览红块到绿块的路径">Preview a stack</span><i data-icon="arrow"></i></button>
-      <button id="hover"><i data-icon="target"></i><span data-zh="标出绿块上方的悬停点">Plan a hover over green</span><i data-icon="arrow"></i></button>
+      <button id="preview"><i data-icon="path"></i><span data-zh="预览 1 号叠到 2 号上的路径">Preview a stack</span><i data-icon="arrow"></i></button>
+      <button id="hover"><i data-icon="target"></i><span data-zh="悬停预览 · 2 号绿块">Plan a hover over green</span><i data-icon="arrow"></i></button>
       <button id="choose"><i data-icon="cursor"></i><span data-zh="在画面中指定放置位置">Pick a place on the table</span><i data-icon="arrow"></i></button>
     </div>
    </div>
    <div id="chat"></div>
  </div>
  <div class="composer" data-live>
+  <div class="row" id="listening" hidden><i data-icon="mic"></i><span id="listenText"></span><div class="spacer"></div><button id="muteMic" data-zh="断开">Disconnect</button></div>
+  <div id="draft" hidden></div>
   <div id="said" role="status"></div>
   <form>
     <textarea id="words" maxlength="400" rows="2" autocomplete="off" aria-label="Instruction"></textarea>
@@ -53,7 +55,8 @@
      <button type="button" id="shortcuts" title="Commands"><i data-icon="plus"></i></button>
      <button type="button" id="assistant"><span data-zh="本地助手">Local assistant</span><i data-icon="down"></i></button>
      <div class="spacer"></div>
-     <button type="button" id="audio" title="Voice"><i data-icon="mic"></i></button>
+     <button type="button" id="dictate" hidden><i data-icon="mic"></i><span data-zh="本机听写">On device</span></button>
+     <button type="button" id="audio" title="Voice settings"><i data-icon="activity"></i></button>
      <button id="submit" aria-label="Send"><i data-icon="send"></i></button>
     </div>
   </form>
@@ -71,6 +74,7 @@
  <div id="stage">
    <canvas id="camera" width="1120" height="1000" aria-label="Panda RGB-D"></canvas>
    <canvas id="three" hidden aria-label="Panda 3D"></canvas>
+   <div id="pins" hidden><button class="pin red" id="pinRed" hidden>1</button><button class="pin green" id="pinGreen" hidden>2</button></div>
    <div id="loading"><div class="spinner"></div><span data-zh="正在启动 Panda…">Starting Panda…</span></div>
    <div id="hud" class="row"><span id="state">…</span><span id="phase">PANDA</span></div>
    <button id="zoom">1.6×</button>
@@ -80,6 +84,7 @@
   <div class="row"><div class="eyebrow" id="targets">RGB-D</div><div class="spacer"></div><span id="seed"></span></div>
   <div class="row"><h2 id="plan">—</h2><div class="spacer"></div><button id="reset" class="icon" data-live title="Reset"><i data-icon="reset"></i></button></div>
   <div id="track"></div>
+  <div class="row" id="progress" hidden><span id="stepCount"></span><div class="spacer"></div><span id="lastMove"></span></div>
   <div class="row"><div id="proof" role="status">—</div><span id="ack"></span></div>
   <div id="actions" class="row" data-live>
     <button id="verify" data-zh="检查堆叠">Check stack</button>
@@ -96,6 +101,11 @@
 </section>
 </div>
 </main>
+<dialog id="inspection">
+ <div class="row"><h2 id="inspectTitle"></h2><div class="spacer"></div><button data-dismiss aria-label="Close">×</button></div>
+ <div id="compare"></div><div id="inspectSteps"></div>
+ <p id="inspectInfo"></p>
+</dialog>
 <dialog id="preferences">
  <div class="row"><h2 data-zh="偏好设置">Preferences</h2><div class="spacer"></div><button data-dismiss>×</button></div>
  <div class="row pref"><span data-zh="语言">Language</span><button id="lang">中文</button></div>
@@ -137,6 +147,7 @@
 "use strict";
 /* voice.js */
 /* workspace.js */
+/* feedback.js */
 /* live.js */
 </script>
 </body>

@@ -89,6 +89,19 @@ async def test_pointing_round_trip_and_table_placement(tmp_path: Path, rendering
             Control(action="select", revision=0, x=x, y=y, frame=sim.frame)
         )
         assert sim.point == pytest.approx(point) and sim.goal == "place"
+        # Picking the same destination in the top view must match the calibrated camera.
+        await sim.control(
+            Control(
+                action="table", frame=sim.frame, revision=sim.revision, x=5 / 6, y=1 / 6
+            )
+        )
+        assert sim.point == pytest.approx(point) and sim.cycle == 0
+        prior = sim.revision
+        await sim.control(Control(action="table", frame=0, revision=prior, x=1, y=0))
+        assert sim.revision == prior and sim.point == pytest.approx(point)
+        assert sim.view.green
+        with pytest.raises(ValueError, match="clear spot"):
+            sim.view.clear_point(*sim.view.green[:2])
         await sim.control(Control(action="place", revision=sim.revision))
         assert sim.task
         await sim.task
@@ -147,5 +160,42 @@ async def test_missing_ack_never_rearms(
         assert sim.blocked and sim.status == "unconfirmed"
         await sim.control(Control(action="resume", revision=sim.revision))
         assert sim.task is None and not sim.lease
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("problem", ["stale", "missed"])
+async def test_completed_receipt_cannot_override_observation(
+    tmp_path: Path, rendering, monkeypatch: pytest.MonkeyPatch, problem: str
+):
+    history: list[dict[str, Any]] = []
+    sim = LiveStack(tmp_path, 1203, history.append, pace=False)
+    try:
+        await sim.connect()
+        execute = sim.runtime.execute
+
+        async def disturb(*args, **kwargs):
+            before = sim.frame
+            receipt = await execute(*args, **kwargs)
+            if sim.phase == "approach":
+                if problem == "stale":
+                    sim.frame = before
+                else:
+                    sim.view = replace(sim.view, hand=(0, 0, 1.3))
+            return receipt
+
+        monkeypatch.setattr(sim.runtime, "execute", disturb)
+        await sim.control(Control(action="stack", revision=0))
+        assert sim.task
+        await sim.task
+        assert sim.status == "failed" and not sim.lease
+        assert [e["phase"] for e in history if e["kind"] == "command"] == [
+            "open",
+            "approach",
+        ]
+        assert ("observation" if problem == "stale" else "waypoint") in sim.fault
+        receipts = [e for e in history if e["kind"] == "receipt"]
+        assert [e["observed"] for e in receipts] == [True, False]
     finally:
         await sim.close()

@@ -121,6 +121,7 @@ class LiveStack:
         self.view: View
         self.cycle = 0
         self.alerts = 0
+        self.step_index = 0
         self.checks: dict[str, Any] = {}
         self.lock = asyncio.Lock()
 
@@ -153,9 +154,15 @@ class LiveStack:
             "frame",
             image=self.image,
             overlay=self.view.overlay(),
+            targets=self.view.targets(),
+            step=self.step_index,
             seed=self.seed,
             hand=self.view.hand,
-            waypoints=[step.position for step in self.job.steps if step.position]
+            waypoints=[
+                step.position
+                for step in self.job.steps[self.step_index :]
+                if step.position
+            ]
             if self.job
             else [],
             selected=self.color,
@@ -251,9 +258,13 @@ class LiveStack:
             await self._verify("stack")
             self.show()
             return
-        stale = cmd.action == "select" and cmd.frame != self.frame
+        stale = (
+            cmd.action in {"select", "table"} or cmd.frame is not None
+        ) and cmd.frame != self.frame
         if self.status == "running":
             await self._interrupt("Target changed")
+            if cmd.frame is not None:
+                stale = True
         if self.blocked:
             return
         if stale:
@@ -261,12 +272,13 @@ class LiveStack:
         if cmd.action == "reset":
             await self._reset()
             return
-        preview = cmd.action in {"preview", "select"}
+        preview = cmd.action in {"preview", "select", "table"}
         if self.contact and not preview:
             raise ValueError("Grip attempted. Reset before another run.")
         goal, color, point = self._intent(cmd)
         job = plan(self.view, goal, color, point)
         self.job = job
+        self.step_index = 0
         self.goal, self.color, self.point = goal, color, point
         self.revision += 1
         self.checks = {}
@@ -282,6 +294,10 @@ class LiveStack:
         self.show()
 
     def _intent(self, cmd: Control) -> tuple[str, Color, Point | None]:
+        if cmd.action == "table":
+            if cmd.x is None or cmd.y is None:
+                raise ValueError("Missing table position")
+            return "place", "red", self.view.from_grid(cmd.x, cmd.y)
         if cmd.action != "select":
             goal = (
                 cmd.action if cmd.action in {"stack", "place", "hover"} else self.goal
@@ -318,6 +334,7 @@ class LiveStack:
             trace_dir=self.root / ("reset-" + str(self.revision)),
         )
         self.contact = False
+        self.step_index = 0
         self.point = None
         self.color = "red"
         self.goal = "stack"
@@ -336,9 +353,10 @@ class LiveStack:
             if rev != self.revision:
                 return
             await self.runtime.arm(PANDA, lease_id=self.lease, run_id=_RUN)
-            for step in job.steps:
+            for index, step in enumerate(job.steps):
                 if rev != self.revision:
                     return
+                self.step_index = index
                 await self._execute(step)
         except Exception as exc:
             if rev != self.revision:
@@ -371,6 +389,7 @@ class LiveStack:
         self.phase = step.phase
         if self.phase == "grasp":
             self.contact = True
+        first_frame = self.frame
         self.event("command", self.phase, parameters=step.parameters)
         receipt = await self.runtime.execute(
             HardwareCommand(
@@ -381,9 +400,26 @@ class LiveStack:
             ),
             run_id=_RUN,
         )
-        self.event("receipt", receipt.status.value, command=receipt.command_id)
+        error = dist(self.view.hand, step.position) if step.position else None
+        observed = self.frame > first_frame and (error is None or error < _TOLERANCE)
+        self.event(
+            "receipt",
+            receipt.status.value,
+            command=receipt.command_id,
+            before=first_frame,
+            error_m=error,
+            observed=observed,
+        )
         if receipt.status != CommandStatus.COMPLETED:
             raise ValueError(receipt.error or "Action failed")
+        if self.camera.frozen:
+            return
+        # A controller receipt alone cannot advance the plan. Confirm that a
+        # new observation arrived and the arm actually reached the waypoint.
+        if self.frame <= first_frame:
+            raise ValueError("No new observation after action")
+        if not observed:
+            raise ValueError("Gripper missed waypoint. Check the camera.")
 
     async def _verify(self, goal: str) -> None:
         if goal == "stack":

@@ -7,8 +7,9 @@ simulation work without an API key. Use **中文** or **EN** to switch languages
 1. Choose **Preview a stack** to inspect the approach, lift and release path.
    No motion is dispatched. The white marker follows the gripper. Click the
    zoom control to see the wider camera view.
-2. Switch to **Camera** and click a block to preview a hover. Click an empty spot inside the dashed
-   region to place the red block. **Run** executes the displayed goal.
+2. Click **1** (red) or **2** (green) in 3D to preview a hover. Choose **Top**
+   and click an empty spot inside the dashed area to mark a destination for red.
+   The camera supports the same selections. **Run** executes the displayed goal.
 3. During motion, press **Esc**, click the camera image or say “stop”. Look for
    **STOP ACK** and the control cycle. After the stop, select a new target or
    resume. The controller takes a fresh observation. After any attempt to grip,
@@ -16,10 +17,15 @@ simulation work without an API key. Use **中文** or **EN** to switch languages
 4. **Check stack** tests whether the red block is released and rests on green
    for at least 20 consecutive stable simulation cycles. The result comes from the
    simulator. Hover and placement have their own end-position checks.
-5. Close the tab and open the printed `replay.html`. Scrub the camera, inputs,
-   speech events, commands, receipts and verdict on one timeline.
+5. Open **Compare before & after** in a motion card. Select a step to see its
+   two observed frames and, for movement, the final gripper error.
+6. Close the tab and open the printed `replay.html`. Scrub the camera, inputs,
+   speech events, commands, receipts and verdict on one timeline. In replay,
+   click a comparison image to seek to that frame.
 
-点击「预览堆叠路径」后，输入「把红块叠到绿块上」开始执行。
+点 3D 中的 1 号红块或 2 号绿块预览悬停。输入「把 1 号叠到 2 号上」开始执行。
+想先检查路径，可以开启「偏好设置 → 文字和语音先预览，再手动执行」。
+Mac 版点「本机听写」说一句，点「说完了」结束。在执行卡片点「对比执行前后」查看每步画面。
 接近方块时说「等等」或按 Esc，看到 STOP ACK 后说「换成绿块」预览悬停，再说「继续」。
 点虚线内的空位后可以说「放这里」。已尝试抓取时请先重置场景。
 关闭页面后，在终端显示的目录中打开 `replay.html` 回看。
@@ -42,7 +48,10 @@ patterns and scene data. It does not require a language model.
 
 Drag the 3D view to orbit and scroll to zoom. The 3D renderer displays
 MuJoCo body transforms. Planning continues to use RGB-D measurements.
-Use Camera to pick a block or point. When WebGL 2 is unavailable the camera
+The numbered labels track detected top faces and disappear when the camera
+loses the measurement. A 3D table click maps to a bounded location on the
+work surface. The server checks clearance and frame freshness before preview.
+When WebGL 2 is unavailable the camera
 view remains usable. Run `node scripts/robo-orbit/build.js --studio` after
 installing the locked npm dependencies in that directory to rebuild the renderer.
 
@@ -56,6 +65,8 @@ is `./robo live --studio ~/RoboTasks --open`. Choose one of `--studio` and
 
 | Input | Effect |
 | --- | --- |
+| “Hover over block 2” / “悬停在二号上方” | Hover over green |
+| “Stack block 1 on block 2” / “把 1 号叠到 2 号上” | Start stacking red on green |
 | “Preview stack” / “预览堆叠” | Show the path |
 | “Stack red on green” / “把红块叠到绿块上” | Start stacking |
 | “Switch to green” / “换成绿块” | Interrupt a running plan and preview hovering over green |
@@ -64,7 +75,14 @@ is `./robo live --studio ~/RoboTasks --open`. Choose one of `--studio` and
 | “Stop” / “停” | Interrupt motion and wait for acknowledgement |
 | “Resume” / “继续” | Recompute and start the current goal |
 
-Voice starts disabled. **Browser mic** uses the browser's speech recognition
+Voice starts disabled. In the Mac app, press **On device** to dictate a
+single command with Apple's on-device speech recognition. Tap **Finish** to
+end audio input. Grant microphone and speech access when prompted. This option
+requires local recognition support for the current language. Audio capture
+times out after 15 seconds. Unfinished recognition is discarded on timeout or
+when interrupted. Use the keyboard if local speech is unavailable.
+
+**Browser mic** uses the browser's speech recognition
 service, which may send audio off-device. **Read aloud** uses speech synthesis.
 Support varies across browsers. Use headphones to reduce feedback. Interim words
 may highlight targets or interrupt motion. Only a completed command can start motion.
@@ -77,8 +95,10 @@ browser misses a spoken stop.
 Choose a Realtime session with audio and image support. Paste only that short-lived
 secret into the Realtime field and press **Realtime** to connect. Press it again to
 disconnect. The browser sends microphone audio directly to OpenAI plus sampled
-simulator images and goal state (roughly once per second during motion and on
-speech turns). API charges may apply. The browser does not capture the desktop
+simulator images and goal state. During motion, the app samples changed frames
+roughly once per second and can send a new image on speech or completion.
+It skips identical consecutive images and can send state alone. Only audio
+and transcripts for the current requested response are accepted. API charges may apply. The browser does not capture the desktop
 or webcam. The Realtime response can describe the scene. To send free-form typed questions as well, choose OpenAI Realtime in Preferences after connecting. A local command still takes precedence. Only the user's input
 transcript enters the local command grammar. Generated speech cannot set a verdict.
 
@@ -91,7 +111,10 @@ for the next session. No physical adapter can be selected.
 
 The camera estimates top faces from RGB-D. A click is projected onto the known
 table plane. The controller rejects stale frame selections and stale command
-revisions. Motion checks run after each control step. Repeated visible target
+revisions. Each completed action must have a newer observation. A movement
+must also finish within 15 mm of its waypoint. The arm halts on a failed
+check. Gripper position alone does not prove grasp or placement.
+Motion checks run after each control step. Repeated visible target
 drift over 25 mm, apparent loss away from the gripper or separation during
 transfer can halt a plan. Occlusion near the gripper limits what can be
 observed. The camera and simulator checks are specific to this task.
@@ -107,4 +130,7 @@ The interaction design draws on the [Skydive overview](https://openai.com/index/
 and the public OpenAI Agents SDK implementations of
 [WebRTC interruption](https://github.com/openai/openai-agents-js/blob/3b9207ff5d9fb8fd1d6dbe4e2fc70aa48289d04b/packages/agents-realtime/src/openaiRealtimeWebRtc.ts)
 and [image input](https://github.com/openai/openai-agents-js/blob/3b9207ff5d9fb8fd1d6dbe4e2fc70aa48289d04b/packages/agents-realtime/src/openaiRealtimeBase.ts).
-Robo implements the control loop locally.
+The numbered references, local speech handling, response isolation and action
+review draw on the [OpenSky engineering notes](https://github.com/saadkamal/opensky/blob/3941f8538e5fc6d8d45c97c7cf129e8fedff5582/docs/inside-opensky/README.md).
+Robo implements the control loop locally. Run `node --test tests/cli/robo/voice.test.cjs`
+for offline speech event tests.

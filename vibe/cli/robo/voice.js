@@ -1,7 +1,9 @@
 // Pure command grammar shared by browser recognition, Realtime transcripts and text.
 // Only complete, affirmative commands may initiate movement.
 function intent(raw, final) {
-  const s = raw
+  // Scene labels are stable for a task. Unknown or reversed combinations never run a default plan.
+  let s = raw
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/[。！？，、.!?,]/g, " ")
     .trim();
@@ -11,9 +13,19 @@ function intent(raw, final) {
     /(?<!悬)停|等一下|等等|先别|不要|别动|取消|暂停|不(?:要|用|许|能|想|执行|抓|叠)|别|\b(stop|wait|cancel|pause|hold on|no|not|never|don['’]?t)\b/.test(
       rest,
     );
+  s = s
+    .replace(/\s+/g, " ")
+    .replace(/(?:第\s*)?([一二两12])\s*(?:号|个)(?:积木|方块|块)?/g, (_, n) =>
+      /[1一]/.test(n) ? "红块" : "绿块",
+    )
+    .replace(/(?:block|cube|number|target|#)\s*(1|one|2|two)\b/g, (_, n) =>
+      /^(1|one)$/.test(n) ? "red" : "green",
+    )
+    .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1");
   const preview = /预览|看看|标一下|指给|标记|在哪|换|preview|show|mark|switch/.test(s);
   if (pause) return { action: "stop", preview };
   if (quiet.test(s)) return { action: "quiet" };
+  if (/\d|号|第|#/.test(s) || /绿.*红|green.*red/.test(s)) return null;
   const color = /绿|green/.test(s) ? "green" : /红|red/.test(s) ? "red" : null;
   const stack = /堆|叠|红.*(?:放|到).*绿|\bstack\b|red.*on.*green/.test(s);
   const place = /放这|放到这|放在这|放那|(?:put|place).*here/.test(s);
@@ -29,27 +41,42 @@ function intent(raw, final) {
   if (/^((请|帮我|现在|please )?(继续|执行|开始|恢复|运行|go|run|resume|continue))$/.test(s))
     return { action: "resume" };
   if (/检查|验收|验证|verify|check/.test(s)) return { action: "verify" };
-  if (/绿.*(?:到|在|放).*红|green.*on.*red/.test(s)) return null;
   const zhStack =
     /^(?:请|帮我|现在|开始|执行|把|将)*(?:堆叠|叠起来|红(?:色)?(?:方块|积木|块)?(?:堆叠|叠|放)(?:到|在)?绿(?:色)?(?:方块|积木|块)?(?:上面|上)?)$/;
   const enStack =
     /^(?:please )?(?:stack(?: (?:the )?red(?: (?:block|cube))?(?: (?:on|onto) (?:the )?green(?: (?:block|cube))?)?)?|put red on green)$/;
   if (stack && (zhStack.test(s) || enStack.test(s))) return { action: "stack" };
-  if (place && /^(?:请|帮我|把|将|红|放|put|place)/.test(s)) return { action: "place" };
-  if (hover && /^(?:请|帮我|悬停|移到|hover|please hover)/.test(s))
+  if (
+    place &&
+    /^(?:(?:请|帮我|把|将)*(?:红(?:色)?(?:方块|积木|块)?)?放(?:到|在)?[这那]里?|(?:please )?(?:put|place) (?:it |(?:the )?red (?:(?:cube|block) )?)?here)$/.test(
+      s,
+    )
+  )
+    return { action: "place" };
+  if (
+    hover &&
+    color &&
+    /^(?:(?:请|帮我|现在)*(?:悬停在?|移到)[红绿](?:色)?(?:方块|积木|块)?(?:上方|上面|上)?(?:悬停)?|(?:please )?hover (?:(?:over|above) )?(?:the )?(?:red|green)(?: (?:block|cube))?)$/.test(
+      s,
+    )
+  )
     return { action: "hover", target: color };
   return color ? { action: "preview", target: color, goal: "hover" } : null;
 }
 
-function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
+function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () => {} }) {
   const $ = element;
   let recognition,
+    nativeTurn,
     localSpeech,
     rtc,
     generation = 0,
     read = false;
   const note = (text, source = "playback") => send("note", { text: text.slice(0, 400), source });
-  const active = (id, on) => $(id).setAttribute("aria-pressed", String(on));
+  const active = (id, on) => {
+    $(id).setAttribute("aria-pressed", String(on));
+    if (id !== "talk") onState(on ? id : null);
+  };
 
   function silence() {
     if (localSpeech) {
@@ -83,13 +110,18 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
   // A later gesture or stop invalidates already captured speech, even before its final arrives.
   function interrupt() {
     generation++;
+    cancelNative();
     silence();
   }
   function hear(turn, text, final, source) {
-    if (!text || turn.id !== generation || turn.closed) return;
+    if (turn.id !== generation || turn.closed) return;
+    if (!text) {
+      if (final) dispatch(null, "", source, true);
+      return;
+    }
     const cmd = intent(text, final);
     say(text);
-    if (final) note(text, source);
+    if (final && (!cmd || cmd.action === "quiet")) note(text, source);
     if (cmd?.action === "quiet") {
       dispatch(null, "", source, true);
       silence();
@@ -104,13 +136,60 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
     }
     if (!final) {
       // Preview the provisional target on the current frame without changing the server plan.
-      if (cmd?.action === "preview") {
-        dispatch(cmd, text, source, true);
-      }
+      dispatch(cmd?.action === "preview" ? cmd : null, text, source, true);
       return;
     }
     turn.closed = true;
     dispatch(cmd, text, source, false);
+  }
+  const native = typeof window !== "undefined" && window.webkit?.messageHandlers?.dictation;
+  function cancelNative() {
+    if (!nativeTurn) return;
+    native.postMessage({ action: "cancel", id: String(nativeTurn.id) });
+    nativeTurn = null;
+    active("dictate", false);
+  }
+  if (native) {
+    $("dictate").hidden = false;
+    $("dictate").onclick = () => {
+      if (nativeTurn) {
+        native.postMessage({ action: "end", id: String(nativeTurn.id) });
+        return;
+      }
+      disconnect();
+      stopBrowser();
+      interrupt();
+      nativeTurn = { id: generation };
+      active("dictate", true);
+      native.postMessage({
+        action: "start",
+        id: String(generation),
+        lang: document.documentElement.lang,
+      });
+    };
+    window.roboDictation = (id, state, text) => {
+      const current = nativeTurn;
+      if (!current || String(current.id) !== id || current.id !== generation) return;
+      if (state === "listening" || state === "finishing") return onState(state);
+      if (state === "partial") return hear(current, text, false, "voice");
+      nativeTurn = null;
+      active("dictate", false);
+      if (state === "final" && text.trim()) hear(current, text, true, "voice");
+      else if (state === "denied")
+        say(
+          tr(
+            "Allow microphone and speech recognition in System Settings.",
+            "请在系统设置中允许麦克风与语音识别。",
+          ),
+        );
+      else if (state !== "cancel")
+        say(
+          tr(
+            "No result. Check on-device dictation for this language.",
+            "没有识别结果，请检查当前语言的本机听写是否可用。",
+          ),
+        );
+    };
   }
   function stopBrowser() {
     const old = recognition;
@@ -176,8 +255,11 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
       say(tr("Enter a temporary ek_ client secret", "请输入 ek_ 开头的临时令牌"));
       return;
     }
+    cancelNative();
     stopBrowser();
     silence();
+    if (typeof RTCPeerConnection === "undefined" || !navigator.mediaDevices)
+      return say(tr("WebRTC or microphone unavailable", "当前环境不支持 WebRTC 或麦克风"));
     const peer = new RTCPeerConnection(),
       speaker = new Audio(),
       dc = peer.createDataChannel("oai-events");
@@ -187,49 +269,66 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
       turn,
       response,
       playing = false,
-      suppress = false;
+      sequence = 0,
+      pendingReply = null,
+      lastImage = null,
+      lastState = null;
+    speaker.muted = true;
     const abort = new AbortController();
     const emit = (data) => {
       if (dc.readyState === "open") dc.send(JSON.stringify(data));
     };
     function observe(frame, force = false) {
-      if (!ready || !frame || dc.bufferedAmount > 128000 || (!force && frame.time - last < 1)) return;
-      last = frame.time;
+      if (!ready || !frame || dc.readyState !== "open" || dc.bufferedAmount > 128000) return;
       const state = JSON.stringify({
-        frame: frame.frame,
         goal: frame.goal,
         selected: frame.selected,
         point: frame.point,
         phase: frame.phase,
         status: frame.status,
-        checks: frame.checks.status,
+        checks: frame.checks?.status,
+        visible: ["red", "green"].filter((c) => frame.overlay?.[c]),
       });
-      emit({
-        type: "conversation.item.create",
-        item: {
-          type: "message",
-          role: "user",
-          content: [
-            { type: "input_text", text: "Simulator observation · " + state },
-            { type: "input_image", image_url: "data:image/jpeg;base64," + frame.image },
-          ],
-        },
-      });
+      const changed = state !== lastState;
+      const fresh = frame.image && frame.image !== lastImage;
+      if (!changed && !fresh) return;
+      if (!force && !changed && frame.time - last < 1) return;
+      const content = [
+        { type: "input_text", text: "Simulator observation F" + frame.frame + " · " + state },
+      ];
+      if (fresh && (force || frame.time - last >= 1 || frame.status !== "running")) {
+        content.push({ type: "input_image", image_url: "data:image/jpeg;base64," + frame.image });
+        lastImage = frame.image;
+        last = frame.time;
+      }
+      lastState = state;
+      emit({ type: "conversation.item.create", item: { type: "message", role: "user", content } });
+    }
+    // Correlate creation as well as completion. A cancelled response may be created
+    // after the next request. Never unmute it, even during another turn.
+    function requestReply() {
+      pendingReply = String(++sequence);
+      emit({ type: "response.create", response: { metadata: { robo_turn: pendingReply } } });
+    }
+    function owns(id) {
+      return !!id && id === response?.id;
     }
     const channel = (rtc = {
       observe,
       ask(text) {
         if (!ready) return false;
         observe(getFrame(), true);
-        suppress=false;
-        emit({ type:"conversation.item.create", item:{type:"message",role:"user",content:[{type:"input_text",text}]} });
-        emit({type:"response.create"});
+        emit({
+          type: "conversation.item.create",
+          item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+        });
+        requestReply();
         return true;
       },
       silence() {
-        suppress = true;
+        pendingReply = null;
         speaker.muted = true;
-        if (response) emit({ type: "response.cancel", response_id: response });
+        if (response && !response.done) emit({ type: "response.cancel", response_id: response.id });
         if (ready) emit({ type: "output_audio_buffer.clear" });
         if (playing) note("cut · Realtime");
         playing = false;
@@ -293,7 +392,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
           say(tr("Realtime connected", "实时语音已连接"));
           break;
         case "input_audio_buffer.speech_started":
-          silence();
+          interrupt();
           turn = { id: generation, item: m.item_id, text: "" };
           observe(getFrame(), true);
           break;
@@ -302,33 +401,63 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
           break;
         case "conversation.item.input_audio_transcription.completed":
           if (turn?.item !== m.item_id || turn.id !== generation || turn.closed) break;
+          if (!m.transcript?.trim()) {
+            turn.closed = true;
+            dispatch(null, "", "realtime", true);
+            break;
+          }
           hear(turn, m.transcript, true, "realtime");
-          if (turn.id === generation && intent(m.transcript, true)?.action !== "quiet") {
-            suppress = false;
+          // A local movement command already has an authoritative acknowledgement.
+          // Only questions need a model reply.
+          if (turn.id === generation && !intent(m.transcript, true)) {
             observe(getFrame(), true);
-            emit({ type: "response.create" });
+            requestReply();
           }
           break;
-        case "response.created":
-          response = m.response.id;
-          if (suppress) channel.silence();
-          else speaker.muted = false;
+        case "response.created": {
+          const tag = m.response.metadata?.robo_turn;
+          if (!pendingReply || tag !== pendingReply) {
+            if (!owns(m.response.id)) emit({ type: "response.cancel", response_id: m.response.id });
+            break;
+          }
+          response = { id: m.response.id, done: false, reported: false };
+          pendingReply = null;
           break;
+        }
         case "response.done":
-          if (m.response.id === response) response = null;
+          if (!owns(m.response.id)) break;
+          response.done = true;
+          if ((!playing && response.audioStarted) || m.response.status !== "completed") {
+            speaker.muted = true;
+            response = null;
+            playing = false;
+          }
           break;
         case "output_audio_buffer.started":
+          if (!owns(m.response_id) || playing || response.audioStarted) break;
+          response.audioStarted = true;
+          speaker.muted = false;
           playing = true;
           note("play · Realtime");
           break;
+        case "output_audio_buffer.cleared":
         case "output_audio_buffer.stopped":
+          if (!owns(m.response_id) || !playing) break;
           playing = false;
+          speaker.muted = true;
           note("end · Realtime");
+          if (response.done) response = null;
           break;
         case "response.output_audio_transcript.done":
-          if (!suppress) note(m.transcript, "system");
+          if (owns(m.response_id) && !response.done && !response.reported && m.transcript) {
+            response.reported = true;
+            note(m.transcript, "system");
+          }
           break;
         case "conversation.item.input_audio_transcription.failed":
+          if (m.item_id !== turn?.item || turn.id !== generation) break;
+          turn.closed = true;
+          dispatch(null, "", "realtime", true);
           say(tr("Transcription failed", "转写失败"));
           break;
         case "error":
@@ -364,6 +493,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element }) {
     }
   }
   $("mic").onclick = () => {
+    cancelNative();
     if (recognition) stopBrowser();
     else {
       disconnect();
