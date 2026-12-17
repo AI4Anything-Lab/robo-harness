@@ -6,7 +6,6 @@
 
 本轮基线为硬件分支 `3f3c02b525e5c60a5a66c1213c25dd9dbd15df66`，
 不是 `src/agent_harness` 的 main。`backup/robo-before-h1-20261117` 保留原提交。
-本地实际目录为 `/Users/laihanyu/workspace/Github/mistral-vibe`。
 
 ## 启动与开关
 
