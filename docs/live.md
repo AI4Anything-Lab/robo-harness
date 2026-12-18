@@ -2,46 +2,64 @@
 
 Run `./robo live --open` from the checkout with [uv installed](getting-started.md).
 A single local tab controls a MuJoCo Panda in the Stack scene. Text, pointer and
-simulation work without an API key. Use **中文** or **EN** to switch languages.
+simulation work without an API key. Open **Settings** to switch languages.
+
+Start in the chat box. Ask “status” to see the current state. Choose
+**Preview a stack** to open the workspace, or use **Workspace** in the
+toolbar to see the robot before sending anything. Hiding the workspace
+keeps the simulation running. **Stop** and **Esc** still interrupt it.
 
 1. Choose **Preview a stack** to inspect the approach, lift and release path.
    No motion is dispatched. The white marker follows the gripper. Click the
    zoom control to see the wider camera view.
-2. Click **1** (red) or **2** (green) in 3D to preview a hover. Choose **Top**
-   and click an empty spot inside the dashed area to mark a destination for red.
-   The camera supports the same selections. **Run** executes the displayed goal.
+2. Give an object-level command such as **“Pick up block 1 and hold”** or
+   **“Place block 2 on block 1.”** The preview identifies the moved object and,
+   for stacking, its support. **Run** executes the displayed plan. A successful
+   pick remains held so the next placement instruction can continue from that
+   measured state. Click **1** or **2** to preview a hover. Choose **Top** and
+   click a clear spot inside the dashed area to mark a table destination for the
+   currently held object, or red when nothing is held.
 3. During motion, press **Esc**, click the camera image or say “stop”. Look for
    **STOP ACK** and the control cycle. After the stop, select a new target or
-   resume. The controller takes a fresh observation. After any attempt to grip,
-   reset the scene before another run. Close the session if the stop is unconfirmed.
+   resume. The controller takes a fresh observation. If a grasp is uncertain,
+   Robo locks further motion until you reset. Close the session if the stop is
+   unconfirmed.
 4. **Check stack** tests whether the red block is released and rests on green
    for at least 20 consecutive stable simulation cycles. The result comes from the
    simulator. Hover and placement have their own end-position checks.
 5. Open **Compare before & after** in a motion card. Select a step to see its
-   two observed frames and, for movement, the final gripper error.
+   two observed frames and, for movement, the final gripper error. Expand
+   **Motion commands** to inspect or copy the simulation commands and
+   receipts as JSON.
 6. Close the tab and open the printed `replay.html`. Scrub the camera, inputs,
    speech events, commands, receipts and verdict on one timeline. In replay,
    click a comparison image to seek to that frame.
 
-点 3D 中的 1 号红块或 2 号绿块预览悬停。输入「把 1 号叠到 2 号上」开始执行。
-想先检查路径，可以开启「偏好设置 → 文字和语音先预览，再手动执行」。
+打开后可以直接问「进度」，也可以点「预览堆叠」打开执行画面。
+右上角的「执行画面」可以随时收起或展开。收起时仿真继续，按 Esc 仍可停止。
+展开动作卡里的「动作指令」可以查看和复制仿真指令与回执 JSON。
+
+点 3D 中的 1 号红块或 2 号绿块预览悬停。输入「拿起 1 号并保持」或「把 1 号放到 2 号上」
+可以操作任意可见方块。完成拿起后会继续保持夹持，直到放置动作通过 RGB-D 验收。
+如果目标被另一块挡住，且最近一次 RGB-D 验收已确认它们的上下关系，系统会先把遮挡物放到根据当前深度画面选出的空位，再重新测量并规划目标动作。关系无法确认时会停止并提示检查画面，不会盲动。
+想先检查路径，可以开启「设置 → 文字和语音先预览，再手动执行」。
 Mac 版点「本机听写」说一句，点「说完了」结束。在执行卡片点「对比执行前后」查看每步画面。
 接近方块时说「等等」或按 Esc，看到 STOP ACK 后说「换成绿块」预览悬停，再说「继续」。
-点虚线内的空位后可以说「放这里」。已尝试抓取时请先重置场景。
+点虚线内的空位后可以说「放这里」。只有抓取结果不确定时才需要重置场景。
 关闭页面后，在终端显示的目录中打开 `replay.html` 回看。
 
 ## Four-item sorting
 
 In the Mac app, press **⌘N → Sort four items**. For a browser session run
 `./robo live --scene PickPlaceAll --seed 2702 --open`. Pick the next item
-under the camera or type “milk next”. Review the order, confirm it, and
+under the camera or type “cereal next”. Review the order, confirm it, and
 press **Run**. A total of four items must appear exactly once. The source
 and destination bins are visible in the RGB-D camera. The highlighted ring
 marks the active item's destination.
 
 在 Mac App 按 **⌘N → 四件分拣**，默认种子为 2702。可以点画面下的物品，
-也可以输入「先牛奶，最后麦片」。确认顺序后点执行。抓取过程中可改后面的
-顺序。当前件通过验收后，新顺序才会生效。按 Esc 停止并清除排队建议。
+也可以输入「下一件麦片」。确认顺序后点执行。按默认顺序抓罐头时，可以输入
+「下一件面包」并确认。罐头通过验收后，新顺序才会生效。按 Esc 停止并清除排队建议。
 抓取后中断需先重置。点击每件的动作卡可以查看前后画面。
 待确认的改序建议和仍在生成的改序请求会让机械臂在本件验收后停稳等待。
 此时可确认顺序或保留原顺序，再点执行或继续。取消模型请求不会让机械臂自动重启。
@@ -91,7 +109,9 @@ creates a temporary session, stops a motion and verifies a hover without
 using your API key or microphone. See the [Mac release guide](release/mac.md)
 to build and test a ZIP or prepare a notarized prerelease.
 
-Press ⌘N to start a task with a name and seed. Click its title to rename it
+Choose **Stack blocks** or **Sort four items** below the chat box. Press
+Enter to send and Shift+Enter for a new line. Use ⌘N to name a new task
+and choose a seed. Click its title to rename it
 and the star to pin it. Use ⌘K to search, ⌘B to toggle the sidebar, ⌘O to
 open the recording folder, and ⌘, to switch language, appearance or preview
 mode. Use Esc or ⌘. to stop. Ask “status” or “现在的状态” for the current
@@ -108,14 +128,20 @@ view remains usable. Run `node scripts/robo-orbit/build.js --studio` after
 installing the locked npm dependencies in that directory to rebuild the renderer.
 
 The desktop task library lives in `~/Library/Application Support/Robo/Tasks`.
-Click a previous entry to review its recording or start a fresh simulation
-with its seed. A closed task never resumes a motion. The browser equivalent
+Open a previous task to see its final frame and conversation. Press play
+to watch from the beginning, or choose **New with same seed** for a fresh
+simulation. A closed task never resumes a motion. The browser equivalent
 is `./robo live --studio ~/RoboTasks --open`. Choose one of `--studio` and
 `--out`. A standalone replay embeds the current task only.
 
+输入框下方可以切换「积木堆叠」和「四件分拣」。按回车发送，Shift+回车换行。
+按 ⌘N 新建任务并选择场景种子，按 ⌘K 搜索任务或指令。点击标题可重命名，
+点击星标可置顶。打开历史任务会先显示最后一帧和对话，点播放从头回看。
+如需重做，选「用相同布局新建」。
+
 ### GPT-6.3 Astra image planning
 
-In Robo.app, open **Preferences → Assistant → GPT-6.3 Astra · image planning**.
+In Robo.app, open **Settings → Assistant → GPT-6.3 Astra**.
 Enter an HTTPS Responses API base URL, such as `https://api.openai.com/v1`, and
 your API key, then choose **Save to Keychain**. The key is stored in this Mac's
 Keychain and is not written to task recordings or passed to the simulator
@@ -140,12 +166,15 @@ does not include a webcam, microphone recording, desktop capture or prior task
 images. The selected API provider receives this data and may charge for it.
 Review that provider's privacy and retention terms before use. Responses are
 limited to a few typed actions. Robo checks the plan against camera
-measurements, and the simulator checks it again. A proposed action is only a
+measurements, and the simulator checks it again. Object-level proposals name
+the block to pick or move and the support block for placement. A move with a
+visible obstruction is split into a measured staging action and a fresh plan.
+A proposed action is only a
 preview. You must press **Run** to move the simulated arm. Stop and cancellation
 remain local. This integration controls the simulator and does not connect to
 physical hardware.
 
-在 Robo.app 中打开「偏好设置 → 对话助手 → GPT-6.3 Astra · 图像规划」。填入
+在 Robo.app 中打开「设置 → 对话助手 → GPT-6.3 Astra」。填入
 HTTPS Responses API Base URL 和 API Key，选择「保存到钥匙串」。Key 只保存在这台
 Mac 的钥匙串，不会写入任务录制，也不会传给仿真子进程。选择「移除 API Key」可
 删除它。兼容网关需实现 OpenAI Responses API 并支持图像输入。请求会在配置的
@@ -156,7 +185,8 @@ Base URL 后追加 `/responses`，遇到重定向会拒绝请求。
 录音、桌面画面或其他任务的历史图像。配置的 API 服务商会收到这些信息，且可能
 产生费用。使用前请查看服务商的隐私与数据保留规则。模型只能生成少量固定类型的
 动作建议，Robo 会根据相机测量检查，仿真器也会再次检查。动作只会先显示预览，必须
-手动按「执行」才会让仿真机械臂运动。急停与取消在本机处理。此集成只控制仿真器，
+手动按「执行」才会让仿真机械臂运动。对象级计划会指出要拿起或移动的方块，以及放置支撑物。
+如果当前 RGB-D 画面或最近一次验收记录能确认遮挡关系，系统会先安排安全临时放置，再重新观测并规划后续动作。关系无法确认时会停止并要求检查画面。急停与取消在本机处理。此集成只控制仿真器，
 不会连接真实硬件。
 
 ## Voice and visual feedback
@@ -164,7 +194,9 @@ Base URL 后追加 `/responses`，遇到重定向会拒绝请求。
 | Input | Effect |
 | --- | --- |
 | “Hover over block 2” / “悬停在二号上方” | Hover over green |
-| “Stack block 1 on block 2” / “把 1 号叠到 2 号上” | Start stacking red on green |
+| “Pick up block 1 and hold” / “拿起 1 号并保持” | Grasp the requested block and keep holding it |
+| “Place block 2 on block 1” / “把 2 号放到 1 号上” | Place green on red, staging a visible blocker if required |
+| “Stack block 1 on block 2” / “把 1 号叠到 2 号上” | Place red on green |
 | “Preview stack” / “预览堆叠” | Show the path |
 | “Stack red on green” / “把红块叠到绿块上” | Start stacking |
 | “Switch to green” / “换成绿块” | Interrupt a running plan and preview hovering over green |
@@ -180,7 +212,7 @@ requires local recognition support for the current language. Audio capture
 times out after 15 seconds. Unfinished recognition is discarded on timeout or
 when interrupted. Use the keyboard if local speech is unavailable.
 
-In Robo.app, choose **Preferences → Voice → Start conversation** with Local
+In Robo.app, choose **Settings → Voice → Start conversation** with Local
 or Astra selected. The microphone stays open across turns, including when you
 press Run. Speak to cut off playback and cancel a pending Astra response.
 Press **Disconnect** to exit. A stop, a task or language change, or two
@@ -199,7 +231,7 @@ answered from simulator state. With Astra, other requests send the final
 text, recent conversation, current image and task state to your configured
 endpoint. API charges may apply. This mode needs no Realtime token.
 
-在 Mac App 的「偏好设置 → 语音对话」中点击「连续对话」。本机转写并播报，
+在 Mac App 的「设置 → 语音对话」中点击「连续对话」。本机转写并播报，
 开口即可打断。选 Astra 后，可以在分拣时说「现在到哪了？下一件换成面包」。
 模型会收到整句、当前仿真画面、已验收物品和当前任务状态。改序仍须确认。
 「停止播报」只让助手安静，仿真继续。「停」在整句确认后请求停止运动并关闭收音，
@@ -223,7 +255,7 @@ simulator images and goal state. During motion, the app samples changed frames
 roughly once per second and can send a new image on speech or completion.
 It skips identical consecutive images and can send state alone. Only audio
 and transcripts for the current requested response are accepted. API charges may apply. The browser does not capture the desktop
-or webcam. The Realtime response can describe the scene. To send free-form typed questions as well, choose OpenAI Realtime in Preferences before connecting. A local command still takes precedence. Only the user's input
+or webcam. The Realtime response can describe the scene. To send free-form typed questions as well, choose OpenAI Realtime in Settings before connecting. A local command still takes precedence. Only the user's input
 transcript enters the local command grammar. Generated speech cannot set a verdict.
 
 ## Session boundaries
@@ -243,12 +275,33 @@ drift over 25 mm, apparent loss away from the gripper or separation during
 transfer can halt a plan. Occlusion near the gripper limits what can be
 observed. The camera and simulator checks are specific to this task.
 
+Interactive motion tracks the best measured position and orientation error.
+It can keep converging across any number of control cycles. If there is no
+measurable improvement for 2.5 seconds of simulation time, it stops and names
+the blocked phase. A missing response, lost tracking or a user stop can also
+halt motion. Explicit budgets on offline previews and policy runs still apply.
+
+To reverse a verified stack, Robo moves the visible upper block aside and
+remeasures the exposed block. A position exchange remembers both original
+table locations, uses a free staging location and checks both final positions
+within 25 mm on the table. After an interrupted grasp, Robo checks the finger
+opening and nearby RGB-D evidence before proposing a vertical test lift.
+It must verify the lift before carrying the object. If the grip cannot be
+confirmed, inspect the fingers and reset the scene.
+
+If a fixed-angle approach stalls during a table exchange, the simulator
+stops and releases the arm. With an open, empty gripper above two visible
+blocks, **Preview recovery** can offer a perpendicular grasp. Inspect the
+scene and press **Run** to confirm. The recovery keeps the original
+destinations and never retries automatically.
+
 The default output is under `robo-runs/`. The local `events.jsonl` and
 `replay.html` contain simulator images, text, recognized words and playback
 events. They do not contain raw microphone recordings. Playback boundaries
 depend on the speech provider. The hardware runtime also writes a separate
-trace. Review the files before sharing. A 64 MiB event log limit or excessive
-pending events ends the session early.
+trace. Review the files before sharing. The event recording stops at 64 MiB and the app shows a notice.
+Live control and Stop remain available. Excessive pending events close the
+control connection and halt the simulator.
 
 The interaction design draws on the [Skydive overview](https://openai.com/index/meet-skydive/)
 and the public OpenAI Agents SDK implementations of

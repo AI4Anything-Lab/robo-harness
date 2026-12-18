@@ -30,6 +30,28 @@ def test_reopen_keeps_named_tasks_and_pins_but_excludes_active_task(tmp_path: Pa
     assert again.read("unknown") is None
 
 
+def test_chat_history_preserves_first_turn_and_excludes_empty_switches(tmp_path: Path):
+    library = Library(tmp_path, 1203)
+    empty = library.current.id
+    (library.directory / "events.jsonl").write_text("{}\n")
+    library.observe({"kind": "note", "source": "playback", "text": "audio ready"})
+    library.create(2702, scene="PickPlaceAll")
+    current = library.current.id
+    (library.directory / "events.jsonl").write_text("{}\n")
+    library.observe({"kind": "note", "source": "text", "text": "现在到哪了"})
+    library.observe({
+        "kind": "input",
+        "source": "button",
+        "action": "preview",
+        "text": "预览",
+    })
+    reopened = Library(tmp_path, 1203)
+    assert reopened.catalog[current].started
+    assert reopened.catalog[current].title == "现在到哪了"
+    assert not reopened.catalog[empty].started
+    assert reopened.read(empty) is not None
+
+
 def test_export_never_records_other_task_metadata(tmp_path: Path):
     library = Library(tmp_path, 1203)
     library.current.title = "private task"

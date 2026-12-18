@@ -30,25 +30,15 @@ function sortingPanel(f) {
   const sort = f.goal === "sort";
   $("sortPanel").hidden = !sort;
   document.body.classList.toggle("sorting", sort);
-  $("current").querySelector("span").textContent = sort
-    ? tr("Panda · Sort", "Panda · 分拣")
-    : "Panda · Stack";
+  $("arrange").hidden = !sort;
+  if (!library) $("scene").value = sort ? "PickPlaceAll" : "Stack";
   $("verify").textContent = sort ? tr("Check bins", "检查分区") : tr("Check stack", "检查堆叠");
   $("preview").querySelector("span").textContent = sort
     ? tr("Preview the next pick", "预览下一件抓取")
-    : tr("Preview a stack", "预览 1 号叠到 2 号上的路径");
-  document.querySelector(".intro p").textContent = sort
-    ? tr(
-        "Choose the next item below the camera, or type a sequence. During motion you can change the remaining order.",
-        "点相机下方的物品调整顺序，或输入「先牛奶，最后麦片」。执行中可以修改后续顺序。",
-      )
-    : tr(
-        "Pick a number in 3D or say “Stack block 1 on block 2”.",
-        "点击 3D 里的编号，或试着说「把 1 号叠到 2 号上」。",
-      );
+    : tr("Preview a stack", "预览堆叠");
   $("words").placeholder = sort
-    ? tr("Try “milk next”", "试试「下一件牛奶」")
-    : tr("Try “hover over block 2”", "试试「悬停在 2 号上方」");
+    ? tr("Try “cereal next”", "输入任务，例如「下一件麦片」")
+    : tr("Try “hover over block 2”", "输入任务，例如「悬停在 2 号上方」");
   if (!sort) return;
   if (view !== "rgb") switchView("rgb");
   if (!library && !recording) $("title").textContent = tr("Sort four items", "四件分拣");
@@ -139,6 +129,16 @@ function sortingPanel(f) {
             );
 }
 function sortEvent(e) {
+  if (e.kind === "proposed") {
+    const order = e.text.split(" → ");
+    message(
+      tr("Proposed order", "建议顺序") +
+        " · " +
+        sortNames(order) +
+        tr(". Confirm it in the workspace.", "。请在执行画面中确认。"),
+    );
+    return;
+  }
   if (e.kind === "review_paused") {
     message(
       itemName(e.text) +
@@ -156,7 +156,15 @@ function sortEvent(e) {
   };
   if (info[e.kind])
     message(
-      info[e.kind] + " · " + (e.kind === "settled" ? itemName(e.text) : e.text),
+      info[e.kind] +
+        " · " +
+        (e.kind === "settled"
+          ? itemName(e.text)
+          : ["applied", "queued"].includes(e.kind)
+            ? sortNames(e.text.split(" → "))
+            : e.kind === "discarded"
+              ? tr("Original order kept", "已保留原顺序")
+              : e.text),
       e.kind === "settled" ? "good" : "event",
     );
 }

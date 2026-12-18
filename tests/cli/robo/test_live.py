@@ -55,3 +55,25 @@ def test_avoid_reusing_output(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr("vibe.cli.robo.live.require_simulator", lambda: None)
     assert run_live(["--out", str(tmp_path)]) == 2
     assert not list(tmp_path.iterdir())
+
+
+def test_full_recording_still_delivers_stop_and_new_frames(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr("vibe.cli.robo.live._MAX_BYTES", 32)
+    log = io.StringIO()
+    stream = Stream(log)
+    stream.publish({"kind": "frame", "image": "x" * 40})
+    stream.publish({"kind": "stopping"})
+    stream.publish({"kind": "stopped", "acknowledged": True})
+    stream.publish({"kind": "frame", "frame": 4})
+    rows = [json.loads(data) for _, data in stream.pending]
+    assert [row["kind"] for row in rows] == [
+        "note",
+        "frame",
+        "stopping",
+        "stopped",
+        "frame",
+    ]
+    assert rows[-2]["acknowledged"] and not stream.overflow
+    assert not log.getvalue()

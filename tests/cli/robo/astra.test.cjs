@@ -22,6 +22,32 @@ test("accepts each fixed Robo action", () => {
   ])
     assert.equal(context.parse(text).plan.action, JSON.parse(text).action);
 });
+
+test("accepts object-level grasp and arbitrary object-to-object placement goals", () => {
+  const pick = {
+    action: "pick",
+    object: "red",
+    support: null,
+    x: null,
+    y: null,
+    reply: "Pick up block 1 and hold it.",
+  };
+  const transfer = {
+    action: "place_on",
+    object: "green",
+    support: "red",
+    x: null,
+    y: null,
+    reply: "Move block 2 onto block 1.",
+  };
+  assert.equal(context.parse(JSON.stringify(pick)).plan.action, "pick");
+  assert.equal(context.parse(JSON.stringify(pick)).plan.object, "red");
+  assert.equal(context.parse(JSON.stringify(transfer)).plan.action, "place_on");
+  assert.equal(context.parse(JSON.stringify(transfer)).plan.object, "green");
+  assert.equal(context.parse(JSON.stringify(transfer)).plan.support, "red");
+  assert.ok(context.parse(JSON.stringify({ ...transfer, object: "red" })).error);
+  assert.ok(context.parse(JSON.stringify({ ...pick, support: "green" })).error);
+});
 test("checks model actions against measured targets and the table", () => {
   const frame = {
     targets: { red: [0.2, 0.1, 0.8], green: [-0.2, 0.1, 0.8] },
@@ -38,6 +64,34 @@ test("checks model actions against measured targets and the table", () => {
     },
   };
   assert.equal(context.validate(JSON.parse(valid("stack")), frame), null);
+  assert.equal(
+    context.validate(
+      { action: "pick", object: "red", support: null, x: null, y: null },
+      frame,
+    ),
+    null,
+  );
+  assert.equal(
+    context.validate(
+      { action: "place_on", object: "green", support: "red", x: null, y: null },
+      frame,
+    ),
+    null,
+  );
+  assert.match(
+    context.validate(
+      { action: "place_on", object: "green", support: "red", x: null, y: null },
+      { ...frame, targets: { red: frame.targets.red }, held: "" },
+    ),
+    /requested block is not clearly visible/,
+  );
+  assert.match(
+    context.validate(
+      { action: "pick", object: "red", support: null, x: null, y: null },
+      { ...frame, held: "green" },
+    ),
+    /already holds/,
+  );
   assert.match(context.validate(JSON.parse(valid("hover", "blue")), frame), /clearly visible/);
   assert.match(context.validate(JSON.parse(valid("place", null, 0.05, 0.5)), frame), /outside/);
   assert.match(
@@ -259,4 +313,66 @@ test("voice proposals carry the latest verified context and stay pending for con
   assert.equal(sent.at(-1).action, "propose");
   assert.match(spoken[0], /麦片.*Preview only/);
   assert.ok(!sent.some((e) => e.action === "resume" || e.action === "approve"));
+});
+
+test("an occluded goal uses only the verified relation and a visible blocker", () => {
+  const frame = {targets:{red:[0,0,0.89],green:null},overlay:{},verified_on:["red","green"]};
+  for(const plan of [{action:"pick",object:"green"},{action:"place_on",object:"green",support:"red"}]){
+    assert.equal(context.validate(plan,frame),null);
+    assert.ok(context.validate(plan,{...frame,verified_on:null}));
+    assert.ok(context.validate(plan,{...frame,targets:{}}));
+  }
+  for(const action of ["swap","resume"]){
+    assert.ok(context.parse(valid(action)).plan);
+    assert.ok(context.validate({action},frame));
+  }
+});
+test("a correction cannot use a stale frame or a different stop receipt",()=>{
+  context.deferAstra({id:"fix",task:"t",afterFrame:60,afterRevision:3});
+  context.confirmStop({revision:4,frame:62});
+  assert.equal(context.takeAfterStop({status:"stopped",revision:4,frame:62},"t"),null);
+  assert.equal(context.takeAfterStop({status:"stopped",revision:4,frame:63},"t").id,"fix");
+});
+
+test("mixed correction waits for STOP ACK and sends the entire request with the post-stop image", () => {
+  const {page, fields, sent, native} = modelSession();
+  page.cancelAstra(false);
+  sent.length = native.length = 0;
+  fields.model = {value:"astra"};
+  page.setDraft = () => {};
+  Object.assign(page.latest,{goal:"place_on",requested_goal:"place_on",requested_object:"red",image:"old"});
+  const script=fs.readFileSync("vibe/cli/robo/live.js","utf8");
+  vm.runInContext(script.slice(script.indexOf("function dispatch("),script.indexOf("\n}",script.indexOf("function dispatch("))+2),page);
+  const text="等等，我说反了，应该是绿色在上面。";
+  page.dispatch({action:"stop",correction:true},text,"text");
+  assert.equal(sent[0].action,"stop");
+  assert.equal(sent[0].correction,true);
+  assert.equal(native.length,0);
+  page.confirmAstraStop({frame:12,revision:2,text:"Operator stop"});
+  Object.assign(page.latest,{frame:13,revision:2,status:"stopped",image:"after",requested_goal:null,requested_object:null});
+  page.requestAstra(page.takeAstraAfterStop(page.latest,"desk"));
+  assert.equal(native.length,1);
+  assert.equal(native[0].prompt,text);
+  assert.equal(native[0].image,"after");
+  assert.equal(native[0].taskState.goal,null);
+  assert.ok(!sent.some(e=>e.action==="resume"));
+});
+
+test("exchange preview retains ordered, strictly checked follow-up goals", () => {
+  const exchange = JSON.parse(valid("swap"));
+  const placement = {action:"place_on",object:"green",support:"red"};
+  const parse = after => context.parse(JSON.stringify({...exchange, after}));
+  assert.equal(parse([placement]).plan.after[0].object,"green");
+  for(const after of [[],[null],[{...placement, object:"red"}],[{...placement, action:"run"}],[{...placement,x:1}]])
+    assert.ok(parse(after).error);
+});
+test("stopped exchange reports the actual active block, with no placeholder swap color",()=>{
+  const {page,native} = modelSession();
+  page.cancelAstra(false);
+  Object.assign(page.latest,{goal:"place",requested_goal:"swap",object:"green",requested_object:"red",status:"stopped",interrupted_phase:"approach",stage:2,stages:3});
+  page.askAstra("Which block?", "text");
+  const state=native.at(-1).taskState;
+  assert.equal(state.current_object,"green");
+  assert.equal(state.requested_object,null);
+  assert.equal(state.interrupted_phase,"approach");
 });

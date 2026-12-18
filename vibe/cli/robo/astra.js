@@ -7,6 +7,41 @@ function parseAstraPlan(text) {
     return { error: "invalid_json" };
   }
   if (!value || Object.getPrototypeOf(value) !== Object.prototype) return { error: "invalid_plan" };
+  if (value.action === "swap" && Object.hasOwn(value, "after")) {
+    const {after, ...exchange} = value;
+    if (!Array.isArray(after) || !after.length || parseAstraPlan(JSON.stringify(exchange)).error)
+      return {error: "invalid_sequence"};
+    for (const goal of after) {
+      if (!goal || Object.keys(goal).sort().join(",") !== "action,object,support" ||
+          !["pick", "place_on"].includes(goal.action) ||
+          parseAstraPlan(JSON.stringify({...goal, x:null, y:null, reply:value.reply})).error)
+        return {error: "invalid_sequence"};
+    }
+    return {plan:value};
+  }
+  if (["pick", "place_on"].includes(value.action)) {
+    if (Object.keys(value).sort().join(",") !== "action,object,reply,support,x,y")
+      return { error: "invalid_fields" };
+    if (
+      typeof value.reply !== "string" ||
+      !value.reply.trim() ||
+      value.reply.length > 240 ||
+      !["red", "green"].includes(value.object) ||
+      value.x !== null ||
+      value.y !== null
+    )
+      return { error: "invalid_plan" };
+    if (value.action === "pick" && value.support !== null) return { error: "invalid_support" };
+    if (
+      value.action === "place_on" &&
+      (![
+        "red",
+        "green",
+      ].includes(value.support) || value.support === value.object)
+    )
+      return { error: "invalid_support" };
+    return { plan: value };
+  }
   if (value.action === "sort") {
     if (
       Object.keys(value).sort().join(",") !== "action,order,reply" ||
@@ -24,7 +59,7 @@ function parseAstraPlan(text) {
   if (Object.keys(value).sort().join(",") !== "action,reply,target,x,y")
     return { error: "invalid_fields" };
   if (
-    !["hover", "stack", "place", "answer", "clarify"].includes(value.action) ||
+    !["hover", "stack", "place", "swap", "resume", "answer", "clarify"].includes(value.action) ||
     typeof value.reply !== "string" ||
     !value.reply.trim() ||
     value.reply.length > 240
@@ -81,12 +116,36 @@ function validateAstraScene(plan, frame) {
       return "Only change items after the active pick.";
     return null;
   }
+  if (frame?.locked && frame.problem) return frame.problem;
   if (plan.action === "sort" || frame?.status === "running" || frame?.locked)
     return "No editable motion at this phase.";
   if (!frame?.targets || !frame?.overlay) return "The current camera measurements are incomplete.";
+  if (plan.action === "resume")
+    return frame.interrupted_phase && frame.requested_goal ? null : "No interrupted task to resume.";
+  if (frame.recovery) return "Confirm a vertical test lift by resuming the interrupted task, or reset the scene.";
+  if (plan.action === "swap")
+    return !frame.held && !frame.recovery && ["red","green"].every(c=>frame.targets[c] && frame.targets[c][2]>=0.83 && frame.targets[c][2]<=0.865)
+      ? null : "Swap needs two visible blocks resting separately on the table.";
+  const accessible = (color) => !!frame.targets[color] || frame.reobserve === color ||
+    (frame.verified_on?.[1]===color && !!frame.targets[frame.verified_on[0]]);
   if (plan.action === "hover" && !frame.targets[plan.target])
     return "That block is not clearly visible in the current camera view.";
-  if (plan.action === "stack" && (!frame.targets.red || !frame.targets.green))
+  if (plan.action === "pick") {
+    if (!accessible(plan.object))
+      return "The requested block is not clearly visible in the current camera view.";
+    if (frame.held) return "The gripper already holds a block. Place it before picking another.";
+  }
+  if (plan.action === "place_on") {
+    if (!frame.targets[plan.support])
+      return "The requested support block is not clearly visible in the current camera view.";
+    if (frame.held && frame.held !== plan.object)
+      return "The gripper holds a different block. Resolve the held object first.";
+    if (!frame.held && !accessible(plan.object))
+      return "The requested block is not clearly visible in the current camera view.";
+    if (frame.held === plan.support)
+      return "The held block cannot be used as its own support.";
+  }
+  if (plan.action === "stack" && (!frame.targets.green || (!accessible("red") && frame.held!=="red") || (frame.held && frame.held!=="red")))
     return "Both blocks must be clearly visible before planning a stack.";
   if (plan.action === "place") {
     const point = [plan.x, plan.y],
@@ -210,8 +269,12 @@ function resetAstraConversation() {
   astraRetry = null;
   service("");
 }
-function confirmAstraStop() {
-  if (astraAfterStop) astraAfterStop.acknowledged = true;
+function confirmAstraStop(receipt) {
+  if (!astraAfterStop) return;
+  if (receipt && (receipt.revision <= astraAfterStop.afterRevision || receipt.text && receipt.text!=="Operator stop")) return;
+  astraAfterStop.acknowledged = true;
+  astraAfterStop.ackFrame = receipt?.frame;
+  astraAfterStop.ackRevision = receipt?.revision;
 }
 function takeAstraAfterStop(frame, task) {
   if (!astraAfterStop?.acknowledged) return null;
@@ -221,6 +284,8 @@ function takeAstraAfterStop(frame, task) {
   }
   if (!frame || ["running", "stopping", "unconfirmed", "failed"].includes(frame.status))
     return null;
+  if (astraAfterStop.ackFrame!=null && (frame.status!=="stopped" || frame.frame<=astraAfterStop.ackFrame ||
+      frame.revision!==astraAfterStop.ackRevision)) return null;
   const request = astraAfterStop;
   astraAfterStop = null;
   return request;
@@ -280,13 +345,13 @@ function cancelAstra(quiet = true) {
   astraAfterStop = null;
   if (quiet) say(tr("Astra request cancelled", "已取消模型请求"));
 }
-function askAstra(text, source) {
+function askAstra(text, source, afterStop=false) {
   const bridge = nativeAstra();
   if (!bridge) {
     say(
       tr("Astra is available in the installed Mac app.", "Astra 需要在已安装的 Mac App 中使用。"),
     );
-    return;
+    return false;
   }
   if (!astraReady) {
     say(
@@ -294,7 +359,7 @@ function askAstra(text, source) {
     );
     preferences();
     $("astraConfig").open = true;
-    return;
+    return false;
   }
   cancelAstra(false);
   const query = {
@@ -303,19 +368,19 @@ function askAstra(text, source) {
     task: library?.current ?? "",
     id: "astra-" + Date.now() + "-" + ++astraSequence,
   };
-  if (latest?.status === "stopping") {
-    astraAfterStop = query;
+  if (afterStop || latest?.status === "stopping") {
+    astraAfterStop = {...query,afterFrame:latest.frame,afterRevision:latest.revision};
     say(tr("Waiting for stop confirmation…", "等待停机确认…"));
-    return;
+    return true;
   }
-  requestAstra(query);
+  return requestAstra(query);
 }
 function requestAstra(query) {
   const bridge = nativeAstra();
-  if (!bridge || !latest) return;
+  if (!bridge || !latest) return false;
   if ($("astraEndpoint").value.trim() !== astraBase || $("astraKey").value) {
     say(tr("Save endpoint changes before sending", "发送前请先保存接口设置"));
-    return;
+    return false;
   }
   if (["stopping", "unconfirmed"].includes(latest.status)) {
     say(
@@ -324,7 +389,7 @@ function requestAstra(query) {
         "请等待安全、已确认的状态后再请求 Astra。",
       ),
     );
-    return;
+    return false;
   }
   astraRetry = null;
   service(
@@ -334,6 +399,12 @@ function requestAstra(query) {
   astraEchoes.set(query.text, (astraEchoes.get(query.text) || 0) + 1);
   message(query.text, "user");
   const card = message(tr("Looking at the current scene…", "正在观察当前场景…"), "event");
+  if(latest.status==="passed"){
+    $("state").textContent=tr("Reviewing request","正在分析新请求");
+    $("state").className="";
+    $("proof").textContent=tr("No new verification","本次尚未验收");
+    $("proof").className="";
+  }
   astraConversation.push({ role: "user", text: query.text });
   astraConversation = astraConversation.slice(-8);
   const history = astraConversation.slice(0, -1);
@@ -366,13 +437,30 @@ function requestAstra(query) {
     seed: latest.seed,
     state: latest.status,
     history,
-    scene: latest.goal,
+    scene: latest.requested_goal || latest.goal,
+    targets: latest.targets,
+    taskState: {
+      hand: latest.hand || null, verified_on:latest.verified_on || null, goal:latest.requested_goal || null,
+      current_object: latest.object || null, current_support: latest.support || null,
+      requested_object: latest.requested_goal === "swap" ? null : latest.requested_object || null,
+      requested_support: latest.requested_support || null,
+      reobserve: latest.reobserve || null, remaining_goals: latest.remaining_goals || [],
+      goal_index:latest.goal_index ?? 1, goal_count:latest.goal_count ?? 1,
+      interrupted_phase:latest.interrupted_phase || null, recovery:latest.recovery || null,
+      locked:!!latest.locked, problem:latest.problem || "", stage:latest.stage ?? 1, stages:latest.stages ?? 1,
+      measured:latest.checks?.criterion || null,
+    },
+    hand: latest.hand,
+    held: latest.held || "",
+    stage: latest.stage ?? 1,
+    stages: latest.stages ?? 1,
     order: latest.order || [],
     done: latest.done || [],
     item: latest.item || "",
     locked: latest.order?.slice(0, latest.done.length + Number(latest.status === "running")) || [],
     phase: latest.phase,
   });
+  return true;
 }
 function saveAstraConfig() {
   const bridge = nativeAstra(),
@@ -426,6 +514,11 @@ window.roboAstraResult = function (result) {
     if (astraConversation.at(-1)?.role === "user") astraConversation.pop();
     active.card.textContent = reason;
     active.card.className = "message bad";
+    if(latest.status==="passed" || latest.status==="preview"){
+      $("state").textContent=tr("Request declined","本次请求未执行");
+      $("proof").textContent=tr("No new verification","本次尚未验收");
+      $("go").disabled=true;
+    }
     astraRetry = retry ? active : null;
     service(metric + " · " + reason, false, retry);
     modelNote(metric + " · " + reason);
@@ -448,11 +541,15 @@ window.roboAstraResult = function (result) {
   const p = parsed.plan;
   const sceneError = validateAstraScene(p, latest);
   if (sceneError) {
-    fail(tr(sceneError, "当前阶段不支持这项计划，请检查正在抓取和已完成的物品。"), false);
+    fail(latest.problem || sceneError, false);
     return;
   }
   if (p.action === "answer" || p.action === "clarify") {
     endSortReview(active);
+    if(latest.status==="passed"){
+      $("state").textContent=tr("No new motion","本次未运动");
+      $("proof").textContent=tr("No new verification","本次无新验收");
+    }
     active.card.textContent = p.reply;
     active.card.className = "message assistant";
     astraConversation.push({ role: "assistant", text: p.reply });
@@ -475,6 +572,8 @@ window.roboAstraResult = function (result) {
       text: sortNames(p.order),
       order: p.order,
     });
+  else if (p.action === "swap" || p.action==="resume")
+    send("preview",{frame:active.frame,goal:p.action,source:"model",after:p.after || [],text:"Astra · "+p.reply});
   else if (p.action === "stack")
     send("preview", {
       frame: active.frame,
@@ -489,6 +588,18 @@ window.roboAstraResult = function (result) {
       target: p.target,
       source: "model",
       text: "Astra · " + targetName(p.target),
+    });
+  else if (p.action === "pick" || p.action === "place_on")
+    send("preview", {
+      frame: active.frame,
+      goal: p.action,
+      object: p.object,
+      support: p.support,
+      source: "model",
+      text: "Astra · " +
+        (p.action === "pick"
+          ? tr("Pick up ", "拿起") + targetName(p.object)
+          : tr("Place ", "把") + targetName(p.object) + tr(" on ", "放到") + targetName(p.support)),
     });
   else if (p.action === "place")
     send("select", {

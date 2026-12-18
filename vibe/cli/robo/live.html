@@ -1,76 +1,79 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="light">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Robo</title>
 <style>/* studio.css */</style>
 <body>
-<nav id="rail">
- <div class="row brand"><svg viewBox="0 0 32 32" width="32" height="32" fill="none"><rect width="32" height="32" rx="10" fill="#262633"/><path d="M7 24l5-8 8-7 5 6-3 4" stroke="#a9f8d4" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="16" r="3" fill="#262633" stroke="white" stroke-width="2"/><path d="M5 25h10" stroke="white" stroke-width="2.5" stroke-linecap="round"/></svg> Robo <em>Studio</em></div>
- <button id="new" data-library hidden><i data-icon="new"></i><span data-zh="新建任务">New task</span><kbd>⌘ N</kbd></button>
+<nav id="rail" aria-label="Robo">
+ <div class="brand"><span>robo</span><b aria-hidden="true">r</b></div>
+ <button id="new" data-library hidden><i data-icon="new"></i><span data-zh="新任务">New task</span><kbd>⌘ N</kbd></button>
  <button id="palette"><i data-icon="search"></i><span data-zh="搜索与命令">Search & commands</span><kbd>⌘ K</kbd></button>
- <div class="eyebrow" data-zh="工作区">Workspace</div>
- <button id="current" class="active"><i data-icon="box"></i><span>Panda · Stack</span><span class="dot"></span></button>
- <div class="eyebrow" data-zh="任务记录">Tasks</div>
+ <div class="eyebrow" id="recents" hidden data-zh="历史任务">Recent tasks</div>
  <div id="tasks"></div>
  <div class="bottom">
- <button id="settings"><i data-icon="settings"></i><span data-zh="偏好设置">Preferences</span><kbd>⌘ ,</kbd></button>
- <div class="row person"><div class="avatar">R</div><div><b data-zh="本机工作区">Local workspace</b><small>MuJoCo · Panda</small></div></div>
+  <button id="settings"><i data-icon="settings"></i><span data-zh="设置">Settings</span><kbd>⌘ ,</kbd></button>
  </div>
 </nav>
 <main>
 <header class="row">
- <button class="icon" id="sidebar" aria-label="Sidebar"><i data-icon="split"></i></button>
- <span class="crumb">Panda</span><span class="crumb">/</span>
- <button id="title" data-zh="积木堆叠">Stack blocks</button>
- <button id="pin" class="icon" aria-label="Pin" data-library hidden><i data-icon="star"></i></button>
+ <button class="icon" id="sidebar" aria-controls="rail"><i data-icon="split"></i></button>
+ <button id="title" disabled data-zh="新任务">New task</button>
+ <button id="pin" class="icon" data-library hidden><i data-icon="star"></i></button>
  <div class="spacer"></div>
- <div class="row" id="mode"><span class="dot"></span><span data-zh="本地仿真">Local simulation</span></div>
- <button id="toggleLog" class="icon" title="Events"><i data-icon="activity"></i></button>
+ <div class="row" id="mode" role="status"><span class="dot"></span><span id="connection"></span></div>
+ <button class="icon" id="showStage" aria-controls="workspace" aria-expanded="false"><i data-icon="panel"></i><span data-zh="执行画面">Workspace</span></button>
+ <button id="toggleLog" class="icon" aria-controls="log" aria-expanded="false"><i data-icon="list"></i></button>
  <button id="stop" data-live disabled><i data-icon="stop"></i><span data-zh="停止">Stop</span><kbd>Esc</kbd></button>
 </header>
 <div class="panes">
 <article>
- <div id="messages" aria-live="polite">
-   <div class="intro">
-    <div class="spark"><i data-icon="spark"></i></div>
-    <h1 data-zh="想让机械臂做什么？">What should Panda do?</h1>
-    <p data-zh="点击 3D 里的编号，或试着说「把 1 号叠到 2 号上」。你可以随时叫停，换个目标。">Pick a number in 3D or say “Stack block 1 on block 2”. Interrupt at any time to change the target.</p>
-    <div id="examples" data-live>
-      <button id="preview"><i data-icon="path"></i><span data-zh="预览 1 号叠到 2 号上的路径">Preview a stack</span><i data-icon="arrow"></i></button>
-      <button id="hover"><i data-icon="target"></i><span data-zh="悬停预览 · 2 号绿块">Plan a hover over green</span><i data-icon="arrow"></i></button>
-      <button id="choose"><i data-icon="cursor"></i><span data-zh="在画面中指定放置位置">Pick a place on the table</span><i data-icon="arrow"></i></button>
-    </div>
-   </div>
-   <div id="chat"></div>
- </div>
+ <div id="messages" role="log" aria-live="polite"><div id="chat"></div></div>
  <div class="composer" data-live>
+  <div class="intro">
+   <h1 data-zh="你想让机器人完成什么任务？">What should the robot do?</h1>
+  </div>
   <div class="row" id="listening" hidden><i data-icon="mic"></i><span id="listenText"></span><div class="spacer"></div><button id="muteMic" data-zh="断开">Disconnect</button></div>
   <div id="draft" hidden></div>
   <div id="said" role="status"></div>
+  <div id="composerStatus" class="row" hidden><span></span><button type="button" data-zh="查看画面">Show workspace</button></div>
   <form>
     <textarea id="words" maxlength="400" rows="2" autocomplete="off" aria-label="Instruction"></textarea>
     <div class="row tools">
-     <button type="button" id="shortcuts" title="Commands"><i data-icon="plus"></i></button>
+     <button type="button" id="shortcuts" class="icon"><i data-icon="plus"></i></button>
+     <div class="scene-select">
+      <select id="scene" disabled>
+       <option value="Stack" data-zh="积木堆叠">Stack blocks</option>
+       <option value="PickPlaceAll" data-zh="四件分拣">Sort four items</option>
+      </select><i data-icon="down"></i>
+     </div>
      <button type="button" id="assistant"><span data-zh="本地助手">Local assistant</span><i data-icon="down"></i></button>
      <div class="spacer"></div>
      <button type="button" id="dictate" hidden><i data-icon="mic"></i><span data-zh="本机听写">On device</span></button>
-     <button type="button" id="audio" title="Voice settings"><i data-icon="activity"></i></button>
-     <button id="submit" aria-label="Send"><i data-icon="send"></i></button>
+     <button type="button" id="audio"><i data-icon="wave"></i></button>
+     <button id="submit" type="submit" disabled><i data-icon="send"></i></button>
     </div>
   </form>
   <div class="row" id="service" hidden><small id="network" role="status"></small><button id="cancelModel" hidden data-zh="取消请求">Cancel request</button><button id="retryModel" hidden data-zh="重试">Retry</button></div>
+  <div id="examples">
+    <button id="preview" disabled><i data-icon="path"></i><span data-zh="预览堆叠">Preview a stack</span></button>
+    <button id="hover" disabled><i data-icon="target"></i><span data-zh="悬停在绿块上方">Hover over green</span></button>
+    <button id="choose" disabled><i data-icon="cursor"></i><span data-zh="点选放置位置">Pick a place</span></button>
+    <button id="arrange" hidden disabled><i data-icon="list"></i><span data-zh="调整分拣顺序">Change order</span></button>
+  </div>
   <small id="privacy"></small>
  </div>
 </article>
-<section>
+<section id="workspace" hidden>
  <div class="row viewbar">
+  <strong data-zh="执行画面">Workspace</strong>
+  <div class="spacer"></div>
   <div class="row tabs">
    <button data-view="wide">3D</button><button data-view="detail" data-zh="近景">Close</button>
    <button data-view="top" data-zh="俯视">Top</button><button data-view="rgb" data-zh="相机">Camera</button>
-  </div><div class="spacer"></div>
-  <button class="icon" id="expand" title="Focus"><i data-icon="expand"></i></button>
+  </div>
+  <button class="icon" id="expand" aria-pressed="false"><i data-icon="expand"></i></button>
  </div>
  <div id="stage">
    <canvas id="camera" width="1120" height="1000" aria-label="Panda RGB-D"></canvas>
@@ -83,7 +86,7 @@
  </div>
  <div id="control">
   <div class="row"><div class="eyebrow" id="targets">RGB-D</div><div class="spacer"></div><span id="seed"></span></div>
-  <div class="row"><h2 id="plan">—</h2><div class="spacer"></div><button id="reset" class="icon" data-live title="Reset"><i data-icon="reset"></i></button></div>
+  <div class="row"><h2 id="plan">—</h2><div class="spacer"></div><button id="reset" class="icon" data-live disabled><i data-icon="reset"></i></button></div>
   <div id="sortPanel" hidden>
     <div id="items"></div>
     <div id="proposal" hidden><span id="orderText"></span><div class="row" data-live><button id="discard" data-zh="撤销">Discard</button><button id="approve" class="primary" data-zh="确认顺序">Confirm order</button></div></div>
@@ -92,8 +95,8 @@
   <div class="row" id="progress" hidden><span id="stepCount"></span><div class="spacer"></div><span id="lastMove"></span></div>
   <div class="row"><div id="proof" role="status">—</div><span id="ack"></span></div>
   <div id="actions" class="row" data-live>
-    <button id="verify" data-zh="检查堆叠">Check stack</button>
-    <button id="go" class="primary" data-zh="执行">Run</button>
+    <button disabled id="verify" data-zh="检查堆叠">Check stack</button>
+    <button disabled id="go" class="primary" data-zh="执行">Run</button>
   </div>
   <div id="hint"></div>
  </div>
@@ -111,13 +114,13 @@
  <div id="compare"></div><div id="inspectSteps"></div>
  <p id="inspectInfo"></p>
 </dialog>
-<dialog id="preferences">
- <div class="row"><h2 data-zh="偏好设置">Preferences</h2><div class="spacer"></div><button data-dismiss>×</button></div>
+<dialog id="preferences" aria-labelledby="settingsTitle">
+ <div class="row"><h2 id="settingsTitle" data-zh="设置">Settings</h2><div class="spacer"></div><button data-dismiss>×</button></div>
  <div class="row pref"><span data-zh="语言">Language</span><button id="lang">中文</button></div>
  <div class="row pref"><span data-zh="外观">Appearance</span><button id="theme" data-zh="切换深浅色">Toggle theme</button></div>
  <div class="row pref" data-live><label for="planOnly" data-zh="文字和语音先预览，再手动执行">Preview before executing text and speech</label><input id="planOnly" type="checkbox"></div>
- <div class="row pref" data-live><label for="model" data-zh="对话助手">Assistant</label><select id="model"><option value="" data-zh="本地助手">Local assistant</option><option value="astra">GPT-6.3 Astra · 图像规划</option><option value="realtime">OpenAI Realtime</option></select></div>
- <p id="modelInfo" data-live></p>
+ <div class="row pref" data-live><label for="model" data-zh="对话助手">Assistant</label><select id="model"><option value="" data-zh="本地助手">Local assistant</option><option value="astra">GPT-6.3 Astra</option><option value="realtime">OpenAI Realtime</option></select></div>
+ <p id="modelInfo" data-live data-zh="本地指令可离线使用。Astra 会根据画面起草计划，Realtime 语音为可选项。">Local commands work offline. Astra drafts image-grounded plans. Realtime voice is optional.</p>
     <details id="astraConfig" data-live hidden>
       <summary data-zh="GPT-6.3 Astra · 当前画面规划">GPT-6.3 Astra · plan from current view</summary>
       <p data-zh="发送当前仿真图像和你的指令给所选 API。模型只返回受限动作草案。每项动作都会先显示预览，必须手动点「执行」。急停始终在本机响应。API 可能计费。">Robo sends the current simulator image and your prompt to the configured API. Astra can propose only a limited plan. Every plan is preview-only until you press Run. Stop remains local. API charges may apply.</p>

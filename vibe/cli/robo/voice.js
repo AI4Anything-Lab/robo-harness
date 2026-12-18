@@ -42,10 +42,39 @@ function intent(raw, final) {
     )
   )
     return null;
-  if (pause) return { action: "stop", preview };
-  if (/\d|号|第|#/.test(s) || /绿.*红|green.*red/.test(s)) return null;
+  if (pause) {
+    // An explicit emergency stop always wins. A completed conditional can
+    // only be interpreted with the current motion state in dispatch().
+    if (final && /^(?:如果|假如|若|当).+[，,。] *(?:别动|不要动)[。，,] *(?:否则|若否|不然).+/.test(raw.trim()) &&
+        !/急停|停下|停止|暂停|紧急|立刻|马上/.test(raw))
+      return { action: "stop", preview, conditional: true };
+    const rest = raw.trim().replace(/^(?:请|先|立刻|马上|please\s+)*(?:停(?:下来|下|止)?|暂停|急停|等一下|等等|别动|stop|wait|pause|hold on)(?:[，。！？,.!?、：:\s]+|$)/i, "").trim();
+    if (final && rest && rest !== raw.trim() && !/^(?:now|please|马上|立刻|先停)[.!。！]*$/i.test(rest))
+      return { action: "stop", preview, correction: true };
+    return { action: "stop", preview };
+  }
+  if (final && (/[?？]/.test(raw) || /吗|能否|可不可以|^(can|could|would|what|where)\b/.test(raw.toLowerCase())))
+    return null;
+  if (/\d|号|第|#/.test(s)) return null;
   const color = /绿|green/.test(s) ? "green" : /红|red/.test(s) ? "red" : null;
+  const mentions = [...s.matchAll(/绿|green|红|red/g)].map((match) =>
+    /绿|green/.test(match[0]) ? "green" : "red",
+  );
   const stack = /堆|叠|红.*(?:放|到).*绿|\bstack\b|red.*on.*green/.test(s);
+  const fixedStack = /堆|叠|\bstack\b/.test(s);
+  const grasp = /拿起|拿住|抓起|拾起|夹起|抓住|pick up|grasp|take/.test(s);
+  const relation = /上(?:面)?|\bon\b|\bonto\b/.test(s);
+  const transferVerb = /放|移|摆|叠|put|place|move|stack/.test(s);
+  if (mentions.length === 2 && mentions[0] !== mentions[1] && relation && transferVerb) {
+    if (fixedStack && mentions[0] === "red" && mentions[1] === "green")
+      return !final || preview ? { action: "preview", goal: "stack" } : { action: "stack" };
+    const command = { action: "place_on", object: mentions[0], support: mentions[1] };
+    return !final || preview ? { ...command, action: "preview", goal: "place_on" } : command;
+  }
+  if (mentions.length === 1 && color && grasp) {
+    const command = { action: "pick", object: color };
+    return !final || preview ? { ...command, action: "preview", goal: "pick" } : command;
+  }
   const place = /放这|放到这|放在这|放那|(?:put|place).*here/.test(s);
   const hover = /悬停|移到|hover/.test(s);
   const goal = stack ? "stack" : place ? "place" : color || hover ? "hover" : null;
@@ -160,7 +189,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
     if (
       turn.stopPrefix &&
       final &&
-      (!text || ["stack", "place", "hover", "resume"].includes(intent(text, true)?.action))
+      (!text || ["stack", "place", "hover", "resume", "place_on", "pick"].includes(intent(text, true)?.action))
     ) {
       text = turn.stopPrefix;
     }

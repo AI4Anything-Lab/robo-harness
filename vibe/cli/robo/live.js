@@ -23,6 +23,8 @@ const zhLabels = {
   lower: "放下",
   release: "松开",
   retreat: "撤离",
+  withdraw: "竖直撤离并重新观测",
+  reobserve: "重新观测",
   hover: "悬停",
   idle: "待命",
   ready: "已就绪",
@@ -102,7 +104,12 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
   if (partial) return;
   if (cmd?.action === "quiet") return voice.silence();
   if (cmd?.action === "stop") {
-    send("stop", { source, text });
+    if (cmd.conditional && !["running", "stopping", "unconfirmed"].includes(latest.status) &&
+        $("model").value === "astra" && latest.goal !== "sort")
+      return askAstra(text, source);
+    const correction = !!cmd.correction && $("model").value==="astra" && latest.goal!=="sort";
+    send("stop", { source, text, correction });
+    if (correction) return askAstra(text,source,true);
     return;
   }
   const answer = statusAnswer(text);
@@ -112,33 +119,42 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     voice?.speak(answer);
     return true;
   }
+  if (cmd?.action === "resume" && $("model").value === "astra" && latest.interrupted_phase)
+    return askAstra(text,source);
   if (cmd?.action === "resume" && (continuous || latest.manual || $("model").value === "astra")) {
+    showWorkspace(true);
     say(tr("Confirm with Run", "请点击执行确认"));
     return true;
   }
   if ($("model").value === "astra" && ["text", "voice", "realtime"].includes(source)) {
-    askAstra(text, source);
-    return true;
+    return askAstra(text, source);
   }
   if (latest.goal === "sort" && cmd?.action !== "verify") {
     const order = parseOrder(text, latest);
     if (order) send("propose", { ...sortContext(latest), order, source, text });
-    else
-      say(
-        tr(
-          "Name the next package or select it below the camera.",
-          "请说出下一件物品，或点击画面下方的物品。",
+    else {
+      if (source === "text") send("note", { source, text });
+      send("note", {
+        source: "system",
+        text: tr(
+          "Name the next item or select it in the workspace.",
+          "请说出下一件物品，或在执行画面中选择。",
         ),
-      );
-    return !!order;
+      });
+    }
+    return source === "text" || !!order;
   }
   if (!cmd) {
     if (source === "text") {
-      send("note", { source, text });
       if ($("model").value === "realtime") {
-        if (!voice.ask(text)) say(tr("Connect Realtime first.", "请先连接 Realtime。"));
-        return;
+        if (!voice.ask(text)) {
+          say(tr("Connect Realtime first.", "请先连接 Realtime。"));
+          return false;
+        }
+        send("note", { source, text });
+        return true;
       }
+      send("note", { source, text });
     }
     if (source !== "realtime")
       send("note", {
@@ -149,12 +165,14 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
   }
   if (
     (continuous || $("planOnly").checked) &&
-    ["stack", "place", "hover", "resume"].includes(cmd.action)
+    ["stack", "pick", "place_on", "place", "hover", "resume"].includes(cmd.action)
   ) {
     cmd = {
       action: "preview",
-      goal: cmd.action === "resume" ? latest.goal : cmd.action,
+      goal: cmd.action === "resume" ? latest.requested_goal || latest.goal : cmd.action,
       target: cmd.target,
+      object: cmd.object,
+      support: cmd.support,
     };
   }
   send(cmd.action, { ...cmd, text, source });
@@ -278,7 +296,11 @@ function proof(report) {
   const error = report.xy_error_m ?? report.error_m;
   p.className = report.status === "passed" ? "good" : "bad";
   const desc =
-    report.criterion === "stack_objects"
+    report.criterion === "reobserved_target" ? tr("Target reobserved","已重新测量目标")
+    : report.criterion === "visually_held" ? tr("Grasp and hold","抓取并保持")
+    : report.criterion === "observed_table_arrangement" ? tr("Table positions","台面位置互换")
+    : report.criterion === "execution" ? tr("Motion","执行")
+    : report.criterion === "stack_objects"
       ? tr("Stack", "堆叠")
       : report.criterion === "hover"
         ? tr("Hover", "悬停")
@@ -293,6 +315,40 @@ function proof(report) {
         ? " · " + (error * 1000).toFixed(1) + " mm"
         : "");
 }
+function motionHint(f) {
+  if (recording) return tr("Offline replay · no control connection", "离线回放 · 无控制连接");
+  if (f.status === "unconfirmed")
+    return tr("Stop unconfirmed. Close this session.", "停止未确认，请关闭会话。");
+  if (f.locked)
+    return f.problem || tr("Reset the scene before the next run.", "请重置场景再执行下一次抓取。");
+  if (f.status === "running")
+    return tr("Press Esc or click the frame to interrupt.", "按 Esc 或点击画面接管。");
+  if (f.alternate_approach && f.status === "failed")
+    return tr("Approach stalled. Inspect the scene and preview a 90° wrist turn before resuming.",
+      "接近时卡滞，已停机。检查现场后，点「预览恢复」查看旋转 90° 的抓取路线。");
+  if (f.problem) return f.problem;
+  if (f.alternate_approach && f.status === "preview")
+    return tr("Check the 90° wrist turn. Press Run to resume the exchange.",
+      "请检查旋转 90° 后的抓取路径。点击「执行」继续互换。");
+  if (f.recovery)
+    return tr("Grasp interrupted. Confirm a vertical lift before transfer.", "抓取已中断。确认后先竖直试提，验收通过再转运。");
+  if (f.goal === "reobserve" && f.status === "preview")
+    return tr("Confirm a vertical retreat to measure the hidden block again.", "确认后先竖直撤离，再重新测量被遮挡的方块。");
+  if (f.interrupted_phase && f.status === "stopped")
+    return tr("Stopped during ", "中断于") + label(f.interrupted_phase);
+  if (f.held && f.goal === "pick")
+    return tr("Holding " + targetName(f.held) + ". Give the next placement instruction.",
+      "已夹持" + targetName(f.held) + "。请继续指定放置目标。");
+  if (f.requested_goal === "swap" && f.status === "preview")
+    return tr("Check both destinations. Press Run to confirm the plan.", "请核对两个目标位置，点击「执行」确认计划。");
+  if (f.stage < f.stages && f.status === "preview")
+    return tr("Move the blocker aside and measure again before picking.", "先移开遮挡物，重新测量后再规划抓取。");
+  if (view !== "rgb")
+    return tr("Click a number to preview · Drag to orbit · Pick a free spot in Top",
+      "点击编号预览悬停 · 拖动旋转 · 在俯视图点选空位放置红块");
+  return tr("Click a block to preview a hover. Click a clear spot inside the dashed line to place red.",
+    "点方块预览悬停，点虚线内的空位预览放置红块。");
+}
 function panel(f) {
   $("state").textContent = label(f.status);
   $("state").className = ["unconfirmed", "failed"].includes(f.status) ? "bad" : "";
@@ -301,34 +357,36 @@ function panel(f) {
   $("targets").textContent = ["red", "green"]
     .map((c) => (f.overlay[c] ? "● " : "○ ") + targetName(c))
     .join("    ");
-  $("plan").textContent =
-    f.goal === "stack"
-      ? tr("Stack red on green", "红块叠到绿块上")
-      : f.goal === "place"
-        ? tr("Move red to the marker", "把红块放到标记处")
-        : f.selected === "red"
-          ? tr("Hover over red", "悬停在红块上方")
-          : tr("Hover over green", "悬停在绿块上方");
-  const busy = f.status === "running";
-  $("hint").textContent = recording
-    ? tr("Offline replay · no control connection", "离线回放 · 无控制连接")
-    : f.status === "unconfirmed"
-      ? tr("Stop unconfirmed. Close this session.", "停止未确认，请关闭会话。")
-      : busy
-        ? tr("Press Esc or click the frame to interrupt.", "按 Esc 或点击画面接管。")
-        : f.locked
-          ? tr("Reset the scene before the next run.", "请重置场景再执行下一次抓取。")
-          : tr(
-              "Click a block to preview a hover. Click a clear spot inside the dashed line to place red.",
-              "点方块预览悬停，点虚线内的空位预览放置红块。",
-            );
-  if (view !== "rgb" && !busy && !recording && !f.locked)
-    $("hint").textContent = tr(
-      "Click a number to preview · Drag to orbit · Pick a free spot in Top",
-      "点击编号预览悬停 · 拖动旋转 · 在俯视图点选空位放置红块",
+  if (f.goal === "stack") $("plan").textContent = tr("Stack red on green", "红块叠到绿块上");
+  else if (f.goal === "place")
+    $("plan").textContent = tr(
+      "Move " + targetName(f.selected) + " to the marker",
+      "把" + targetName(f.selected) + "放到标记处",
     );
+  else if (f.goal === "pick")
+    $("plan").textContent = tr(
+      "Pick up " + targetName(f.selected) + " and hold",
+      "拿起并保持" + targetName(f.selected),
+    );
+  else if (f.goal === "place_on")
+    $("plan").textContent = tr(
+      "Place " + targetName(f.object || f.selected) + " on " + targetName(f.support),
+      "把" + targetName(f.object || f.selected) + "放到" + targetName(f.support) + "上",
+    );
+  else $("plan").textContent = tr(
+    "Hover over " + f.selected,
+    "悬停在" + (f.selected === "red" ? "红" : "绿") + "块上方",
+  );
+  if (f.requested_goal==="swap")
+    $("plan").textContent = tr("Swap table positions","互换台面位置")+" · "+f.stage+"/"+f.stages+" · "+targetName(f.object);
+  if (f.goal === "reobserve")
+    $("plan").textContent = tr("Withdraw and reobserve ", "竖直撤离后重新测量") + targetName(f.object);
+  if (f.goal_count > 1)
+    $("plan").textContent = tr("Goal ", "目标 ") + f.goal_index + "/" + f.goal_count + " · " + $("plan").textContent;
+  const busy = f.status === "running";
+  $("hint").textContent = motionHint(f);
   $("track").replaceChildren(
-    ...(f.goal === "hover" ? ["hover"] : phases).map((phase, n) => {
+    ...(f.phases?.length ? f.phases : f.goal === "hover" ? ["hover"] : phases).map((phase, n) => {
       const i = document.createElement("i");
       if (f.status === "passed" || (busy && n < f.step)) i.className = "done";
       else if (busy && phase === f.phase) i.className = "moving";
@@ -337,11 +395,14 @@ function panel(f) {
     }),
   );
   $("go").textContent = f.status === "stopped" ? tr("Resume", "继续") : tr("Run", "执行");
-  $("go").disabled = busy || f.locked || offline;
+  $("go").disabled = busy || f.locked || offline || f.status==="rejected" || (f.manual && f.status!=="preview") || (f.held && f.goal === "pick");
   $("verify").disabled = busy || offline;
   $("preview").disabled = f.locked || offline;
   proof(f.checks);
   sortingPanel(f);
+  if (f.alternate_approach)
+    $("preview").querySelector("span").textContent = tr("Preview recovery", "预览恢复");
+  syncComposer();
 }
 function log(e) {
   const div = document.createElement("div");
@@ -356,9 +417,9 @@ function log(e) {
       : "") + label(e.text);
   if (["fault", "unconfirmed", "rejected"].includes(e.kind)) {
     msg.className = "bad";
-    say(e.text);
+    say("");
   }
-  if (e.kind === "input" || e.kind === "note") say(e.source === "playback" ? "" : label(e.text));
+  if (e.kind === "input") say("");
   div.append(t, b, msg);
   $("feed").prepend(div);
   if ($("feed").childElementCount > 60) $("feed").lastChild.remove();
@@ -372,6 +433,18 @@ function receive(e) {
     loadScene(e.geometry);
     return;
   }
+  if (pending && e.kind === "rejected") {
+    pending = keepDraft = false;
+    syncComposer();
+  }
+  // Open once for a new plan. A later phase must respect a manually closed panel.
+  if (
+    !recording &&
+    (["preview", "proposed", "review_paused", "unconfirmed"].includes(e.kind) ||
+      (e.kind === "command" && !runCard && latest?.status !== "running") ||
+      (e.kind === "frame" && e.status === "running" && latest?.status !== "running"))
+  )
+    showWorkspace(true);
   revision = e.revision;
   recordEvidence(e);
   chatEvent(e);
@@ -385,7 +458,7 @@ function receive(e) {
   if (e.kind === "verified" || e.kind === "audit") proof(e.checks);
   if (["stopping", "connected", "command"].includes(e.kind)) $("ack").textContent = "";
   if (e.kind === "stopped" && e.acknowledged && astraAfterStop) {
-    confirmAstraStop();
+    confirmAstraStop(e);
   }
   if (e.kind === "unconfirmed" && astraAfterStop) {
     astraAfterStop = null;
@@ -421,7 +494,13 @@ function language() {
     node.textContent = tr(node.dataset.en, node.dataset.zh);
   });
   $("lang").textContent = tr("中文", "EN");
-  $("words").placeholder = tr("Try “hover over block 2”", "试试「悬停在 2 号上方」");
+  if (!nativeAstra())
+    $("modelInfo").textContent = tr(
+      "Local commands work offline. Astra is available in the Mac app.",
+      "本地指令可离线使用。Astra 可在 Mac App 中使用。",
+    );
+  $("words").placeholder = tr("Enter a task…", "输入任务…");
+  translateControls();
   $("privacy").textContent = tr("Saved locally  ·  Esc to stop", "自动保存在本机  ·  Esc 停止");
   $("assistant").querySelector("span").textContent =
     $("model").selectedOptions[0].textContent.split(" · ")[0];
@@ -453,16 +532,18 @@ function live() {
   });
   $("muteMic").onclick = () => voice.close();
   $("words").oninput = () => {
+    syncComposer();
     if (astraRequest || astraAfterStop) cancelAstra(false);
     const cmd = intent($("words").value, false);
-    setDraft(cmd?.action === "preview" ? cmd : null);
+    // Typing is never a preview request. Only mark provisional targets in an open view.
+    setDraft(!$("workspace").hidden && cmd?.action === "preview" ? cmd : null);
   };
   ws.onmessage = (e) => {
     receive(JSON.parse(e.data));
-    $("stop").disabled = !latest;
   };
   ws.onclose = (e) => {
     offline = true;
+    syncComposer();
     cancelAstra(false);
     voice.close();
     say(
@@ -489,8 +570,12 @@ function live() {
   });
   $("preview").onclick = () => {
     override();
-    if (latest.goal === "sort") return send("preview");
-    send("preview", { goal: "stack" });
+    if (!latest || pending || offline) return;
+    if (latest.alternate_approach)
+      return send("preview", {goal:"resume", frame:latest.frame, text:tr("Preview recovery","预览恢复")});
+    if (latest.goal === "sort")
+      return send("preview", { text: tr("Preview the next pick", "预览下一件抓取") });
+    send("preview", { goal: "stack", text: tr("Preview a stack", "预览堆叠路径") });
     switchView("detail");
   };
   $("go").onclick = () => {
@@ -518,10 +603,11 @@ function live() {
   document.querySelector("form").onsubmit = (e) => {
     e.preventDefault();
     const text = $("words").value.trim();
-    if (!text) return;
-    $("words").value = "";
+    if (!text || !latest || offline || pending) return;
     override();
-    dispatch(intent(text, true), text, "text");
+    // A configuration prompt can decline the message before it reaches the assistant.
+    if (dispatch(intent(text, true), text, "text") !== false) $("words").value = "";
+    syncComposer();
   };
   window.addEventListener("pagehide", () => {
     voice.close();
@@ -590,7 +676,8 @@ function replay(events) {
     seek(+scrub.value);
   };
   scrub.min = events.find((e) => e.kind === "frame")?.time || 0;
-  seek(+scrub.min);
+  // A library entry opens on its outcome. A standalone replay starts at the first frame.
+  seek(recording.hasAttribute("data-history") ? end : +scrub.min);
 }
 initWorkspace();
 language();

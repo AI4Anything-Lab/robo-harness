@@ -77,6 +77,7 @@ class Stream:
         self.wake = asyncio.Event()
         self.overflow = False
         self.size = 0
+        self.recording_full = False
 
     def publish(self, event: dict[str, Any]) -> None:
         if self.overflow:
@@ -90,12 +91,25 @@ class Stream:
                 self.pending.append((False, data))
                 self.wake.set()
             return
-        self.size += len(data) + 1
-        if self.size > _MAX_BYTES or len(self.pending) >= _MAX_EVENTS:
+        if len(self.pending) >= _MAX_EVENTS:
             self.overflow = True
         else:
-            self.log.write(data + "\n")
-            self.log.flush()
+            size = len(data.encode("utf-8")) + 1
+            if not self.recording_full and self.size + size <= _MAX_BYTES:
+                self.size += size
+                self.log.write(data + "\n")
+                self.log.flush()
+            elif not self.recording_full:
+                self.recording_full = True
+                notice = {
+                    **{
+                        k: event[k] for k in ("revision", "frame", "time") if k in event
+                    },
+                    "kind": "note",
+                    "source": "system",
+                    "text": "Recording full. Live control continues. 后续画面不再录制，仍可继续操作。",
+                }
+                self.pending.append((False, json.dumps(notice)))
             self.pending.append((frame, data))
         self.wake.set()
 
@@ -108,7 +122,7 @@ class Stream:
                     _, data = self.pending.popleft()
                     await ws.send(data)
                 if self.overflow:
-                    await ws.close(1008, "Recording or backlog limit reached")
+                    await ws.close(1008, "Control connection backlog limit reached")
                     return
         except ConnectionClosed:
             return
@@ -145,7 +159,7 @@ class Session:
             if data is not None:
                 body = page().replace(
                     "<!-- recording -->",
-                    '<script id="recording" type="application/json">['
+                    '<script id="recording" data-history type="application/json">['
                     + ",".join(data.decode().splitlines()).replace("<", r"\u003c")
                     + "]</script>",
                 )
@@ -223,7 +237,11 @@ class Session:
         def publish(event: dict[str, Any]) -> None:
             nonlocal scene_ready
             if self.library:
+                current = self.library.current
+                before = (current.started, current.title)
                 self.library.observe(event)
+                if before != (current.started, current.title):
+                    stream.publish(self.library.snapshot())
             if event["kind"] == "frame" and self.scene == "Stack":
                 simulation = self.sim.camera.display_simulation()
                 model = simulation.model._model

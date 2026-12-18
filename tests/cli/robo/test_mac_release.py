@@ -80,7 +80,11 @@ Load command 3
     "output,exit_code",
     [
         ("Robo ready wide 1203 en ready", 0),
-        ("Robo validation passed stop_ms=40 hover_mm=1.00", 1),
+        ("Robo validation passed stop_ms=40 place_error_mm=1.00", 1),
+        ("Robo validation passed stop_ms=40 place_error_mm=25.00 stages=2", 0),
+        ("Robo validation passed stop_ms=1501 place_error_mm=1.00 stages=2", 0),
+        ("Robo validation passed stop_ms=40 place_error_mm=NaN stages=2", 0),
+        ("Robo validation passed stop_ms=40 place_error_mm=1.00 stages=1", 0),
     ],
 )
 def test_startup_alone_or_failed_shutdown_cannot_pass(
@@ -94,6 +98,16 @@ def test_startup_alone_or_failed_shutdown_cannot_pass(
     monkeypatch.setattr(release.subprocess, "run", run)
     with pytest.raises((SystemExit, subprocess.CalledProcessError)):
         release.verify_app(tmp_path / "Robo.app", signed=False)
+
+
+def test_full_simulator_self_test_is_accepted(monkeypatch, tmp_path):
+    output = "Robo validation passed stop_ms=40 place_error_mm=1.00 stages=2"
+
+    def run(args, **kwargs):
+        return subprocess.CompletedProcess(args, 0, output)
+
+    monkeypatch.setattr(release.subprocess, "run", run)
+    assert release.verify_app(tmp_path / "Robo.app", signed=False) == output
 
 
 @pytest.mark.parametrize(("signed", "dirty"), [(False, False), (True, True)])

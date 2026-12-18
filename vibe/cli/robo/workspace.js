@@ -5,6 +5,9 @@ let library = null,
   editing = false,
   picked = null;
 const icons = {
+  panel: "M3 4h18v16H3ZM15 4v16",
+  list: "M8 6h13M8 12h13M8 18h13M3 6h.5M3 12h.5M3 18h.5",
+  wave: "M3 10v4m4-8v12m5-15v18m5-14v10m4-7v4",
   new: "M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7M10 14l-1 3 3-1 10-10-2-2Z",
   search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M16 16l6 6",
   split: "M3 4h18v16H3ZM9 4v16",
@@ -34,6 +37,106 @@ function glyph(name) {
     icons[name] +
     '"/></svg>';
   return i;
+}
+// The simulator stays connected while the conversation owns the full window.
+function showWorkspace(open) {
+  const visible = !!recording || open;
+  document.body.classList.remove("reveal");
+  $("workspace").hidden = !visible;
+  document.body.classList.toggle("execution", visible);
+  $("showStage").setAttribute("aria-expanded", String(visible));
+  if (!visible) {
+    setLog(false);
+    focusWorkspace(false);
+  }
+  syncActivity();
+}
+function setLog(open) {
+  if (open) showWorkspace(true);
+  $("log").hidden = !open;
+  $("toggleLog").setAttribute("aria-expanded", String(open));
+}
+function focusWorkspace(focus) {
+  document.body.classList.toggle("focus", focus);
+  $("expand").setAttribute("aria-pressed", String(focus));
+}
+function syncActivity() {
+  const moving = !recording && !offline && ["running", "stopping"].includes(latest?.status);
+  document.body.classList.toggle("moving", moving);
+  const status = $("composerStatus");
+  const summary =
+    !latest || offline || pending || recording || !$("workspace").hidden
+      ? ""
+      : moving
+        ? tr("In motion", "机械臂执行中") + " · " + label(latest.phase)
+        : latest.proposal
+          ? tr("Review the sorting order", "请确认分拣顺序")
+          : latest.status === "preview"
+            ? tr("Ready for review", "计划待确认")
+            : latest.status === "stopped"
+              ? $("ack").textContent || label("stopped")
+              : latest.status === "unconfirmed"
+                ? tr("Stop unconfirmed", "尚未确认停止")
+                : "";
+  status.hidden = !summary;
+  const text = status.querySelector("span");
+  if (text.textContent !== summary) text.textContent = summary;
+}
+function syncComposer() {
+  const ready = !!latest && !pending && !offline && !recording;
+  $("submit").disabled = !ready || !$("words").value.trim();
+  $("scene").disabled = !ready || !library || busy();
+  $("new").disabled = !ready || busy();
+  $("reset").disabled = !ready || busy();
+  $("hover").disabled = $("choose").disabled = !ready || latest.locked;
+  $("arrange").disabled = !ready || busy();
+  $("title").disabled = !library || !ready || busy();
+  $("pin").disabled = !library || !ready;
+  $("stop").disabled = !ready;
+  syncActivity();
+  $("mode").classList.toggle("online", ready);
+  $("mode").classList.toggle("offline", offline);
+  if (!recording) {
+    const connection = offline
+      ? tr("Disconnected", "已断开")
+      : ready
+        ? tr("Local simulation", "本地仿真")
+        : tr("Preparing simulation…", "仿真准备中…");
+    if ($("connection").textContent !== connection) $("connection").textContent = connection;
+  }
+}
+function translateControls() {
+  const labels = {
+    sidebar: tr("Toggle sidebar", "切换侧边栏"),
+    expand: tr("Toggle focus view", "切换画面大小"),
+    showStage: tr("Toggle workspace", "显示或收起执行画面"),
+    pin: tr("Pin task", "置顶任务"),
+    pastPin: tr("Pin task", "置顶任务"),
+    toggleLog: tr("Events", "事件记录"),
+    closeLog: tr("Close events", "关闭事件记录"),
+    audio: tr("Voice settings", "语音设置"),
+    shortcuts: tr("Commands", "任务指令"),
+    reset: tr("Reset scene", "重置场景"),
+    words: tr("Instruction", "给机器人的任务"),
+    submit: tr("Send task", "发送任务"),
+    scene: tr("Task scene", "任务场景"),
+    new: tr("New task", "新任务"),
+    settings: tr("Settings", "设置"),
+    palette: tr("Search & commands", "搜索与命令"),
+  };
+  for (const [id, title] of Object.entries(labels)) {
+    $(id).title = title;
+    $(id).setAttribute("aria-label", title);
+  }
+  for (const b of document.querySelectorAll("[data-dismiss]"))
+    if (b.textContent === "×") b.setAttribute("aria-label", tr("Close", "关闭"));
+  $("assistant").title = tr("Assistant settings", "助手设置");
+  $("messages").setAttribute("aria-label", tr("Conversation", "任务对话"));
+  $("past").title = tr("Task replay", "任务回放");
+  $("scrub").setAttribute("aria-label", tr("Replay time", "回放时间"));
+  $("play").setAttribute("aria-label", tr("Play or pause", "播放或暂停"));
+  $("workspace").setAttribute("aria-label", tr("Workspace", "执行画面"));
+  syncComposer();
 }
 function switchView(name) {
   view = scene ? name : "rgb";
@@ -72,7 +175,7 @@ function message(text, type = "assistant") {
   item.append(document.createTextNode(text));
   const area = $("messages");
   const follow = area.scrollHeight - area.clientHeight - area.scrollTop < 80 || type === "user";
-  area.classList.add("talking");
+  document.body.classList.add("talking");
   $("chat").append(item);
   if (follow) area.scrollTop = area.scrollHeight;
   return item;
@@ -80,11 +183,23 @@ function message(text, type = "assistant") {
 function resetChat() {
   resetEvidence();
   setDraft(null);
-  $("messages").classList.remove("talking");
+  document.body.classList.remove("talking");
   $("chat").replaceChildren();
   $("feed").replaceChildren();
   $("ack").textContent = "";
   say("");
+}
+function eventProblem(e) {
+  const hidden = /^Cannot isolate (milk|can|cereal|bread) in RGB-D/.exec(e.text);
+  if (!hidden) return e.text;
+  const name = itemName(hidden[1]);
+  const fallback = latest?.proposal
+    ? tr("Discard this order to try another item.", "请撤销这次改序，换一件先抓。")
+    : tr("Choose a different item or reset the scene.", "请换一件物品或重置场景。");
+  return (
+    tr("The camera cannot identify " + name + ". ", "当前画面里无法单独识别" + name + "。") +
+    fallback
+  );
 }
 function chatEvent(e) {
   if (e.scene === "PickPlaceAll") {
@@ -114,15 +229,6 @@ function chatEvent(e) {
         : e.text,
       "user",
     );
-    if (
-      library &&
-      !["stop", "resume", "reset", "verify"].includes(e.action) &&
-      !library.items.find((t) => t.id === library.current)?.title &&
-      ["voice", "text", "realtime"].includes(e.source)
-    ) {
-      library.items.find((t) => t.id === library.current).title = e.text.slice(0, 72);
-      renderTasks();
-    }
   }
   if (
     e.kind === "note" &&
@@ -133,7 +239,26 @@ function chatEvent(e) {
   if (e.kind === "note" && e.source === "system") message(e.text);
   if (e.kind === "note" && e.source === "model" && !consumeAstraEcho(e.text))
     message(e.text, "assistant");
-  if (e.kind === "preview")
+  if (e.kind === "preview" && e.alternate_approach)
+    message(tr("The exchange still uses both original locations. Confirm a 90° wrist turn before approaching ",
+      "保留交换前的两个位置。确认后将抓取方向旋转 90°，重新接近") + targetName(e.object));
+  if (e.kind === "preview" && e.after?.length) {
+    const later = e.after.map(item => item.action === "pick"
+      ? tr("pick and hold ", "拿起并保持") + targetName(item.object)
+      : tr("place ", "把") + targetName(item.object) + tr(" on ", "放到") + targetName(item.support) + tr("", "上"));
+    message(tr("Confirm all goals · exchange and verify table positions → ", "确认全部目标 · 互换并验收两个位置 → ") + later.join(" → "));
+  } else if (e.kind === "preview" && e.text === "reobserve")
+    message(tr("Withdraw vertically with open fingers, remeasure, then replan the confirmed goal.", "确认后先张开夹爪竖直撤离，重新看到目标后再规划抓取。"));
+  else if (e.kind==="preview" && e.alternate_approach) return;
+  else if (e.kind==="preview" && e.requested_goal==="swap")
+    message(tr("I saved both starting points. I’ll move one block aside, swap positions and check both blocks on the table.","已记住两个起点。确认后先腾出空位，逐次换位，再核对两个方块是否都在桌面上的目标位置。"));
+  else if(e.kind==="preview" && e.recovery)
+    message(tr("I’ll verify a vertical lift before continuing.","确认后先竖直试提，验证夹持后再继续。"));
+  else if(e.kind==="preview" && e.text==="pick")
+    message(tr("Ready to lift and hold ","确认后将拿起并保持夹持")+targetName(e.object));
+  else if(e.kind==="preview" && e.stages>1)
+    message(tr("First move the blocker aside and remeasure, then continue.","确认后先移开遮挡物，再重新测量并继续。"));
+  else if (e.kind === "preview")
     message(
       e.text === "hover"
         ? tr(
@@ -154,9 +279,10 @@ function chatEvent(e) {
     message(tr("Stop confirmed at cycle ", "已确认停止，控制周期 ") + e.cycle, "event");
   if (e.kind === "verified") {
     proof(e.checks);
-    message($("proof").textContent, e.text === "passed" ? "good" : "bad");
+    const goal = e.goal_count > 1 ? tr("Goal ", "目标 ") + e.goal_index + "/" + e.goal_count + " · " : "";
+    message(goal+(e.stages>1 ? tr("Stage ","阶段 ")+e.stage+"/"+e.stages+" · " : "")+$("proof").textContent, e.text === "passed" ? "good" : "bad");
   }
-  if (["rejected", "unconfirmed", "fault"].includes(e.kind)) message(e.text, "bad");
+  if (["rejected", "unconfirmed", "fault"].includes(e.kind)) message(eventProblem(e), "bad");
   if (e.kind === "connected" && $("chat").children.length)
     message(tr("Scene reset", "场景已重置"), "event");
 }
@@ -174,7 +300,7 @@ function statusAnswer(text) {
   const criteria =
     /^(?:验收标准(?:是什么)?|怎么验收|(?:what are the )?(?:verification )?criteria)$/i.test(text);
   const progress =
-    /^(?:请问)?(?:现在|目前|当前)?(?:状态|进度|什么情况|到哪(?:儿|里)?了?|在做什么|哪一步了?|怎么样|完成了吗|顺序(?:是什么)?|下一件是什么|任务进度|进度如何|进度怎么样)$/.test(
+    /^(?:请问)?(?:你|机械臂|机器人)?(?:现在|目前|当前)?(?:状态|进度|什么情况|到哪(?:儿|里)?了?|(?:正?在)(?:做|干)什么|哪一步了?|怎么样|完成了吗|顺序(?:是什么)?|下一件是什么|任务进度|进度如何|进度怎么样)$/.test(
       text,
     ) ||
     /^(?:(?:what(?:'s| is) (?:the )?)?(?:current )?(?:status|progress|order)|what are you doing(?: now)?)$/i.test(
@@ -231,11 +357,15 @@ function statusAnswer(text) {
       );
     }
   }
+  if (progress && f.status === "running") {
+    const stage = f.stages > 1 ? f.stage + "/" + f.stages + " · " : "";
+    return stage + $("plan").textContent + " · " + label(f.phase) + " · F" + f.frame;
+  }
   if (progress)
     return [
       $("plan").textContent,
       label(f.status),
-      label(f.phase),
+      label(f.interrupted_phase || f.phase),
       $("targets").textContent,
       $("xyz").textContent,
       $("proof").textContent,
@@ -270,25 +400,37 @@ function openTask(t) {
   if (busy()) return say(tr("Stop motion first", "请先停止机械臂"));
   picked = t;
   voice?.close();
-  $("pastTitle").textContent = titleFor(t);
+  document.body.classList.remove("reveal");
+  $("pastTitle").title = $("pastTitle").textContent = titleFor(t);
   $("pastPin").setAttribute("aria-pressed", t.pinned);
-  $("past").src = location.pathname + "/history/" + t.id;
+  // The sandboxed recording cannot read the main window's preferences.
+  const theme = document.documentElement.classList.contains("light") ? "light" : "dark";
+  $("past").src =
+    location.pathname + "/history/" + t.id + "#" + document.documentElement.lang + "/" + theme;
   $("history").showModal();
 }
 function renderTasks() {
   if (!library) return;
   const active = library.items.find((t) => t.id === library.current);
-  $("title").textContent = titleFor(active);
+  $("title").textContent =
+    active.title || (active.started ? titleFor(active) : tr("New task", "新任务"));
+  $("title").title = $("title").textContent + " · " + tr("Rename task", "重命名任务");
+  $("scene").value = active.scene;
   $("pin").setAttribute("aria-pressed", active.pinned);
-  const previous = library.items.filter((t) => t.id !== library.current);
+  const previous = library.items.filter((t) => t.id !== library.current && t.started !== false);
+  const visible =
+    active.started || active.title || active.pinned ? [active, ...previous] : previous;
+  $("recents").hidden = !visible.length;
   $("tasks").replaceChildren(
-    ...[active, ...previous].map((t) => {
+    ...visible.map((t) => {
       const b = document.createElement("button");
       const s = document.createElement("span");
       s.textContent = titleFor(t);
       b.title =
         s.textContent + " · " + label(t.status) + " · " + new Date(t.created).toLocaleString();
       b.append(glyph(t.pinned ? "star" : "task"), s);
+      b.setAttribute("aria-label", b.title);
+      if (t.id === library.current) b.setAttribute("aria-current", "page");
       b.classList.toggle("here", t.id === library.current);
       b.onclick = () => openTask(t);
       return b;
@@ -296,25 +438,34 @@ function renderTasks() {
   );
 }
 function indexTasks(data) {
-  pending = false;
-  if (library?.current !== data.current) {
+  const changed = library?.current !== data.current;
+  if (changed) {
+    pending = false;
+    showWorkspace(false);
+    document.body.classList.remove("reveal", "sorting");
+    $("sortPanel").hidden = true;
+    $("arrange").hidden = true;
+    $("pinRed").hidden = $("pinGreen").hidden = true;
     voice?.close();
     cancelAstra(false);
     resetAstraConversation();
     resetChat();
     revision = 0;
-    shown = latest = null;
+    photo = shown = latest = null;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     imageId++;
-    pending = false;
+    switchView("rgb");
     $("loading").hidden = false;
-    $("words").value = "";
+    if (library && !keepDraft) $("words").value = "";
+    keepDraft = false;
     $("stop").disabled = true;
   }
   library = data;
   document.querySelectorAll("[data-library]").forEach((n) => (n.hidden = false));
   renderTasks();
+  syncComposer();
 }
-function editTask(rename = false, base = null) {
+function editTask(rename = false, base = null, preserveDraft = false) {
   if (!library || busy() || !latest)
     return say(
       tr(
@@ -323,6 +474,7 @@ function editTask(rename = false, base = null) {
       ),
     );
   editing = rename;
+  $("edit").dataset.preserveDraft = String(preserveDraft);
   $("editHeading").textContent = rename
     ? tr("Rename task", "重命名任务")
     : tr("New task", "新建任务");
@@ -339,6 +491,33 @@ function editTask(rename = false, base = null) {
   $("taskTitle").focus();
   $("taskTitle").select();
 }
+let keepDraft = false;
+function startTask(data, preserve = false) {
+  if (!library || busy() || !latest || offline || ws?.readyState !== WebSocket.OPEN) return;
+  keepDraft = preserve;
+  voice.close();
+  cancelAstra(false);
+  studio({ studio: "new", target: library.current, ...data });
+  pending = true;
+  showWorkspace(false);
+  document.body.classList.remove("reveal");
+  $("loading").hidden = true;
+  $("go").disabled = $("verify").disabled = $("preview").disabled = true;
+  syncComposer();
+}
+function changeScene() {
+  const choice = $("scene").value;
+  const current = library?.items.find((t) => t.id === library.current);
+  if (!current || choice === current.scene) return;
+  $("scene").value = current.scene;
+  if (busy() || !latest || offline) return;
+  // A scene is a new simulator, never a relabeling of an active run.
+  if ($("chat").childElementCount || current.title || current.pinned || latest.status !== "ready") {
+    editTask(false, { scene: choice, seed: choice === "Stack" ? 1203 : 2702 }, true);
+    return;
+  }
+  startTask({ scene: choice, seed: choice === "Stack" ? 1203 : 2702 }, true);
+}
 function applyTask() {
   if (!editing && (!$("number").checkValidity() || !$("number").value))
     return $("number").reportValidity();
@@ -346,24 +525,22 @@ function applyTask() {
   const title = $("taskTitle").value.trim();
   if (editing && !title) return;
   $("edit").close();
-  if (!editing) {
-    voice.close();
-    $("words").value = "";
+  if (editing) {
+    studio({ studio: "rename", target: library.current, title });
+    return;
   }
-  studio({
-    studio: editing ? "rename" : "new",
-    target: library.current,
-    title,
-    seed: +$("number").value,
-    scene: $("sceneChoice").value,
-    order:
-      $("sceneChoice").value === "PickPlaceAll" ? JSON.parse($("sceneChoice").dataset.order) : null,
-  });
-  if (!editing) {
-    pending = true;
-    $("loading").hidden = false;
-    $("go").disabled = true;
-  }
+  startTask(
+    {
+      title,
+      seed: +$("number").value,
+      scene: $("sceneChoice").value,
+      order:
+        $("sceneChoice").value === "PickPlaceAll"
+          ? JSON.parse($("sceneChoice").dataset.order)
+          : null,
+    },
+    $("edit").dataset.preserveDraft === "true",
+  );
 }
 function preferences(voiceOpen = false) {
   const dialog = $("preferences");
@@ -378,7 +555,9 @@ function preferences(voiceOpen = false) {
   }
 }
 function toggleSidebar() {
-  if (innerWidth <= 930) document.body.classList.toggle("reveal");
+  if (document.body.classList.contains("focus")) focusWorkspace(false);
+  if (innerWidth <= 930 || document.body.classList.contains("execution"))
+    document.body.classList.toggle("reveal");
   else document.body.classList.toggle("collapsed");
 }
 function commandMenu() {
@@ -397,12 +576,21 @@ function commandMenu() {
       latest?.goal === "sort" ? tr("Check bins", "检查分区") : tr("Check stack", "检查堆叠"),
       () => $("verify").click(),
     ],
-    [tr("Camera", "相机"), () => switchView("rgb")],
-    [tr("Preferences", "偏好设置"), () => preferences()],
+    [
+      tr("Camera", "相机"),
+      () => {
+        showWorkspace(true);
+        switchView("rgb");
+      },
+    ],
+    [tr("Settings", "设置"), () => preferences()],
     [tr("Reset scene", "重置场景"), () => $("reset").click()],
   ];
   if (library) list.unshift([tr("New task", "新建任务"), () => editTask()]);
-  for (const t of library?.items || []) list.push([titleFor(t), () => openTask(t)]);
+  for (const t of library?.items || []) {
+    if (t.started !== false || t.id === library.current)
+      list.push([titleFor(t), () => openTask(t)]);
+  }
   let index = 0;
   function filter() {
     index = 0;
@@ -446,7 +634,7 @@ function nativeAction(action) {
     if (!recording) $("stop").click();
     return;
   }
-  if (document.querySelector("dialog[open]")) return;
+  if (recording || document.querySelector("dialog[open]")) return;
   if (action === "new" && library) editTask();
   if (action === "commands" && !recording) commandMenu();
   if (action === "settings") preferences();
@@ -455,13 +643,30 @@ function nativeAction(action) {
 function initWorkspace() {
   document.querySelectorAll("[data-icon]").forEach((i) => i.replaceWith(glyph(i.dataset.icon)));
   document.body.classList.toggle("review", !!recording);
-  $("tasks").textContent = recording ? "" : tr("Current session", "当前会话");
-  $("tasks").style.paddingInline = "5px";
+  showWorkspace(!!recording);
   $("sidebar").onclick = toggleSidebar;
-  $("current").onclick = () => {
-    document.body.classList.remove("reveal");
-    $("words").focus();
-  };
+  $("scene").onchange = changeScene;
+  $("showStage").onclick = () => showWorkspace($("workspace").hidden);
+  $("arrange").onclick = $("composerStatus").querySelector("button").onclick = () =>
+    showWorkspace(true);
+  $("preferences").addEventListener("close", () => {
+    $("astraKey").value = "";
+    $("key").value = "";
+  });
+  // A modal makes the header inert. Keep the same stop action within reach.
+  if (!recording) {
+    for (const dialog of document.querySelectorAll("dialog")) {
+      const stop = $("stop").cloneNode(true);
+      stop.removeAttribute("id");
+      stop.className = "dialog-stop";
+      stop.disabled = false;
+      stop.onclick = () => {
+        $("stop").click();
+        dialog.close();
+      };
+      dialog.append(stop);
+    }
+  }
   $("new").onclick = () => editTask();
   $("title").onclick = () => library && editTask(true);
   $("pin").onclick = () => studio({ studio: "pin", target: library.current });
@@ -485,9 +690,9 @@ function initWorkspace() {
   };
   $("palette").onclick = $("shortcuts").onclick = commandMenu;
   $("toggleLog").onclick = $("closeLog").onclick = () => {
-    $("log").hidden = !$("log").hidden;
+    setLog($("log").hidden);
   };
-  $("expand").onclick = () => document.body.classList.toggle("focus");
+  $("expand").onclick = () => focusWorkspace(!document.body.classList.contains("focus"));
   $("settings").onclick = $("assistant").onclick = () => preferences();
   $("audio").onclick = () => preferences(true);
   $("theme").onclick = () => {
@@ -505,35 +710,25 @@ function initWorkspace() {
     nativeAstra()?.postMessage({ action: "clear", id });
     $("astraStatus").textContent = tr("Removing key…", "正在移除 Key…");
   };
-  $("modelInfo").textContent = tr(
-    "Local commands work offline. Astra drafts image-grounded plans. Realtime voice is optional.",
-    "本地指令可离线使用。Astra 会根据画面起草计划，Realtime 语音为可选项。",
-  );
+  if (!nativeAstra()) $("model").querySelector('[value="astra"]').disabled = true;
   $("model").onchange = () => {
     cancelAstra(false);
     voice?.close();
     resetAstraConversation();
+    if ($("model").value === "astra" && !nativeAstra()) $("model").value = "";
     const online = $("model").value === "realtime";
     const astra = $("model").value === "astra";
     $("astraConfig").hidden = !astra;
     $("continuous").disabled = online;
     $("astraConfig").open = astra;
-    if (astra && !nativeAstra()) {
-      $("modelInfo").textContent = tr(
-        "Astra is available in the installed Mac app.",
-        "Astra 需要在已安装的 Mac App 中使用。",
-      );
-      $("model").value = "";
-      $("astraConfig").hidden = true;
-      return;
-    }
+
     if (astra && !astraReady && !$("astraEndpoint").value) setAstraState(window.roboAstraConfig);
     $("assistant").querySelector("span").textContent = astra
       ? "GPT-6.3 Astra"
       : online
         ? "Realtime"
         : tr("Local assistant", "本地助手");
-    if (astra || online) $("voice").open = true;
+    if (online) $("voice").open = true;
     savePrefs();
   };
   $("hover").onclick = () => {
@@ -548,6 +743,7 @@ function initWorkspace() {
     switchView("detail");
   };
   $("choose").onclick = () => {
+    showWorkspace(true);
     switchView("top");
     say(tr("Click a clear spot inside the dashed line.", "请点选虚线内的空位。"));
   };
@@ -571,7 +767,7 @@ function initWorkspace() {
     .querySelector("main")
     .addEventListener("pointerdown", () => document.body.classList.remove("reveal"));
   $("words").onkeydown = (e) => {
-    if (e.key === "Enter" && !e.isComposing && !e.shiftKey) {
+    if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && !e.shiftKey) {
       e.preventDefault();
       e.target.form.requestSubmit();
     }
@@ -584,6 +780,11 @@ function initWorkspace() {
       nativeAction(action);
     }
   });
+  if (recording?.hasAttribute("data-history")) {
+    const [language, theme] = location.hash.slice(1).split("/");
+    if (language) zh = language === "zh-CN";
+    document.documentElement.classList.toggle("light", theme !== "dark");
+  }
   if (!recording) {
     try {
       const saved = JSON.parse(localStorage.getItem("robo") || "null") || window.roboPrefs;
@@ -595,7 +796,7 @@ function initWorkspace() {
       }
     } catch {}
   }
-  $("model").dispatchEvent(new Event("change"));
+  if (!recording) $("model").dispatchEvent(new Event("change"));
   switchView("rgb");
 }
 function savePrefs() {

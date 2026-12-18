@@ -18,6 +18,8 @@ from tempfile import TemporaryDirectory, mkdtemp
 ROOT = Path(__file__).resolve().parents[2]
 REPO = "AI4Anything-Lab/robo-harness"
 SYSTEM = {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LANG": "en_US.UTF-8"}
+_MAX_STOP_ACK_MS = 1500
+_MAX_PLACEMENT_ERROR_MM = 25
 
 
 def read(*args: str) -> str:
@@ -84,11 +86,15 @@ def verify_app(app: Path, *, signed: bool) -> str:
     print(smoke.stdout, flush=True)
     smoke.check_returncode()
     outcome = re.search(
-        r"^Robo validation passed stop_ms=\d+ hover_mm=\d+\.\d+$",
+        r"^Robo validation passed stop_ms=(?P<stop>\d+) place_error_mm=(?P<error>\d+\.\d+) stages=2$",
         smoke.stdout,
         re.MULTILINE,
     )
-    if outcome is None:
+    if (
+        outcome is None
+        or int(outcome["stop"]) > _MAX_STOP_ACK_MS
+        or float(outcome["error"]) >= _MAX_PLACEMENT_ERROR_MM
+    ):
         raise SystemExit("Missing simulator verification. No package released.")
     verify()
     return outcome.group()

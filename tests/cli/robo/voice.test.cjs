@@ -173,18 +173,37 @@ test("interim stop wins over late final, only affirmative numbered commands run"
   assert.ok(!messages.some((m) => m.type === "response.create"));
   for (const text of ["把 1 号叠到 2 号上", "把一号放在二号上", "stack block 1 on block 2"]) {
     assert.equal(env.intent(text, false).action, "preview");
-    assert.equal(env.intent(text, true).action, "stack");
+    assert.equal(
+      env.intent(text, true).action,
+      text.includes("放在") ? "place_on" : "stack",
+    );
   }
   assert.equal(env.intent("悬停在 2 号上方", true).target, "green");
+  assert.equal(
+    JSON.stringify(env.intent("拿起 1 号", true)),
+    JSON.stringify({ action: "pick", object: "red" }),
+  );
+  assert.equal(
+    JSON.stringify(env.intent("把 2 号放到 1 号上", true)),
+    JSON.stringify({ action: "place_on", object: "green", support: "red" }),
+  );
+  assert.equal(
+    JSON.stringify(env.intent("把 1 号放到 2 号上", true)),
+    JSON.stringify({ action: "place_on", object: "red", support: "green" }),
+  );
+  assert.equal(
+    JSON.stringify(env.intent("把 2 号放到 1 号上", false)),
+    JSON.stringify({ action: "preview", object: "green", support: "red", goal: "place_on" }),
+  );
+  assert.equal(env.intent("把二号叠到一号上", true).action, "place_on");
   for (const text of [
-    "把二号叠到一号上",
     "stack block 13 on block 2",
     "把一号叠到二号上？",
     "不要执行",
     "hover over green then stack",
     "放这里然后堆叠",
   ])
-    assert.ok(!["stack", "place", "hover", "resume"].includes(env.intent(text, true)?.action));
+    assert.ok(!["stack", "place", "hover", "pick", "place_on", "resume"].includes(env.intent(text, true)?.action));
 });
 test("a pointer can overrule pending Mac dictation and a correction only previews", async () => {
   const { env, buttons, requests, commands, voice } = await fixture();
@@ -295,6 +314,7 @@ test("dispatch uses local telemetry for a whole question and forwards mixed requ
   const file = (name) =>
     fs.readFileSync(path.resolve(__dirname, "../../../vibe/cli/robo", name), "utf8");
   const sent = [],
+    panels = [],
     questions = [];
   const elements = { model: { value: "astra" }, planOnly: { checked: false } };
   const env = {
@@ -308,6 +328,7 @@ test("dispatch uses local telemetry for a whole question and forwards mixed requ
     setDraft() {},
     say() {},
     voice: null,
+    showWorkspace: (open) => panels.push(open),
     label: (x) => x,
     sortNames: (x) => x.join(" "),
     tr: (en) => en,
@@ -342,9 +363,32 @@ test("dispatch uses local telemetry for a whole question and forwards mixed requ
   assert.deepEqual(questions, mixed);
   assert.ok(sent.every((s) => s.action === "note"));
   env.latest.goal = "stack";
+  env.latest.frame = 8;
+  elements.plan = {textContent:"Red on green"};
+  hear("你现在正在做什么？");
+  assert.match(sent.at(-1).text, /Red on green.*lift.*F8/);
+  env.latest.phase = "lower";
+  env.latest.frame = 19;
+  hear("请问机械臂目前在干什么？");
+  assert.match(sent.at(-1).text, /lower.*F19/);
+  const correction = "你现在正在做什么？改成绿色在上面。";
+  hear(correction);
+  assert.deepEqual(questions,[...mixed,correction]);
+  const conditional="如果目标已经满足，告诉我就好，别动。否则把绿块叠在红块上。";
+  env.latest.status="passed";
+  hear(conditional);
+  assert.equal(questions.at(-1),conditional);
+  env.latest.status="running";
+  hear(conditional);
+  assert.equal(sent.pop().action,"stop");
+  env.latest.status="ready";
+  hear("急停！");
+  assert.equal(sent.pop().action,"stop");
   elements.model.value = "";
   hear("把一号叠到二号上");
+  assert.deepEqual(panels, []);
   hear("继续");
+  assert.deepEqual(panels, [true]);
   assert.deepEqual(
     sent.filter((s) => s.action !== "note").map((s) => s.action),
     ["preview"],

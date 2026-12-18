@@ -11,15 +11,26 @@ function setDraft(cmd) {
       tr("Preview only  ·  ", "仅预览  ·  ") +
       (cmd.goal === "stack"
         ? tr("Stack 1 → 2", "堆叠 1 → 2")
-        : cmd.target
-          ? targetName(cmd.target)
-          : label(cmd.goal));
+        : cmd.goal === "pick"
+          ? tr("Pick up and hold ", "拿起并保持") + targetName(cmd.object || cmd.target || "red")
+          : cmd.goal === "place_on"
+            ? targetName(cmd.object || "red") + tr(" on ", "放到") + targetName(cmd.support || "green")
+            : cmd.target
+              ? targetName(cmd.target)
+              : label(cmd.goal));
   }
   for (const [pin, color] of [
     ["pinRed", "red"],
     ["pinGreen", "green"],
   ]) {
-    $(pin).classList.toggle("proposed", !!cmd && (cmd.target === color || cmd.goal === "stack"));
+    $(pin).classList.toggle(
+      "proposed",
+      !!cmd &&
+        (cmd.target === color ||
+          cmd.object === color ||
+          cmd.support === color ||
+          cmd.goal === "stack"),
+    );
   }
   draw();
 }
@@ -103,6 +114,48 @@ function resetEvidence() {
   $("progress").hidden = true;
   $("lastMove").textContent = "";
 }
+// Keep the event stream authoritative. These are the simulator's actual
+// commands and receipts, never executable code generated for display.
+function commandDetails(card) {
+  const details = document.createElement("details");
+  details.className = "commands-card";
+  const summary = document.createElement("summary");
+  summary.textContent = tr("Motion commands", "动作指令");
+  const code = document.createElement("pre");
+  code.setAttribute("tabindex", "0");
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = tr("Copy JSON", "复制 JSON");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      copy.textContent = tr("Copied", "已复制");
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      copy.textContent = tr("Selected · press ⌘C", "已选中 · 按 ⌘C 复制");
+    }
+  };
+  details.append(summary, code, copy);
+  card.append(details);
+  return (rows) => {
+    code.textContent = JSON.stringify(
+      rows.map(({ command, receipt }) => ({
+        phase: command.phase,
+        frame: command.frame,
+        parameters: command.parameters,
+        receipt: receipt
+          ? { frame: receipt.frame, status: receipt.text, error_m: receipt.error_m }
+          : null,
+      })),
+      null,
+      2,
+    );
+    copy.textContent = tr("Copy JSON", "复制 JSON");
+  };
+}
 function recordEvidence(e) {
   if (e.kind === "frame") {
     sample = e;
@@ -121,11 +174,11 @@ function recordEvidence(e) {
       const strip = document.createElement("div");
       strip.className = "steps";
       card.append(heading, strip);
-      runCard = { card, heading, strip, rows: [], start: sample };
+      runCard = { card, heading, strip, rows: [], start: sample, update: commandDetails(card) };
       $("lastMove").textContent = "";
     }
     const index = runCard.rows.length + 1;
-    const count = e.phase === "hover" ? 1 : phases.length;
+    const count = latest?.phases?.length || (e.phase === "hover" ? 1 : phases.length);
     $("progress").hidden = false;
     $("stepCount").textContent = index + " / " + count + "    " + label(e.phase);
     runCard.heading.textContent = tr("Executing", "执行中") + "  ·  " + $("stepCount").textContent;
@@ -134,13 +187,15 @@ function recordEvidence(e) {
     btn.className = "now";
     btn.disabled = true;
     runCard.strip.append(btn);
-    activeStep = { btn, phase: e.phase, first: sample, start: e.time };
+    activeStep = { btn, phase: e.phase, first: sample, start: e.time, command: e };
     runCard.rows.push(activeStep);
+    runCard.update(runCard.rows);
   }
   if (e.kind === "receipt" && activeStep) {
     const { btn } = activeStep;
     activeStep.end = sample;
     activeStep.receipt = e;
+    runCard.update(runCard.rows);
     btn.className = e.text === "completed" && e.observed !== false ? "ok" : "miss";
     const error = e.error_m == null ? "" : " · " + (1000 * e.error_m).toFixed(1) + " mm";
     btn.title = "F" + (e.before ?? activeStep.first?.frame) + " → F" + e.frame + error;
@@ -174,7 +229,7 @@ function recordEvidence(e) {
     review.className = "inspect";
     review.append(glyph("activity"), tr("Compare before & after", "对比执行前后"));
     review.onclick = () => inspect(run);
-    run.card.append(review);
+    run.card.insertBefore(review, run.card.querySelector(".commands-card"));
     for (const row of run.rows) {
       row.btn.disabled = false;
       row.btn.onclick = () => inspect(run, row);

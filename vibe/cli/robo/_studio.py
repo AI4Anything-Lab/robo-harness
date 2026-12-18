@@ -38,6 +38,8 @@ class Entry(BaseModel):
     status: str = "ready"
     cycles: int = 0
     pinned: bool = False
+    # Old recordings have no marker. Keep them visible.
+    started: bool = True
 
 
 class Library:
@@ -87,6 +89,7 @@ class Library:
             id=uuid4().hex,
             seed=seed,
             title=title.strip(),
+            started=bool(title.strip()),
             created=datetime.now(UTC).isoformat(),
         )
         self.directory = self.root / self.current.id
@@ -108,6 +111,7 @@ class Library:
             item.pinned = not item.pinned
         elif cmd.title.strip():
             item.title = cmd.title.strip()
+        item.started = True
         self.save(item)
 
     def observe(self, event: dict[str, Any]) -> None:
@@ -115,14 +119,22 @@ class Library:
         if event["kind"] in {"applied", "preview", "measured"} and event.get("order"):
             item.order = event["order"]
             self.save(item)
+        source = event.get("source")
         if (
-            event["kind"] == "input"
-            and not item.title
-            and event.get("source") in {"text", "voice", "realtime"}
-            and event.get("action") not in {"stop", "resume", "reset", "verify"}
+            event["kind"] in {"input", "note"}
+            and source in {"text", "voice", "realtime", "button", "pointer"}
+            and (not item.started or not item.title)
         ):
-            item.title = event["text"].strip()[:72]
-            self.save(item)
+            title = event.get("text", "").strip()
+            action = event.get("action")
+            if action in {"stop", "resume", "reset", "verify"} or (
+                source in {"button", "pointer"} and title == action
+            ):
+                title = ""
+            if not item.started or title:
+                item.started = True
+                item.title = item.title or title[:72]
+                self.save(item)
         if event["kind"] in {
             "result",
             "unconfirmed",
