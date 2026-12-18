@@ -9,6 +9,9 @@ _DEPTH_DIMENSIONS = 2
 _MIN_RED = 45
 _MIN_DEPTH_M = 0.05
 _MAX_DEPTH_M = 5.0
+_MIN_NEAR_HAND_PIXELS = 4
+_MAX_HAND_DISTANCE_M = 0.12
+_RGB_CHANNELS = 3
 
 
 def red_point_cloud(
@@ -76,8 +79,90 @@ def green_point_cloud(
     return result
 
 
+def color_point_near_hand(
+    rgb: Any,
+    depth_m: Any,
+    intrinsics: Any,
+    camera_to_world: Any,
+    hand: tuple[float, float, float],
+    color: str,
+) -> tuple[float, float, float] | None:
+    """Measure a partially occluded colored object near the observed tool.
+
+    This deliberately has a lower pixel threshold than workspace planning and
+    is only suitable for confirming a grasp near the gripper. It never uses
+    simulator object poses, segmentation IDs, or contact state.
+    """
+    import cv2
+    import numpy as np
+
+    depth = np.asarray(depth_m).squeeze()
+    if (
+        np.asarray(rgb).shape != (*depth.shape, _RGB_CHANNELS)
+        or depth.ndim != _DEPTH_DIMENSIONS
+    ):
+        raise ValueError("RGB and depth must be aligned HxW images")
+    origin = np.asarray(hand, dtype=float)
+    mask = _near_hand_color_mask(rgb, depth, color)
+    candidates = _near_hand_components(
+        cv2, np, mask, depth, intrinsics, camera_to_world, origin
+    )
+    if not candidates:
+        return None
+    distance, point = min(candidates, key=lambda item: item[0])
+    return point if distance <= _MAX_HAND_DISTANCE_M else None
+
+
+def _near_hand_color_mask(rgb: Any, depth: Any, color: str) -> Any:
+    import numpy as np
+
+    if color == "red":
+        primary, secondary = 0, 1
+    elif color == "green":
+        primary, secondary = 1, 0
+    else:
+        raise ValueError(f"Unsupported color: {color}")
+    channel = np.asarray(rgb, dtype=float)
+    return (
+        (channel[..., primary] > _MIN_RED)
+        & (channel[..., primary] > 1.5 * channel[..., secondary])
+        & (channel[..., primary] > 1.5 * channel[..., 2])
+        & np.isfinite(depth)
+        & (depth > _MIN_DEPTH_M)
+        & (depth < _MAX_DEPTH_M)
+    ).astype(np.uint8)
+
+
+def _near_hand_components(
+    cv2: Any,
+    np: Any,
+    mask: Any,
+    depth: Any,
+    intrinsics: Any,
+    camera_to_world: Any,
+    origin: Any,
+) -> list[tuple[float, tuple[float, float, float]]]:
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    pose = np.asarray(camera_to_world)
+    inverse = np.linalg.inv(intrinsics)
+    candidates: list[tuple[float, tuple[float, float, float]]] = []
+    for label in range(1, count):
+        if stats[label, cv2.CC_STAT_AREA] < _MIN_NEAR_HAND_PIXELS:
+            continue
+        rows, cols = np.where(labels == label)
+        pixels = np.stack([cols, rows, np.ones_like(rows)], axis=1)
+        camera = (pixels @ inverse.T) * depth[rows, cols, None]
+        world = camera @ pose[:3, :3].T + pose[:3, 3]
+        median = np.median(world, axis=0)
+        point = (float(median[0]), float(median[1]), float(median[2]))
+        distance = float(np.linalg.norm(np.asarray(point) - origin))
+        candidates.append((distance, point))
+    return candidates
+
+
 __all__ = [
     "PREPROCESSING_VERSION",
+    "color_point_near_hand",
     "green_point_cloud",
     "metric_camera",
     "red_point_cloud",

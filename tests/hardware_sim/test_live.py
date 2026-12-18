@@ -39,6 +39,94 @@ def test_narrow_live_protocol(data):
         Control.model_validate({"revision": 0, **data})
 
 
+def test_pick_plan_holds_object_after_verified_lift():
+    from vibe.hardware_sim._live_plan import View
+
+    view = View(
+        red=(0.0, 0.0, 0.84),
+        green=(0.12, 0.0, 0.84),
+        hand=(0.0, 0.0, 1.15),
+        intrinsics=None,
+        pose=None,
+        size=512,
+    )
+    job = plan(view, "pick", "red", None)
+    assert [step.phase for step in job.steps] == [
+        "open",
+        "approach",
+        "descend",
+        "grasp",
+        "lift",
+    ]
+
+
+def test_transfer_plan_uses_requested_object_and_support():
+    from vibe.hardware_sim._live_plan import View
+
+    red = (0.0, 0.0, 0.84)
+    green = (0.12, 0.0, 0.84)
+    view = View(
+        red=red,
+        green=green,
+        hand=(0.0, 0.0, 1.15),
+        intrinsics=None,
+        pose=None,
+        size=512,
+    )
+    job = plan(view, "place_on", "green", None, support="red")
+    assert job.pick == green
+    assert job.destination == red
+
+
+def test_stage_compiler_moves_only_the_observed_occluder():
+    from vibe.hardware_sim._live_plan import View, task_stages
+
+    view = View(
+        red=(0.0, 0.0, 0.89),
+        green=(0.0, 0.0, 0.84),
+        hand=(0.2, 0.2, 1.1),
+        intrinsics=None,
+        pose=None,
+        size=512,
+    )
+    # The upper red block is directly graspable. The lower green block is
+    # blocked by red, so move red to a measured clear table point first.
+    assert [s.goal for s in task_stages(view, "pick", "red")] == ["pick"]
+    pick_green = task_stages(view, "pick", "green")
+    assert [s.goal for s in pick_green] == ["place", "pick"]
+    assert pick_green[0].object_color == "red" and pick_green[0].point
+    reverse_stack = task_stages(view, "place_on", "green", support_color="red")
+    assert [s.goal for s in reverse_stack] == ["place", "place_on"]
+    assert reverse_stack[0].object_color == "red"
+    assert reverse_stack[1].object_color == "green"
+    assert reverse_stack[1].support_color == "red"
+
+
+def test_stage_compiler_uses_only_a_verified_relation_when_support_is_occluded():
+    from vibe.hardware_sim._live_plan import View, task_stages
+
+    # The preceding RGB-D-verified placement established red on green. The
+    # upper red cube now hides green, so reverse stacking first moves red clear.
+    view = View(
+        red=(0.0, 0.0, 0.89),
+        green=None,
+        hand=(0.2, 0.2, 1.1),
+        intrinsics=None,
+        pose=None,
+        size=512,
+    )
+    stages = task_stages(
+        view, "place_on", "green", support_color="red", verified_on=("red", "green")
+    )
+    assert [stage.goal for stage in stages] == ["place", "place_on"]
+    assert stages[0].object_color == "red" and stages[0].point
+    assert stages[1].object_color == "green" and stages[1].support_color == "red"
+
+    # Without a verified scene relation, a hidden target remains ambiguous.
+    with pytest.raises(ValueError, match="not clearly visible"):
+        task_stages(view, "place_on", "green", support_color="red")
+
+
 @pytest.mark.asyncio
 async def test_preview_interrupt_and_fresh_replan(tmp_path: Path, rendering):
     history: list[dict[str, Any]] = []
@@ -70,6 +158,152 @@ async def test_preview_interrupt_and_fresh_replan(tmp_path: Path, rendering):
         ]
         await sim.control(Control(action="resume", revision=sim.revision))
         assert history[-2]["kind"] == "rejected"
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(90)
+async def test_pick_holds_then_place_on_observed_support(tmp_path: Path, rendering):
+    events: list[dict[str, Any]] = []
+    sim = LiveStack(tmp_path, 2025, events.append, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(
+            Control(
+                action="preview",
+                goal="pick",
+                object="red",
+                revision=sim.revision,
+                frame=sim.frame,
+            )
+        )
+        assert sim.job is not None
+        job = sim.job
+        assert [step.phase for step in job.steps] == [
+            "open",
+            "approach",
+            "descend",
+            "grasp",
+            "lift",
+        ]
+        await sim.control(Control(action="resume", revision=sim.revision))
+        assert sim.task
+        await sim.task
+        assert sim.status == "passed", sim.fault or sim.checks
+        assert sim.held_color == "red" and sim.contact
+        assert sim.checks["criterion"] == "visually_held"
+        assert sim.checks["evidence"] == "rgbd_top_face_and_tool_pose"
+        assert sim.view.object_point("red") is not None
+
+        await sim.control(
+            Control(
+                action="preview",
+                goal="place_on",
+                object="green",
+                support="red",
+                revision=sim.revision,
+                frame=sim.frame,
+            )
+        )
+        assert events[-2]["kind"] == "rejected"
+        assert "holding red" in events[-2]["text"]
+        assert sim.held_color == "red"
+
+        await sim.control(
+            Control(
+                action="preview",
+                goal="place_on",
+                object="red",
+                support="green",
+                revision=sim.revision,
+                frame=sim.frame,
+            )
+        )
+        assert sim.job is not None
+        job = sim.job
+        assert job.held and job.support_color == "green"
+        assert "grasp" not in [step.phase for step in job.steps]
+        await sim.control(Control(action="resume", revision=sim.revision))
+        assert sim.task
+        await sim.task
+        assert sim.status == "passed", sim.fault or sim.checks
+        assert sim.held_color is None and not sim.contact
+        assert sim.checks["criterion"] == "observed_object_on_support"
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(180)
+async def test_reverse_stack_reobserves_after_moving_blocker(tmp_path: Path, rendering):
+    events: list[dict[str, Any]] = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(
+            Control(
+                action="preview",
+                goal="place_on",
+                object="red",
+                support="green",
+                revision=sim.revision,
+                frame=sim.frame,
+            )
+        )
+        await sim.control(Control(action="resume", revision=sim.revision))
+        assert sim.task
+        await sim.task
+        assert sim.status == "passed", sim.fault or sim.checks
+        assert sim.checks["criterion"] == "observed_object_on_support"
+        assert sim.verified_on == ("red", "green")
+
+        await sim.control(
+            Control(
+                action="preview",
+                goal="place_on",
+                object="green",
+                support="red",
+                revision=sim.revision,
+                frame=sim.frame,
+            )
+        )
+        assert sim.stages == 2
+        assert sim.goal == "place" and sim.color == "red"
+        assert sim.point is not None
+        await sim.control(Control(action="resume", revision=sim.revision))
+        while sim.task and not sim.task.done():
+            await sim.task
+            if sim.task and not sim.task.done():
+                await asyncio.sleep(0)
+        assert sim.status == "passed", sim.fault or sim.checks
+        assert sim.stage == 2 and sim.stages == 2
+        assert sim.checks["criterion"] == "observed_object_on_support"
+        assert sim.checks["object"] == "green" and sim.checks["support"] == "red"
+        assert sim.verified_on == ("green", "red")
+        assert [e["kind"] for e in events].count("replanned") == 1
+        assert all(e.get("evidence") != "simulator_truth" for e in events)
+
+        # The reverse stack now hides red beneath green. Pick red by moving
+        # the verified occluder aside, then reobserving before grasping.
+        await sim.control(
+            Control(
+                action="preview",
+                goal="pick",
+                object="red",
+                revision=sim.revision,
+                frame=sim.frame,
+            )
+        )
+        assert sim.stages == 2 and sim.goal == "place" and sim.color == "green"
+        await sim.control(Control(action="resume", revision=sim.revision))
+        while sim.task and not sim.task.done():
+            await sim.task
+            if sim.task and not sim.task.done():
+                await asyncio.sleep(0)
+        assert sim.status == "passed", sim.fault or sim.checks
+        assert sim.stage == 2 and sim.held_color == "red"
+        assert sim.verified_on is None
     finally:
         await sim.close()
 
@@ -136,10 +370,12 @@ async def test_hover_is_not_a_stack_and_lost_target_halts(
             return replace(seen, red=None, hand=(0, 0, 1.2)), image
 
         monkeypatch.setattr(sim.camera, "capture", hidden)
+        sim.verified_on = ("red", "green")
         await sim.control(Control(action="stack", revision=sim.revision))
         assert sim.task
         await sim.task
         assert sim.status == "failed" and "Lost sight" in sim.fault and not sim.lease
+        assert sim.verified_on is None
     finally:
         await sim.close()
 
@@ -253,5 +489,358 @@ async def test_ready_controller_needs_no_first_step_compilation(
         await sim.control(Control(action="stop", revision=0))
         assert sim.status == "stopped" and not sim.lease
         assert signatures() == ready
+    finally:
+        await sim.close()
+
+
+async def _run_preview(sim: LiveStack, **fields: Any) -> None:
+    prior = sim.plan_id
+    await sim.control(
+        Control(
+            action="preview",
+            source="model",
+            revision=sim.revision,
+            frame=sim.frame,
+            **fields,
+        )
+    )
+    assert sim.status == "preview" and sim.plan_id > prior, sim.fault
+    await sim.control(Control(action="resume", revision=sim.revision))
+    while sim.task and not sim.task.done():
+        await sim.task
+    assert sim.status == "passed", sim.fault or sim.checks
+    assert sim.checks["status"] == "passed" and not sim.lease
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(120)
+async def test_split_green_transfer_and_reverse(tmp_path: Path, rendering):
+    events = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        await _run_preview(sim, goal="pick", object="green")
+        assert sim.held_color == "green"
+        await _run_preview(sim, goal="place_on", object="green", support="red")
+        assert sim.verified_on == ("green", "red")
+        await _run_preview(sim, goal="place_on", object="red", support="green")
+        assert sim.verified_on == ("red", "green")
+        await _run_preview(sim, goal="pick", object="red")
+        assert sim.held_color == "red"
+        await sim.control(Control(action="pick", object="green", revision=sim.revision))
+        assert sim.status == "rejected" and not sim.checks
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(120)
+async def test_swap_requires_both_initial_table_positions(tmp_path: Path, rendering):
+    events = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        start = sim.view
+        await _run_preview(sim, goal="swap")
+        assert sim.checks["criterion"] == "observed_table_arrangement"
+        assert sim.view.red and sim.view.green and start.red and start.green
+        assert sim.view.red[:2] == pytest.approx(start.green[:2], abs=0.025)
+        assert sim.view.green[:2] == pytest.approx(start.red[:2], abs=0.025)
+        assert sum(e["kind"] == "replanned" for e in events) == 2
+        assert all(
+            e["goal"] == "place"
+            for e in events
+            if e["kind"] == "frame" and e["status"] == "running"
+        )
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(90)
+async def test_stop_at_grasp_requires_confirmed_vertical_lift(
+    tmp_path: Path, rendering
+):
+    events = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(
+            Control(
+                action="place_on", object="red", support="green", revision=sim.revision
+            )
+        )
+        while sim.cycle < 67 and sim.task and not sim.task.done():
+            await asyncio.sleep(0)
+        assert sim.phase == "grasp"
+        await sim.control(Control(action="stop", revision=0))
+        assert events[-1]["interrupted_phase"] == "grasp" and not events[-1]["locked"]
+        assert not sim.lease and sim.status == "stopped"
+        index = len(events)
+        await _run_preview(sim, goal="resume")
+        assert sim.verified_on == ("red", "green")
+        assert [e["phase"] for e in events[index:] if e["kind"] == "command"][
+            0
+        ] == "lift"
+        assert any(
+            e["kind"] == "verified" and e["checks"]["criterion"] == "visually_held"
+            for e in events[index:]
+        )
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["moving", "stalled", "stop"])
+async def test_live_progress_overrides_only_fixed_budgets(
+    tmp_path: Path, mode: str, monkeypatch: pytest.MonkeyPatch
+):
+    from vibe.hardware_sim.models import TargetMoveParameters
+
+    sim = LiveStack(tmp_path, 1203, lambda _: None, pace=False)
+    camera = sim.camera
+    camera._control_cycles_used = 2399
+    camera._armed = True
+    cycles = 0
+
+    def position():
+        return (0.0 if mode == "stalled" else cycles * 0.0001, 0.0, 0.9)
+
+    def step(action):
+        nonlocal cycles
+        cycles += 1
+        camera._control_cycles_used += 1
+        if mode == "stop" and cycles == 170:
+            camera._stopped = True
+
+    async def tick():
+        await asyncio.sleep(0)
+
+    camera._stopped = False
+    monkeypatch.setattr(camera, "_end_effector_position", position)
+    monkeypatch.setattr(camera, "_world_delta_action", lambda e: e)
+    monkeypatch.setattr(camera, "_step_once", step)
+    monkeypatch.setattr(camera, "_after_step", tick)
+    try:
+        motion = camera._move_to(
+            TargetMoveParameters(target_xyz=(0.055, 0, 0.9), settle_steps=3)
+        )
+        if mode == "stop":
+            with pytest.raises(asyncio.CancelledError):
+                await motion
+            assert cycles == 170 and not camera._armed
+        else:
+            report = await motion
+            if mode == "moving":
+                assert report.reached and cycles > 400
+            else:
+                assert report.reason == "stalled" and not camera._armed
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_mujoco_table_obstructs_live_motion(tmp_path: Path, rendering):
+    from vibe.hardware_sim.live import PANDA
+    from vibe.hardware_sim.models import TargetMoveParameters
+
+    sim = LiveStack(tmp_path, 1203, lambda _: None, pace=False)
+    try:
+        await sim.connect()
+        lease = await sim.runtime.acquire_lease(PANDA, owner="robo-live", run_id="live")
+        sim.lease = lease.lease_id
+        await sim.runtime.arm(PANDA, lease_id=sim.lease, run_id="live")
+        x, y, _ = sim.view.hand
+        report = await sim.camera._move_to(
+            TargetMoveParameters(target_xyz=(x, y, 0.70))
+        )
+        assert report.reason == "stalled" and not sim.camera._armed
+        assert report.error_max_m > 0.05
+        await sim.control(Control(action="stop", revision=sim.revision))
+        assert not sim.lease and sim.status == "stopped"
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_correction_discards_original_before_post_stop_frame(
+    tmp_path: Path, rendering
+):
+    events = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(
+            Control(action="place_on", object="red", support="green", revision=0)
+        )
+        while sim.cycle < 16 and sim.task and not sim.task.done():
+            await asyncio.sleep(0)
+        await sim.control(Control(action="stop", correction=True, revision=0))
+        ack = next(i for i, e in enumerate(events) if e["kind"] == "stopped")
+        frame = events[ack + 1]
+        assert frame["kind"] == "frame" and frame["frame"] > events[ack]["frame"]
+        assert (
+            frame["requested_goal"] is None
+            and not frame["checks"]
+            and not frame["path"]
+        )
+        await sim.control(Control(action="resume", revision=sim.revision))
+        assert sim.status == "rejected" and not sim.lease
+        await _run_preview(sim, goal="place_on", object="green", support="red")
+        assert sim.verified_on == ("green", "red")
+        cycles = sim.cycle
+        await sim.control(
+            Control(
+                action="preview",
+                goal="place_on",
+                object="green",
+                support="red",
+                revision=sim.revision,
+            )
+        )
+        assert sim.status == "rejected" and not sim.checks and sim.cycle == cycles
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+async def test_interactive_lost_response_disarms(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    from vibe.hardware_sim.models import TargetMoveParameters
+
+    sim = LiveStack(tmp_path, 1203, lambda _: None, pace=False)
+    camera = sim.camera
+    camera._armed = True
+    camera._stopped = False
+
+    async def missing():
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(camera, "_end_effector_position", lambda: (0, 0, 0.9))
+    monkeypatch.setattr(camera, "_world_delta_action", lambda e: e)
+    monkeypatch.setattr(camera, "_step_once", lambda _: None)
+    monkeypatch.setattr(camera, "_after_step", missing)
+    try:
+        report = await camera._move_to(
+            TargetMoveParameters(target_xyz=(0.055, 0, 0.9), timeout_seconds=0.05)
+        )
+        assert report.reason == "observation_timeout" and not camera._armed
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(120)
+async def test_return_swap_reaches_both_original_positions(tmp_path: Path, rendering):
+    from math import dist
+
+    sim = LiveStack(tmp_path, 1208, lambda _: None, pace=False)
+    try:
+        await sim.connect()
+        start = sim.view
+        await _run_preview(sim, goal="swap")
+        await _run_preview(sim, goal="swap")
+        assert sim.view.red and sim.view.green and start.red and start.green
+        assert dist(sim.view.red[:2], start.red[:2]) < 0.025
+        assert dist(sim.view.green[:2], start.green[:2]) < 0.025
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(120)
+async def test_swap_then_stack_needs_two_verified_goals(tmp_path: Path, rendering):
+    events = []
+    sim = LiveStack(tmp_path, 1213, events.append, pace=False)
+    try:
+        await sim.connect()
+        await _run_preview(
+            sim,
+            goal="swap",
+            after=[{"action": "place_on", "object": "red", "support": "green"}],
+        )
+        results = [e for e in events if e["kind"] == "result"]
+        assert len(results) == 1 and results[0]["goal_index"] == 2
+        assert (
+            results[0]["previous_goals"][0]["checks"]["criterion"]
+            == "observed_table_arrangement"
+        )
+        assert sim.verified_on == ("red", "green")
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(80)
+async def test_correct_occluded_descent_reobserves_before_grasp(
+    tmp_path: Path, rendering
+):
+    events = []
+    sim = LiveStack(tmp_path, 2025, events.append, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(
+            Control(action="place_on", object="green", support="red", revision=0)
+        )
+        while sim.cycle < 50 and sim.task and not sim.task.done():
+            await asyncio.sleep(0)
+        await sim.control(Control(action="stop", correction=True, revision=0))
+        assert sim.view.green is None and sim.occluded_pick and not sim.lease
+        before = len(events)
+        await _run_preview(sim, goal="pick", object="green")
+        assert sim.held_color == "green" and not sim.verified_on
+        assert [e["phase"] for e in events[before:] if e["kind"] == "command"][
+            0
+        ] == "withdraw"
+        assert [
+            e["checks"]["criterion"] for e in events[before:] if e["kind"] == "verified"
+        ] == ["reobserved_target", "visually_held"]
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(120)
+async def test_stalled_exchange_requires_new_preview_before_alternate_grasp(
+    tmp_path: Path, rendering, monkeypatch: pytest.MonkeyPatch
+):
+    """Force the old corner route. Only the path choice is stubbed, physics stays live."""
+    from math import dist
+
+    from vibe.hardware_sim._live_plan import View
+
+    original = View.staging_point
+    monkeypatch.setattr(View, "staging_point", lambda view, **kwargs: original(view))
+    sim = LiveStack(tmp_path, 1208, lambda _: None, pace=False)
+    try:
+        await sim.connect()
+        start = sim.view
+        await _run_preview(sim, goal="swap")
+        await sim.control(
+            Control(
+                action="preview",
+                goal="swap",
+                source="model",
+                frame=sim.frame,
+                revision=sim.revision,
+            )
+        )
+        await sim.control(Control(action="resume", revision=sim.revision))
+        while sim.task and not sim.task.done():
+            await sim.task
+        assert sim.status == "failed" and sim.stalled_pick and not sim.lease
+        assert sim.camera.frozen and not sim.camera._armed
+        assert sim.interrupted_phase == "approach" and sim.color == "green"
+        before = sim.cycle
+        await sim.control(Control(action="resume", revision=sim.revision))
+        assert sim.status == "rejected" and sim.cycle == before
+        await _run_preview(sim, goal="resume")
+        assert not sim.stalled_pick and not sim.held_color
+        assert start.red and start.green and sim.view.red and sim.view.green
+        assert dist(start.red[:2], sim.view.red[:2]) < 0.025
+        assert dist(start.green[:2], sim.view.green[:2]) < 0.025
     finally:
         await sim.close()

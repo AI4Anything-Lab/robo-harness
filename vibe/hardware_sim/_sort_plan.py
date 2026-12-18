@@ -152,15 +152,14 @@ def sort_plan(item: Item, pick: Pick) -> Plan:
         yaw = pick.yaw
         if phase in {"transfer", "lower", "retreat"} and item != "can":
             yaw = 2.2
-        step = move(phase, p, yaw, tight=True, settle=settle)
-        step.parameters["max_steps"] = 160
-        return step
+        return move(phase, p, yaw, tight=True, settle=settle)
 
     return Plan(
-        "sort",
-        pick.position,
-        drop,
-        [
+        goal="sort",
+        object_color="red",
+        pick=pick.position,
+        destination=drop,
+        steps=[
             Step("open", "gripper_open", {}),
             transit("approach", above),
             transit("descend", pick.position),

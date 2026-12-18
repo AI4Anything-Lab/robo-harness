@@ -15,7 +15,14 @@ SimulatorTask = Literal[
     "Lift", "Stack", "PickPlace", "PickPlaceAll", "NutAssemblySquare", "NutAssembly"
 ]
 MotionReason = Literal[
-    "reached", "step_limit", "time_limit", "cycle_budget", "cancelled", "error"
+    "reached",
+    "step_limit",
+    "time_limit",
+    "cycle_budget",
+    "stalled",
+    "observation_timeout",
+    "cancelled",
+    "error",
 ]
 
 

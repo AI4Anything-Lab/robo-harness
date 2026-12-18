@@ -909,6 +909,10 @@ class RobosuiteSimulatorAdapter:
         controller.initial_joint = np.asarray(reference)
         return True
 
+    # Only the interactive simulator opts into progress-based motion.
+    # Policy, MCP and offline preview callers retain their explicit budgets.
+    _interactive_motion: bool = False
+
     async def _move_to(self, request: TargetMoveParameters) -> TargetMoveReport:
         with ExitStack() as stack:
             posture_used = False
@@ -985,10 +989,18 @@ class RobosuiteSimulatorAdapter:
                 assert value is not None
                 return value
 
-            def finish(report: TargetMoveReport) -> None:
-                self._last_target_move = report.model_copy(
-                    update={"posture_reference_used": posture_used}
+            def with_evidence(report: TargetMoveReport) -> TargetMoveReport:
+                return report.model_copy(
+                    update={
+                        "posture_reference_used": posture_used,
+                        "trace_uri": path.resolve().as_uri()
+                        if path is not None
+                        else None,
+                    }
                 )
+
+            def finish(report: TargetMoveReport) -> None:
+                self._last_target_move = with_evidence(report)
                 if not report.reached:
                     # Fail closed even if a direct adapter caller ignores the receipt.
                     self._armed = False
@@ -1001,13 +1013,15 @@ class RobosuiteSimulatorAdapter:
                 cycles_remaining=self._cycles_remaining,
                 stopped=lambda: self._stopped,
                 finish=finish,
-                trace_uri=path.resolve().as_uri() if path is not None else None,
                 orientation_error=measured_orientation_error
                 if request.target_yaw_rad is not None
                 else None,
                 prepare=prepare,
+                interactive_period=1 / self._control_frequency
+                if self._interactive_motion
+                else None,
             )
-            return report.model_copy(update={"posture_reference_used": posture_used})
+            return with_evidence(report)
 
     def _render(self) -> None:
         if self._environment is None:

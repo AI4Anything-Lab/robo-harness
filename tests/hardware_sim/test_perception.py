@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from vibe.core.hardware import HardwareCommand, HardwareRuntime
-from vibe.hardware_sim._perception import red_point_cloud
+from vibe.hardware_sim._perception import color_point_near_hand, red_point_cloud
 from vibe.hardware_sim.adapter import RobosuiteSimulatorAdapter
 
 
@@ -24,6 +24,20 @@ def test_unprojection_uses_optical_depth_and_camera_to_world():
     assert value["centroid"] == pytest.approx([0.9, 1.9, 5])
     assert value["points"][0] == pytest.approx([0.4, 1.4, 5])
     assert not red_point_cloud(rgb * 0, depth, intrinsic, pose)["ok"]
+
+
+def test_partial_color_measurement_only_accepts_pixels_near_the_tool():
+    rgb = np.zeros((12, 12, 3), dtype=np.uint8)
+    rgb[5:7, 5:7, 0] = 255
+    depth = np.ones((12, 12))
+    intrinsic = np.array([[10, 0, 6], [0, 10, 6], [0, 0, 1]])
+    pose = np.eye(4)
+    point = color_point_near_hand(rgb, depth, intrinsic, pose, (0, 0, 1), "red")
+    assert point == pytest.approx((-0.05, -0.05, 1))
+    assert color_point_near_hand(rgb, depth, intrinsic, pose, (1, 1, 1), "red") is None
+    assert (
+        color_point_near_hand(rgb, depth, intrinsic, pose, (0, 0, 1), "green") is None
+    )
 
 
 @pytest.mark.asyncio
