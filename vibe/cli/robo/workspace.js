@@ -275,6 +275,11 @@ function chatEvent(e) {
               "已规划抓取、转移和释放。切到近景查看虚线，确认后点「执行」。",
             ),
     );
+  if (e.kind === "cancelled") {
+    const line = tr("Plan cancelled. Nothing moved.", "已撤销计划，机械臂保持原样。");
+    message(line, "event");
+    if (!recording) voice?.speak(line);
+  }
   if (e.kind === "stopped" && e.text !== "Plan complete")
     message(tr("Stop confirmed at cycle ", "已确认停止，控制周期 ") + e.cycle, "event");
   if (e.kind === "verified") {

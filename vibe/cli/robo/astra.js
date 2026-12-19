@@ -441,7 +441,7 @@ function requestAstra(query) {
     targets: latest.targets,
     taskState: {
       hand: latest.hand || null, verified_on:latest.verified_on || null, goal:latest.requested_goal || null,
-      current_object: latest.object || null, current_support: latest.support || null,
+      current_object: latest.goal === "none" ? null : latest.object || null, current_support: latest.support || null,
       requested_object: latest.requested_goal === "swap" ? null : latest.requested_object || null,
       requested_support: latest.requested_support || null,
       reobserve: latest.reobserve || null, remaining_goals: latest.remaining_goals || [],

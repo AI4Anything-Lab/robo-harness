@@ -35,6 +35,14 @@ keeps the simulation running. **Stop** and **Esc** still interrupt it.
    speech events, commands, receipts and verdict on one timeline. In replay,
    click a comparison image to seek to that frame.
 
+For a dry run, ask “Preview red on green, do not execute.” To clear the
+proposal before running, say “Cancel the plan.” This also invalidates its
+pending confirmation. Ask for a new preview to continue. During motion,
+use **Stop** or **Esc** to interrupt immediately.
+
+输入「只预览把红块叠到绿块上，先不要执行」查看路径。确认之前可以说「撤销当前预览」。
+撤销后原计划和确认失效，机械臂保持原样。要继续，请提出新目标并确认新预览。
+
 打开后可以直接问「进度」，也可以点「预览堆叠」打开执行画面。
 右上角的「执行画面」可以随时收起或展开。收起时仿真继续，按 Esc 仍可停止。
 展开动作卡里的「动作指令」可以查看和复制仿真指令与回执 JSON。

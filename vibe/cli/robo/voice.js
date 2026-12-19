@@ -12,7 +12,19 @@ function intent(raw, final) {
   const words = s.replace(/\s+/g, " ").replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1");
   const quiet =
     /^(?:请|先|请先|please )?(?:别说了|不要说了|停止播报|停止朗读|停止说话|闭嘴|静音|stop (?:talking|speaking|reading|playback)|be quiet|silence)$/;
-  const pause =
+  // A constraint on a proposed motion is only safe to interpret while idle.
+  // Keep an independent stop clause authoritative even in a preview request.
+  const hardStop = /急停|紧急|暂停|停止|停下|立刻停|马上停|立即停|快停|等等|等一下|(?:^|[，。,；;!\s])停(?:[，。,；;!\s]|$)|\b(?:stop|halt|pause|wait)\b/i.test(raw);
+  const previewOnly = !hardStop &&
+    /预览|预演|只看(?:看)?(?:路径|计划|动作)|\bpreview\b/i.test(words) &&
+    /(?:别|不要|不用|暂不|不许|不)(?:实际|真的|直接|立即|马上)?(?:执行|运行|移动|动|操作)|(?:do not|don't|without|no) (?:run|execut|mov|motion)/.test(words);
+  const cancelPlan = !hardStop && (
+    /^(?:请|先|现在|帮我|麻烦|把|将)*(?:(?:撤销|取消|撤回|清除|清空|丢弃|放弃|作废)(?:掉)?(?:刚才|刚刚|上一个|当前|这个|之前|这次|上一条|待确认|上次|这条|刚才那个|刚才那条)?(?:的)?(?:动作|抓取|运动|执行)?(?:计划|预览|方案|指令|规划)|(?:刚才|当前|这个|之前|上一个)?的?(?:计划|预览|方案|指令)(?:取消|撤销|作废))(?:吧|掉|了)?(?:保持原样|保持现状|不要执行|先别执行|别动|不要动|不要移动|不用执行)?$/.test(words) ||
+    /^(?:please )?(?:cancel|discard|clear|withdraw|revoke)(?: the| this| that| my)?(?: last| previous| current| pending)? (?:plan|preview|proposal|instruction)(?: and keep (?:it )?unchanged)?$/.test(words)
+  );
+  if (cancelPlan || /^(?:撤销|撤回|作废|discard|never mind)$/.test(words))
+    return { action: "cancel_preview" };
+  const pause = (hardStop && /预览|preview|取消|撤销|立刻停|马上停|立即停|快停/i.test(words)) ||
     /^(?:请|帮我|现在|立刻|马上|先|快|赶紧|让机械臂|机械臂|给我)*(?:停(?:下|止)?(?:来|一下|吧|动作|机械臂|分拣|执行|运行|运动)?|暂停|急停|别动|不要动|等一下|等等|取消(?:任务|执行)?)$/.test(
       words,
     ) ||
@@ -32,7 +44,7 @@ function intent(raw, final) {
       /^(1|one)$/.test(n) ? "red" : "green",
     )
     .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1");
-  const preview = /预览|看看|标一下|指给|标记|在哪|换|preview|show|mark|switch/.test(s);
+  const preview = previewOnly || /预览|看看|标一下|指给|标记|在哪|换|preview|show|mark|switch/.test(s);
   if (quiet.test(words)) return { action: "quiet" };
   if (
     !final &&
@@ -42,7 +54,7 @@ function intent(raw, final) {
     )
   )
     return null;
-  if (pause) {
+  if (pause && !previewOnly) {
     // An explicit emergency stop always wins. A completed conditional can
     // only be interpreted with the current motion state in dispatch().
     if (final && /^(?:如果|假如|若|当).+[，,。] *(?:别动|不要动)[。，,] *(?:否则|若否|不然).+/.test(raw.trim()) &&
@@ -53,9 +65,12 @@ function intent(raw, final) {
       return { action: "stop", preview, correction: true };
     return { action: "stop", preview };
   }
+  if (previewOnly && (!final || /[?？]|吗|能否|可不可以/.test(raw) || /\d|号|第|#/.test(s)))
+    return { action: "preview", previewOnly };
   if (final && (/[?？]/.test(raw) || /吗|能否|可不可以|^(can|could|would|what|where)\b/.test(raw.toLowerCase())))
     return null;
   if (/\d|号|第|#/.test(s)) return null;
+  const previewFlags = previewOnly ? { previewOnly: true } : {};
   const color = /绿|green/.test(s) ? "green" : /红|red/.test(s) ? "red" : null;
   const mentions = [...s.matchAll(/绿|green|红|red/g)].map((match) =>
     /绿|green/.test(match[0]) ? "green" : "red",
@@ -67,13 +82,13 @@ function intent(raw, final) {
   const transferVerb = /放|移|摆|叠|put|place|move|stack/.test(s);
   if (mentions.length === 2 && mentions[0] !== mentions[1] && relation && transferVerb) {
     if (fixedStack && mentions[0] === "red" && mentions[1] === "green")
-      return !final || preview ? { action: "preview", goal: "stack" } : { action: "stack" };
+      return !final || preview ? { action: "preview", goal: "stack", ...previewFlags } : { action: "stack" };
     const command = { action: "place_on", object: mentions[0], support: mentions[1] };
-    return !final || preview ? { ...command, action: "preview", goal: "place_on" } : command;
+    return !final || preview ? { ...command, action: "preview", goal: "place_on", ...previewFlags } : command;
   }
   if (mentions.length === 1 && color && grasp) {
     const command = { action: "pick", object: color };
-    return !final || preview ? { ...command, action: "preview", goal: "pick" } : command;
+    return !final || preview ? { ...command, action: "preview", goal: "pick", ...previewFlags } : command;
   }
   const place = /放这|放到这|放在这|放那|(?:put|place).*here/.test(s);
   const hover = /悬停|移到|hover/.test(s);
@@ -83,7 +98,7 @@ function intent(raw, final) {
     preview ||
     /[?？]|吗|能否|可不可以|^(can|could|would|what|where)\b/.test(raw.toLowerCase())
   ) {
-    return goal || preview ? { action: "preview", goal, target: color } : null;
+    return goal || preview ? { action: "preview", goal, target: color, ...previewFlags } : null;
   }
   if (/^((请|帮我|现在|please )?(继续|执行|开始|恢复|运行|go|run|resume|continue))$/.test(s))
     return { action: "resume" };
@@ -197,7 +212,9 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
       if (final) dispatch(null, "", source, true);
       return;
     }
-    const cmd = intent(text, final);
+    let cmd = intent(text, final);
+    if ((cmd?.previewOnly || cmd?.action === "cancel_preview") && getFrame()?.status === "running")
+      cmd = { action: "stop" };
     const fragment = text
       .normalize("NFKC")
       .toLowerCase()

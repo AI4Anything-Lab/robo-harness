@@ -68,6 +68,14 @@
   )
     throw new Error("Voice entry is offscreen");
   prefs.close();
+  submit("只预览把红块叠在绿块上，暂时别执行。");
+  await waitFor(() => ready("stack", "place_on"), "preview before cancellation");
+  const oldPlan = latest.plan_id;
+  submit("撤销当前预览，保持现状。");
+  await waitFor(() => latest.status === "cancelled", "withdrawn preview");
+  if (latest.plan_id <= oldPlan || latest.cycle || latest.requested_goal ||
+      latest.path.length || !document.getElementById("go").disabled)
+    throw new Error("Withdrawn preview still executable");
   submit("预览堆叠");
   await waitFor(() => ready("stack", "place_on") && !workspace.hidden, "visible preview");
   click("go");

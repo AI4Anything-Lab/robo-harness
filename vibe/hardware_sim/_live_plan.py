@@ -66,6 +66,7 @@ class Control(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
     action: Literal[
         "preview",
+        "cancel_preview",
         "select",
         "table",
         "stack",

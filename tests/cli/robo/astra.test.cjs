@@ -376,3 +376,33 @@ test("stopped exchange reports the actual active block, with no placeholder swap
   assert.equal(state.requested_object,null);
   assert.equal(state.interrupted_phase,"approach");
 });
+
+test("withdrawal invalidates a delayed answer, retries and prior plan context", () => {
+  const { page, fields, native } = modelSession();
+  page.cancelAstra(false);
+  Object.assign(page.latest, { goal: "place_on", status: "preview", order: null, item: null });
+  const wire = [];
+  Object.assign(page, { pending:false, revision:1, WebSocket:{OPEN:1},
+    ws:{readyState:1,send:msg=>wire.push(JSON.parse(msg))} });
+  const live=fs.readFileSync("vibe/cli/robo/live.js","utf8");
+  vm.runInContext(live.slice(live.indexOf("function send("),live.indexOf("function dispatch(")),page);
+  page.askAstra("Reverse this stack", "text");
+  const id = native.at(-1).id;
+  page.send("cancel_preview",{source:"text", frame:10});
+  assert.equal(fields.go.disabled,true);
+  assert.equal(native.at(-1).action,"cancel");
+  const count = wire.length;
+  page.window.roboAstraResult({id,ok:true,text:valid("stack")});
+  page.retryAstra();
+  assert.equal(wire.length,count);
+  assert.equal(wire.at(-1).action,"cancel_preview");
+  Object.assign(page.latest, { goal:"none",status:"cancelled",revision:2,plan_id:2 });
+  page.askAstra("Are both blocks on the table?","text");
+  const query = native.at(-1);
+  assert.equal(query.history.length,0);
+  assert.equal(query.taskState.current_object,null);
+  assert.equal(query.taskState.goal,null);
+  page.window.roboAstraResult({id,ok:true,text:valid("stack")});
+  page.window.roboAstraResult({id:query.id,ok:true,text:valid("answer")});
+  assert.ok(wire.every(e=>["note","cancel_preview"].includes(e.action)));
+});

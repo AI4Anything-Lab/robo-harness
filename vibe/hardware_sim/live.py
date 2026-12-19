@@ -455,7 +455,21 @@ class LiveStack:
             if cmd.action == "note":
                 self.event("note", cmd.text, source=cmd.source)
                 return
-            if cmd.action != "stop" and not self._current_revision(cmd):
+            # A cancellation may follow an already queued preview on the same
+            # observation. It cannot authorize motion or cross a new observation.
+            cancelling = (
+                cmd.action == "cancel_preview"
+                and self.scene == "Stack"
+                and cmd.source in {"button", "text", "voice", "realtime"}
+                and cmd.frame == self.frame
+                and cmd.revision + 1 == self.revision
+                and self.status == "preview"
+            )
+            if (
+                cmd.action != "stop"
+                and not cancelling
+                and not self._current_revision(cmd)
+            ):
                 self.event("rejected", "Expired instruction")
                 return
             if cmd.source == "model" and (
@@ -465,6 +479,12 @@ class LiveStack:
                 self.event(
                     "rejected", "Models can only propose a plan from a measured frame"
                 )
+                return
+            if cmd.action == "resume" and (
+                (cmd.plan_id is not None and cmd.plan_id != self.plan_id)
+                or self.goal == "none"
+            ):
+                self.event("rejected", "Plan expired. Request a new preview.")
                 return
             if (
                 self.manual
@@ -486,7 +506,10 @@ class LiveStack:
                 y=cmd.y,
             )
             try:
-                await self._apply(cmd)
+                if cmd.action == "cancel_preview" and self.scene == "Stack":
+                    await self._withdraw_proposal()
+                else:
+                    await self._apply(cmd)
             except ValueError as exc:
                 if self.scene == "Stack" and self.status not in {
                     "running",
@@ -499,6 +522,40 @@ class LiveStack:
                     self.job = None
                 self.event("rejected", str(exc))
                 self.show()
+
+    async def _withdraw_proposal(self) -> None:
+        if self.blocked:
+            self.event("rejected", "Stop unconfirmed. Close this session.")
+            return
+        if self.status == "running":
+            await self._interrupt("Operator stop", correction=True)
+            return
+        if self.status not in {"preview", "ready", "cancelled"}:
+            self.event("rejected", "No pending preview to cancel.")
+            self.show()
+            return
+        # Invalidate the proposal and its confirmations without touching the
+        # measured pose, the held block, or a verified support relation.
+        self.revision += 1
+        self.plan_id += 1
+        self.phase_id = self.step_index = 0
+        self.stage = self.stages = 1
+        self.phase = "idle"
+        self.job = None
+        self.requested_goal = self.requested_support = self.requested_point = None
+        self.destinations = {}
+        self.remaining_goals = []
+        self.completed_goals = []
+        self.interrupted_phase = self.stalled_pick = self.recovery = None
+        self.color = self.held_color or "red"
+        self.support = self.point = None
+        self.goal = "none"
+        self.manual = True
+        self.status = "cancelled"
+        self.checks = {}
+        self.fault = ""
+        self.event("cancelled", "Preview cancelled")
+        self.show()
 
     async def _apply(self, cmd: Control) -> None:
         if cmd.action == "stop":

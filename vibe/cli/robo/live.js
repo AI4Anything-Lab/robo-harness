@@ -29,6 +29,7 @@ const zhLabels = {
   idle: "待命",
   ready: "已就绪",
   preview: "预览",
+  cancelled: "已撤销",
   running: "执行中",
   stopping: "停止中",
   stopped: "已停止",
@@ -93,6 +94,11 @@ const say = (text) => {
 function send(action, details = {}) {
   if (!ws || ws.readyState !== WebSocket.OPEN || !latest) return;
   if (pending && action !== "stop") return;
+  if (action === "cancel_preview") {
+    $("go").disabled = true;
+    cancelAstra(false);
+    resetAstraConversation();
+  }
   if (action === "stop" || action === "reset") cancelAstra(false);
   const payload = { ...details, action, revision };
   if (library) payload.task = library.current;
@@ -103,6 +109,23 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
   setDraft(partial ? cmd : null);
   if (partial) return;
   if (cmd?.action === "quiet") return voice.silence();
+  if (latest.status === "preview" && latest.goal !== "sort" &&
+      /^(?:请)?(?:取消|cancel)[。！.!]?$/i.test(text.trim()))
+    cmd = { action: "cancel_preview" };
+  if (cmd?.previewOnly || cmd?.action === "cancel_preview") {
+    if (["running", "stopping", "unconfirmed"].includes(latest.status) || latest.goal === "sort")
+      return send("stop", { source, text });
+    if (cmd.action === "cancel_preview") {
+      send("cancel_preview", { source, text, frame: latest.frame });
+      return true;
+    }
+    if (!cmd.goal && !cmd.target && $("model").value !== "astra") {
+      say(tr("Specify the preview target.", "请指定要预览的目标。"));
+      return true;
+    }
+    cmd = { ...cmd };
+    delete cmd.previewOnly;
+  }
   if (cmd?.action === "stop") {
     if (cmd.conditional && !["running", "stopping", "unconfirmed"].includes(latest.status) &&
         $("model").value === "astra" && latest.goal !== "sort")
@@ -117,6 +140,11 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     if (source === "text" || cmd || $("model").value === "astra") send("note", { source, text });
     send("note", { source: "system", text: answer });
     voice?.speak(answer);
+    return true;
+  }
+  if (cmd?.action === "resume" && latest.goal === "none") {
+    send("note", { source, text });
+    send("note", { source: "system", text: tr("No plan to run. Request a new preview.", "没有待执行计划，请重新预览。") });
     return true;
   }
   if (cmd?.action === "resume" && $("model").value === "astra" && latest.interrupted_phase)
@@ -164,7 +192,7 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     return;
   }
   if (
-    (continuous || $("planOnly").checked) &&
+    (continuous || latest.goal === "none" || $("planOnly").checked) &&
     ["stack", "pick", "place_on", "place", "hover", "resume"].includes(cmd.action)
   ) {
     cmd = {
@@ -327,6 +355,8 @@ function motionHint(f) {
     return tr("Approach stalled. Inspect the scene and preview a 90° wrist turn before resuming.",
       "接近时卡滞，已停机。检查现场后，点「预览恢复」查看旋转 90° 的抓取路线。");
   if (f.problem) return f.problem;
+  if (f.status === "cancelled")
+    return tr("Preview cancelled. Request a new preview to continue.", "已撤销，发出新指令后再确认执行。");
   if (f.alternate_approach && f.status === "preview")
     return tr("Check the 90° wrist turn. Press Run to resume the exchange.",
       "请检查旋转 90° 后的抓取路径。点击「执行」继续互换。");
@@ -357,7 +387,8 @@ function panel(f) {
   $("targets").textContent = ["red", "green"]
     .map((c) => (f.overlay[c] ? "● " : "○ ") + targetName(c))
     .join("    ");
-  if (f.goal === "stack") $("plan").textContent = tr("Stack red on green", "红块叠到绿块上");
+  if (f.goal === "none") $("plan").textContent = tr("No pending plan", "无待执行计划");
+  else if (f.goal === "stack") $("plan").textContent = tr("Stack red on green", "红块叠到绿块上");
   else if (f.goal === "place")
     $("plan").textContent = tr(
       "Move " + targetName(f.selected) + " to the marker",
@@ -386,7 +417,7 @@ function panel(f) {
   const busy = f.status === "running";
   $("hint").textContent = motionHint(f);
   $("track").replaceChildren(
-    ...(f.phases?.length ? f.phases : f.goal === "hover" ? ["hover"] : phases).map((phase, n) => {
+    ...(f.goal === "none" ? [] : f.phases?.length ? f.phases : f.goal === "hover" ? ["hover"] : phases).map((phase, n) => {
       const i = document.createElement("i");
       if (f.status === "passed" || (busy && n < f.step)) i.className = "done";
       else if (busy && phase === f.phase) i.className = "moving";
@@ -581,7 +612,8 @@ function live() {
   $("go").onclick = () => {
     voice.confirmRun();
     setDraft(null);
-    send("resume");
+    if (!latest || $("go").disabled || latest.revision !== revision) return;
+    send("resume", { plan_id: latest.plan_id });
   };
   $("reset").onclick = () => {
     override();

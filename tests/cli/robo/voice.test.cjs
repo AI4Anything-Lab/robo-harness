@@ -471,3 +471,41 @@ test("a revised interim motion cannot override an unresolved stop", async () => 
     );
   }
 });
+
+test("preview constraints are contextual and explicit stops win", () => {
+  const sent = [], asked = [];
+  const env = {
+    latest: { status: "ready", goal: "stack", frame: 1 },
+    setDraft() {}, statusAnswer: () => null,
+    $: () => ({value: "astra"}),
+    askAstra: text => asked.push(text),
+    send: (action, data) => sent.push({ action, ...data }),
+  };
+  vm.createContext(env);
+  const live=fs.readFileSync("vibe/cli/robo/live.js","utf8");
+  vm.runInContext(source + "\n" + live.slice(live.indexOf("function dispatch("),live.indexOf("function transform(")),env);
+  const submit=text=>env.dispatch(env.intent(text,true),text,"text");
+  for (const text of ["只预览把红色叠到绿色上，先不要执行。","先不要执行，只预览把2号放在1号上。","Preview the stack, do not execute."]) {
+    env.latest.status="ready";
+    submit(text);
+    assert.equal(asked.at(-1),text);
+    env.latest.status="running";
+    submit(text);
+    assert.equal(sent.pop().action,"stop");
+  }
+  env.latest.status="preview";
+  for (const text of ["取消刚才的计划，保持原样。","请把当前方案撤销","撤回上一个预览","discard the pending plan","Cancel the preview"]) {
+    submit(text);
+    assert.equal(sent.pop()?.action,"cancel_preview",text);
+    env.latest.status="running";
+    submit(text);
+    assert.equal(sent.pop()?.action,"stop",text);
+    env.latest.status="preview";
+  }
+  for (const text of ["不用取消计划","需要取消计划吗？","do not cancel the plan"])
+    assert.notEqual(env.intent(text,true)?.action,"cancel_preview");
+  for (const text of ["预览一下，急停！","停下！","stop now","请立刻停，先不要执行预览"]) {
+    submit(text);
+    assert.equal(sent.pop()?.action,"stop",text);
+  }
+});

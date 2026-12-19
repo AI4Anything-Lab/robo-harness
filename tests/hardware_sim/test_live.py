@@ -844,3 +844,136 @@ async def test_stalled_exchange_requires_new_preview_before_alternate_grasp(
         assert dist(start.green[:2], sim.view.green[:2]) < 0.025
     finally:
         await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_withdrawn_preview_cannot_resume_or_reappear(tmp_path: Path, rendering):
+    from vibe.hardware_sim._live_plan import Color
+
+    events = []
+    sim = LiveStack(tmp_path, 1213, events.append, pace=False)
+    try:
+        await sim.connect()
+        start = sim.view
+        pairs: tuple[tuple[Color, Color], ...] = (("red", "green"), ("green", "red"))
+        proposals: list[Control] = []
+        for color, support in pairs:
+            proposal = Control(
+                action="preview",
+                goal="place_on",
+                source="model",
+                object=color,
+                support=support,
+                frame=sim.frame,
+                revision=sim.revision,
+            )
+            proposals.append(proposal)
+            await sim.control(proposal)
+            assert sim.status == "preview" and sim.color == color
+        old = Control(action="resume", revision=sim.revision, plan_id=sim.plan_id)
+        await sim.control(
+            Control(
+                action="cancel_preview",
+                source="text",
+                frame=sim.frame,
+                revision=sim.revision,
+            )
+        )
+        assert (
+            sim.status == "cancelled"
+            and old.plan_id is not None
+            and sim.plan_id > old.plan_id
+        )
+        assert not sim.job and not sim.requested_goal and not sim.remaining_goals
+        assert not events[-1]["path"] and events[-1]["manual"]
+        for cmd in (old, *proposals, Control(action="resume", revision=sim.revision)):
+            await sim.control(cmd)
+            assert events[-1]["kind"] == "rejected"
+        assert sim.view == start and sim.cycle == 0 and not sim.lease
+        await sim.control(
+            Control(
+                action="preview",
+                goal="pick",
+                object="green",
+                source="model",
+                frame=sim.frame,
+                revision=sim.revision,
+            )
+        )
+        assert sim.status == "preview"
+        await sim.control(old.model_copy(update={"revision": sim.revision}))
+        assert events[-1]["kind"] == "rejected" and sim.status == "preview"
+        assert not any(evt["kind"] == "command" for evt in events)
+        await sim.control(
+            Control(action="resume", revision=sim.revision, plan_id=sim.plan_id)
+        )
+        while sim.task and not sim.task.done():
+            await sim.task
+        assert sim.status == "passed" and sim.held_color == "green"
+        at = sim.cycle
+        await sim.control(
+            Control(
+                action="preview",
+                goal="place_on",
+                object="green",
+                support="red",
+                source="model",
+                frame=sim.frame,
+                revision=sim.revision,
+            )
+        )
+        assert sim.status == "preview"
+        await sim.control(
+            Control(
+                action="cancel_preview",
+                source="voice",
+                revision=sim.revision,
+                frame=sim.frame,
+            )
+        )
+        assert (
+            sim.status == "cancelled" and sim.held_color == "green" and sim.cycle == at
+        )
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+async def test_cancellation_follows_in_flight_preview_on_same_frame(
+    tmp_path: Path, rendering
+):
+    from vibe.hardware_sim._live_plan import FollowGoal
+
+    events = []
+    sim = LiveStack(tmp_path, 1213, events.append, pace=False)
+    try:
+        await sim.connect()
+        withdrawal = Control(
+            action="cancel_preview",
+            source="text",
+            frame=sim.frame,
+            revision=sim.revision,
+        )
+        await sim.control(
+            Control(
+                action="preview",
+                source="model",
+                goal="swap",
+                frame=sim.frame,
+                revision=sim.revision,
+                after=[FollowGoal(action="pick", object="red")],
+            )
+        )
+        assert sim.status == "preview" and sim.destinations and sim.remaining_goals
+        await sim.control(withdrawal)
+        assert sim.status == "cancelled" and sim.cycle == 0
+        assert (
+            not sim.destinations and not sim.remaining_goals and not sim.requested_goal
+        )
+        await sim.control(
+            Control(action="preview", goal="resume", revision=sim.revision)
+        )
+        assert sim.status == "rejected" and not sim.job
+    finally:
+        await sim.close()
