@@ -99,22 +99,22 @@ class LiveCamera(RobosuiteSimulatorAdapter):
             task=scene, seed=seed, show_viewer=False, observation_mode="rgbd"
         )
         self.tick = tick
+        self._planning_samples: int | None = None
 
-    async def _initialize_scene(self) -> None:
-        await super()._initialize_scene()
-        if self._task == "Stack" and os.environ.get("MUJOCO_GL") == "osmesa":
-            # Software rasterization pays for four samples per pixel by default.
-            # Keep the same RGB-D resolution and cadence, with one sample per pixel.
-            env = self._require_environment()
-            context = env.sim._render_context_offscreen
-            quality = env.sim.model.vis.quality
-            if not quality.offsamples:
-                return
-            quality.offsamples = 0
+    def _software_sampling(self, *, moving: bool) -> None:
+        """Use single-sample rasterization only in motion, keeping calibrated planning frames."""
+        if self._task != "Stack" or os.environ.get("MUJOCO_GL") != "osmesa":
+            return
+        env = self._require_environment()
+        context = env.sim._render_context_offscreen
+        quality = env.sim.model.vis.quality
+        if self._planning_samples is None:
+            self._planning_samples = int(quality.offsamples)
+        samples = 0 if moving else self._planning_samples
+        if quality.offsamples != samples:
+            quality.offsamples = samples
             context.con.free()
             context._set_mujoco_context_and_buffers()
-            self._observation = env._get_observations(force_update=True)
-            self._perception_sequence = -1
 
     def locate(self, item: Item) -> Pick:
         from vibe.hardware_sim._sort_plan import locate
@@ -139,6 +139,7 @@ class LiveCamera(RobosuiteSimulatorAdapter):
             return
         if self.frozen and not self._cleanup_step:
             raise asyncio.CancelledError
+        self._software_sampling(moving=not self._cleanup_step)
         super()._step_once(action)
 
     async def _after_step(self) -> None:
