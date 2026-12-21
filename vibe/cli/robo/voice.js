@@ -5,6 +5,7 @@ function intent(raw, final) {
   let s = raw
     .normalize("NFKC")
     .toLowerCase()
+    .replace(/’/g, "'")
     .replace(/[。！？，、.!?,]/g, " ")
     .trim();
   // Reserve local interruption for explicit requests. A negation or a question about
@@ -15,9 +16,9 @@ function intent(raw, final) {
   // A constraint on a proposed motion is only safe to interpret while idle.
   // Keep an independent stop clause authoritative even in a preview request.
   const hardStop = /急停|紧急|暂停|停止|停下|立刻停|马上停|立即停|快停|等等|等一下|(?:^|[，。,；;!\s])停(?:[，。,；;!\s]|$)|\b(?:stop|halt|pause|wait)\b/i.test(raw);
-  const previewOnly = !hardStop &&
-    /预览|预演|只看(?:看)?(?:路径|计划|动作)|\bpreview\b/i.test(words) &&
-    /(?:别|不要|不用|暂不|不许|不)(?:实际|真的|直接|立即|马上)?(?:执行|运行|移动|动|操作)|(?:do not|don't|without|no) (?:run|execut|mov|motion)/.test(words);
+  const constraint = /(?:先|暂时)?(?:别|不要|不用|暂不|不许|不)(?:实际|真的|直接|立即|马上)?(?:执行|运行|移动|动|操作)|\b(?:do not|don't|without|no) (?:run|running|execute|executing|execution|move|moving|movement|motion)\b/;
+  const previewOnly = !hardStop && constraint.test(words) &&
+    /预览|预演|只看(?:看)?(?:路径|计划|动作)|\bpreview\b/i.test(words);
   const cancelPlan = !hardStop && (
     /^(?:请|先|现在|帮我|麻烦|把|将)*(?:(?:撤销|取消|撤回|清除|清空|丢弃|放弃|作废)(?:掉)?(?:刚才|刚刚|上一个|当前|这个|之前|这次|上一条|待确认|上次|这条|刚才那个|刚才那条)?(?:的)?(?:动作|抓取|运动|执行)?(?:计划|预览|方案|指令|规划)|(?:刚才|当前|这个|之前|上一个)?的?(?:计划|预览|方案|指令)(?:取消|撤销|作废))(?:吧|掉|了)?(?:保持原样|保持现状|不要执行|先别执行|别动|不要动|不要移动|不用执行)?$/.test(words) ||
     /^(?:please )?(?:cancel|discard|clear|withdraw|revoke)(?: the| this| that| my)?(?: last| previous| current| pending)? (?:plan|preview|proposal|instruction)(?: and keep (?:it )?unchanged)?$/.test(words)
@@ -44,7 +45,7 @@ function intent(raw, final) {
       /^(1|one)$/.test(n) ? "red" : "green",
     )
     .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1");
-  const preview = previewOnly || /预览|看看|标一下|指给|标记|在哪|换|preview|show|mark|switch/.test(s);
+  const preview = /预览|预演|只看|看看|标一下|指给|标记|换|\b(?:preview|show|mark|switch)\b/.test(s);
   if (quiet.test(words)) return { action: "quiet" };
   if (
     !final &&
@@ -65,65 +66,55 @@ function intent(raw, final) {
       return { action: "stop", preview, correction: true };
     return { action: "stop", preview };
   }
-  if (previewOnly && (!final || /[?？]|吗|能否|可不可以/.test(raw) || /\d|号|第|#/.test(s)))
-    return { action: "preview", previewOnly };
-  if (final && (/[?？]/.test(raw) || /吗|能否|可不可以|^(can|could|would|what|where)\b/.test(raw.toLowerCase())))
-    return null;
-  if (/\d|号|第|#/.test(s)) return null;
-  const previewFlags = previewOnly ? { previewOnly: true } : {};
-  const color = /绿|green/.test(s) ? "green" : /红|red/.test(s) ? "red" : null;
-  const mentions = [...s.matchAll(/绿|green|红|red/g)].map((match) =>
-    /绿|green/.test(match[0]) ? "green" : "red",
-  );
-  const stack = /堆|叠|红.*(?:放|到).*绿|\bstack\b|red.*on.*green/.test(s);
-  const fixedStack = /堆|叠|\bstack\b/.test(s);
-  const grasp = /拿起|拿住|抓起|拾起|夹起|抓住|pick up|grasp|take/.test(s);
-  const relation = /上(?:面)?|\bon\b|\bonto\b/.test(s);
-  const transferVerb = /放|移|摆|叠|put|place|move|stack/.test(s);
-  if (mentions.length === 2 && mentions[0] !== mentions[1] && relation && transferVerb) {
-    if (fixedStack && mentions[0] === "red" && mentions[1] === "green")
-      return !final || preview ? { action: "preview", goal: "stack", ...previewFlags } : { action: "stack" };
-    const command = { action: "place_on", object: mentions[0], support: mentions[1] };
-    return !final || preview ? { ...command, action: "preview", goal: "place_on", ...previewFlags } : command;
+  // Parse the whole clause. Never infer a command from isolated verbs or colours.
+  // A preview constraint may wrap a command, but cannot be removed from its middle.
+  if (previewOnly) {
+    const edge = new RegExp("^(?:" + constraint.source + ")|(?:" + constraint.source + ")$");
+    s = s.replace(edge, "").trim();
   }
-  if (mentions.length === 1 && color && grasp) {
-    const command = { action: "pick", object: color };
-    return !final || preview ? { ...command, action: "preview", goal: "pick", ...previewFlags } : command;
+  const question = /[?？]|吗|能否|可不可以/.test(raw);
+  const prohibited = /不|别|禁止|勿|莫|无需|避免|\b(?:no|not|never|without|avoid|skip|cancel|[a-z]+n't)\b/.test(s.replace(/保持不动$/, "保持"));
+  if (prohibited && /拿|抓|拾|夹|放|移|摆|叠|堆|执行|悬停|预览|\b(?:pick|picking|grasp|lift|take|stack|put|place|move|hover|run|execute|preview)\b/.test(s))
+    return { action: "clarify" };
+  if (question || /\d|号|第|#/.test(s) || raw.length > 400) return null;
+  s = s.replace(/^(?:请先|请|帮我|麻烦|现在|please )*/, "")
+    .replace(/^(?:(?:先|只)?(?:预览|预演)(?:一下)?|只看看?|(?:only )?preview (?:the )?)/, "")
+    .replace(/(?:一下|吧)$/, "").trim();
+  const asCommand = (action, fields = {}, previewRequired = false) =>
+    !final || preview || previewRequired
+      ? { action: "preview", ...fields, goal: action, ...(previewOnly ? {previewOnly} : {}) }
+      : { action, ...fields };
+  const color = word => /红|red/.test(word) ? "red" : "green";
+  // Reduce only complete object names, preserving order for asymmetric relations.
+  s = s.replace(/([红绿])(?:色)?(?:方块|积木|块)?/g, "$1")
+    .replace(/\b(?:the )?(red|green)(?: (?:block|cube))?\b/g, "$1");
+  const transfer = s.match(/^(?:把|将)?([红绿])(堆叠|叠|放|移|摆)(?:到|在|至)?([红绿])上(?:面)?$/) ||
+    s.match(/^(stack|put|place|move) (red|green) (?:on|onto|on top of) (red|green)$/);
+  if (transfer) {
+    const object = color(transfer[0].match(/红|绿|red|green/)[0]);
+    const support = color(transfer[3]);
+    if (object === support) return null;
+    if (object === "red" && /叠|stack/.test(s)) return asCommand("stack");
+    return asCommand("place_on", { object, support });
   }
-  const place = /放这|放到这|放在这|放那|(?:put|place).*here/.test(s);
-  const hover = /悬停|移到|hover/.test(s);
-  const goal = stack ? "stack" : place ? "place" : color || hover ? "hover" : null;
-  if (
-    !final ||
-    preview ||
-    /[?？]|吗|能否|可不可以|^(can|could|would|what|where)\b/.test(raw.toLowerCase())
-  ) {
-    return goal || preview ? { action: "preview", goal, target: color, ...previewFlags } : null;
-  }
-  if (/^((请|帮我|现在|please )?(继续|执行|开始|恢复|运行|go|run|resume|continue))$/.test(s))
+  const pick = s.match(/^(?:(?:拿起|拿住|抓起|拾起|夹起|抓住)([红绿])|(?:把|将)([红绿])(?:拿起|抓起|拾起|夹起|拿住|抓住)(?:来)?)(?:(?:并|然后)?保持(?:夹持|不动|住)?)?$/) ||
+    s.match(/^(?:pick up|grasp|lift|take) (red|green)(?: and hold(?: it)?)?$/) ||
+    s.match(/^pick (red|green) up$/) ||
+    (preview && s.match(/^(?:picking up|grasping|lifting) (red|green)$/));
+  if (pick) return asCommand("pick", {object: color(pick[1] || pick[2])});
+  if (/^(?:堆叠|叠起来|stack|stack red)$/.test(s)) return asCommand("stack");
+  if (/^(?:(?:把|将)?红?放(?:到|在)?[这那]里?|(?:put|place) (?:it |red )?here)$/.test(s))
+    return asCommand("place", /红|red/.test(s) ? {object:"red"} : {});
+  const hover = s.match(/^(?:悬停在?|移到)([红绿])(?:上方|上面|上)?(?:悬停)?$/) ||
+    s.match(/^hover (?:(?:over|above) )?(red|green)$/);
+  if (hover) return asCommand("hover", {target:color(hover[1])});
+  if (preview && /^(?:换成|标一下|看看|标记|(?:show|mark|switch to) )?(?:红|绿|red|green)$/.test(s))
+    return asCommand("hover", {target:color(s)}, true);
+  if (previewOnly) return {action:"clarify"};
+  if (final && !preview && /^(?:继续|执行|开始|恢复|运行|go|run|resume|continue)$/.test(s))
     return { action: "resume" };
-  if (/检查|验收|验证|verify|check/.test(s)) return { action: "verify" };
-  const zhStack =
-    /^(?:请|帮我|现在|开始|执行|把|将)*(?:堆叠|叠起来|红(?:色)?(?:方块|积木|块)?(?:堆叠|叠|放)(?:到|在)?绿(?:色)?(?:方块|积木|块)?(?:上面|上)?)$/;
-  const enStack =
-    /^(?:please )?(?:stack(?: (?:the )?red(?: (?:block|cube))?(?: (?:on|onto) (?:the )?green(?: (?:block|cube))?)?)?|put red on green)$/;
-  if (stack && (zhStack.test(s) || enStack.test(s))) return { action: "stack" };
-  if (
-    place &&
-    /^(?:(?:请|帮我|把|将)*(?:红(?:色)?(?:方块|积木|块)?)?放(?:到|在)?[这那]里?|(?:please )?(?:put|place) (?:it |(?:the )?red (?:(?:cube|block) )?)?here)$/.test(
-      s,
-    )
-  )
-    return { action: "place" };
-  if (
-    hover &&
-    color &&
-    /^(?:(?:请|帮我|现在)*(?:悬停在?|移到)[红绿](?:色)?(?:方块|积木|块)?(?:上方|上面|上)?(?:悬停)?|(?:please )?hover (?:(?:over|above) )?(?:the )?(?:red|green)(?: (?:block|cube))?)$/.test(
-      s,
-    )
-  )
-    return { action: "hover", target: color };
-  return color ? { action: "preview", target: color, goal: "hover" } : null;
+  if (final && /^(?:检查|验收|验证|verify|check)$/.test(s)) return { action: "verify" };
+  return null;
 }
 
 function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () => {} }) {

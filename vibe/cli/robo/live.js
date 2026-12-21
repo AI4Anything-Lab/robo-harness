@@ -142,6 +142,22 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     voice?.speak(answer);
     return true;
   }
+  if (cmd?.action === "clarify" && latest.goal !== "sort") {
+    if (["running", "stopping", "unconfirmed"].includes(latest.status))
+      return send("stop", { source, text });
+    // Leave compound instructions to the model, which can only propose a preview.
+    if ($("model").value === "astra" &&
+        /如果|否则|若|然后|只拿|互换|交换|换位|改成|改为|\b(?:if|instead|then|swap|exchange)\b/i.test(text))
+      return askAstra(text, source);
+    if (latest.status === "preview")
+      send("cancel_preview", { source, text, frame: latest.frame });
+    else send("note", { source, text });
+    const reason = tr("No motion requested. Specify one action and its target to make a plan.",
+      "没有新增动作。需要规划时，请明确要做的动作和对象。");
+    send("note", {source: "system", text: reason});
+    voice?.speak(reason);
+    return true;
+  }
   if (cmd?.action === "resume" && latest.goal === "none") {
     send("note", { source, text });
     send("note", { source: "system", text: tr("No plan to run. Request a new preview.", "没有待执行计划，请重新预览。") });

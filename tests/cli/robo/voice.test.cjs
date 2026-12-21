@@ -509,3 +509,68 @@ test("preview constraints are contextual and explicit stops win", () => {
     assert.equal(sent.pop()?.action,"stop",text);
   }
 });
+
+test("only affirmative complete commands can authorize local movement or a preview", async () => {
+  const { env, buttons, requests, commands } = await fixture();
+  for (const text of [
+    "不要拿起红块", "Don't pick up the red block", "不要把红块放到绿块上", "别拿起2号",
+    "千万不要把2号叠到1号上", "禁止抓住红块", "请别把红块移到绿色方块上",
+    "Don’t pick up block 2", "Never stack red on green", "Do not preview picking up green",
+    "Preview without picking up the red block", "不要预览拿起红块", "拿起红块还是绿块",
+    "帮我看看能不能拿起红块", "拿起红块吗", "What if I pick up red", "pick up red?",
+    "if safe pick up green", "pick up red then stop", "pick up block 12", "拿起11号",
+    "I said pick up red", "red on green", "把红块放在绿块上然后拿起红块",
+  ]) {
+    for (const final of [false, true])
+      assert.ok(!["stack","pick","place_on","hover","place","resume","preview"].includes(env.intent(text, final)?.action), text);
+  }
+  for (const text of ["拿起1号并保持", "请抓住红色方块", "把红块拿起来", "Please pick up block 1"])
+    assert.deepEqual({...env.intent(text, true)}, {action:"pick", object:"red"}, text);
+  for (const text of ["Preview picking up the green block", "Preview picking up block 2",
+    "Preview pick up the green block", "Preview picking up block 2 without executing",
+    "Preview picking up green without execution", "只预览拿起二号，先不要执行"]) {
+    const cmd = env.intent(text, true);
+    assert.equal(cmd?.action, "preview", text);
+    assert.equal(cmd?.goal, "pick", text);
+    assert.equal(cmd?.object, "green", text);
+    if (/without|不要/.test(text)) assert.equal(cmd?.previewOnly, true, text);
+  }
+  buttons.dictate.onclick();
+  const id = requests.at(-1).id;
+  env.window.roboDictation(id, "partial", "别拿起2号");
+  env.window.roboDictation(id, "final", "别拿起2号");
+  assert.ok(commands.every(c => !["preview", "pick", "place_on", "stack"].includes(c.action)));
+});
+
+test("chat names the measured object and applies the actual verification rule in both languages", () => {
+  const workspace = fs.readFileSync("vibe/cli/robo/workspace.js", "utf8");
+  const feedback = fs.readFileSync("vibe/cli/robo/feedback.js", "utf8");
+  for (const zh of [true, false]) {
+    const messages = [];
+    const env = { tr: (en, cn) => zh ? cn : en, message: line => messages.push(line) };
+    vm.runInNewContext(feedback.slice(0, feedback.indexOf("function setDraft")) +
+      workspace.slice(workspace.indexOf("function chatEvent"), workspace.indexOf("function studio(")), env);
+    const ask = (goal, extra = {}) => {
+      env.latest = { goal, object: "green", support: "red", ...extra };
+      return env.statusAnswer(zh ? "验收标准" : "What are the verification criteria?");
+    };
+    const green = env.targetName("green"), red = env.targetName("red");
+    for (const color of ["green","red"]) {
+      env.chatEvent({kind: "preview", text: "place", object: color});
+      assert.ok(messages.pop().includes(env.targetName(color)));
+      env.chatEvent({kind: "preview", text: "place", held: color});
+      assert.ok(messages.pop().includes(env.targetName(color)));
+    }
+    const line = ask("stack", {checks:{criterion:"observed_object_on_support", object:"green", support:"red"}});
+    assert.ok(line.includes(green) && line.indexOf(red) > line.indexOf(green));
+    assert.match(line, /25.*90/);
+    assert.doesNotMatch(line, /20/);
+    assert.match(ask("pick"), /75.*25/);
+    assert.match(ask("hover"), /100/);
+    assert.match(ask("place"), /25/);
+    assert.match(ask("place",{requested_goal:"swap"}), /Both|两个/);
+    assert.match(ask("place_on",{requested_goal:"stack"}), /20/);
+    assert.doesNotMatch(ask("none"), /20/);
+    assert.match(ask("sort"), /20/);
+  }
+});

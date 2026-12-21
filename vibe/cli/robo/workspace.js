@@ -266,10 +266,9 @@ function chatEvent(e) {
             "已标出方块上方 10 厘米的悬停点。确认后点「执行」。",
           )
         : e.text === "place"
-          ? tr(
-              "I marked the drop point. Run to move the red block there.",
-              "已标出放置点。点「执行」把红块移到这里。",
-            )
+          ? tr("I marked the drop point. Run to move ", "已标出放置点。点「执行」把") +
+            (e.object || e.held ? targetName(e.object || e.held) : tr("the block", "方块")) +
+            tr(" there.", "移到这里。")
           : tr(
               "I planned a grasp, transfer and release. Inspect the dashed line in Close view, then run.",
               "已规划抓取、转移和释放。切到近景查看虚线，确认后点「执行」。",
@@ -375,13 +374,46 @@ function statusAnswer(text) {
       $("xyz").textContent,
       $("proof").textContent,
     ].join(" · ");
-  if (criteria)
-    return tr(
-      "A stack needs a released red cube resting on green for 20 consecutive stable cycles. " +
-        $("proof").textContent,
-      "红块要松开并稳定地落在绿块上，连续保持 20 个控制周期。" + $("proof").textContent,
-    );
-  return null;
+  return criteria ? verificationCriteria(f) : null;
+}
+
+function verificationCriteria(f) {
+  const checks = f.checks || {};
+  const goal = f.requested_goal || f.goal;
+  const criterion = checks.criterion || {
+    stack: "stack_objects", pick: "visually_held", hover: "hover",
+    place_on: "observed_object_on_support", place: "observed_object_on_table",
+    swap: "observed_table_arrangement", reobserve: "reobserved_target",
+  }[goal];
+  const name = (color, fallback) => color ? targetName(color) : fallback;
+  const object = name(checks.object || f.requested_object || f.object || f.selected, tr("The block", "目标方块"));
+  const support = name(checks.support || f.requested_support || f.support, tr("the support", "支撑方块"));
+  switch (criterion) {
+    case "stack_objects":
+      return tr("Release red on green. Both blocks must stay stable for 20 consecutive cycles.",
+        "红块松开后落在绿块上，两块都要连续稳定 20 个控制周期。");
+    case "visually_held":
+      return object + tr(" must be within 75 mm of the gripper, with its top more than 25 mm above the 840 mm reference height.",
+        "距夹爪须小于 75 毫米，顶面须比 840 毫米基准高出超过 25 毫米。");
+    case "observed_object_on_support":
+      return object + tr(" on ", "放在") + support +
+        tr(". Horizontal error must be under 25 mm and the top face must be more than 25 mm and less than 90 mm higher.",
+          "上。水平误差须小于 25 毫米，顶面高度差须大于 25 毫米且小于 90 毫米。");
+    case "observed_table_arrangement":
+      return tr("Both blocks must be on the table, each less than 25 mm from the other’s starting position horizontally.",
+        "两个方块都须在桌面上，各自与对方初始位置的水平误差须小于 25 毫米。");
+    case "observed_object_on_table":
+      return object + tr(" must be on the table with horizontal error under 25 mm from the marked point.",
+        "须在桌面上，与标记点的水平误差须小于 25 毫米。");
+    case "hover":
+      return tr("The gripper must be less than 15 mm from the point 100 mm above ", "夹爪与") + object +
+        tr(".", "上方 100 毫米处的目标点相距须小于 15 毫米。");
+    case "reobserved_target":
+      return object + tr(" must be visible again within 25 mm of its last measurement, without contact.",
+        "须重新可见，与上次测量位置相距小于 25 毫米，且夹爪未接触。");
+    default:
+      return tr("No verification criteria are available for this plan.", "当前没有可用的验收标准。");
+  }
 }
 function studio(data) {
   if (!library || offline || pending || !ws || ws.readyState !== 1) return;

@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
+import json
 from pathlib import Path
 import platform
+import shutil
+import subprocess
 import sys
+import time
 from typing import Any
 
 from pydantic import ValidationError
@@ -296,12 +300,27 @@ async def test_reverse_stack_reobserves_after_moving_blocker(tmp_path: Path, ren
             )
         )
         assert sim.stages == 2 and sim.goal == "place" and sim.color == "green"
+        first = len(events)
         await sim.control(Control(action="resume", revision=sim.revision))
         while sim.task and not sim.task.done():
             await sim.task
             if sim.task and not sim.task.done():
                 await asyncio.sleep(0)
-        assert sim.status == "passed", sim.fault or sim.checks
+        phases = [
+            (event["stage"], event["cycle"], event["text"])
+            for event in events[first:]
+            if event["kind"] in {"command", "verified", "replanned", "fault"}
+        ]
+        assert sim.status == "passed", (sim.fault or sim.checks, phases)
+        assert [stage for stage, _, phase in phases if phase == "descend"] == [1, 2]
+        assert any(
+            event["kind"] == "frame"
+            and event["stage"] == 2
+            and event["phase"] == "idle"
+            and event["object"] == "red"
+            and event["targets"]["red"] is not None
+            for event in events[first:]
+        )
         assert sim.stage == 2 and sim.held_color == "red"
         assert sim.verified_on is None
     finally:
@@ -814,11 +833,20 @@ async def test_stalled_exchange_requires_new_preview_before_alternate_grasp(
 
     original = View.staging_point
     monkeypatch.setattr(View, "staging_point", lambda view, **kwargs: original(view))
+    started = time.monotonic()
+
+    def checkpoint(name: str) -> None:
+        print(
+            f"{name} at cycle {sim.cycle} after {time.monotonic() - started:.3f}s",
+            flush=True,
+        )
+
     sim = LiveStack(tmp_path, 1208, lambda _: None, pace=False)
     try:
         await sim.connect()
         start = sim.view
         await _run_preview(sim, goal="swap")
+        checkpoint("exchange verified")
         await sim.control(
             Control(
                 action="preview",
@@ -837,13 +865,17 @@ async def test_stalled_exchange_requires_new_preview_before_alternate_grasp(
         before = sim.cycle
         await sim.control(Control(action="resume", revision=sim.revision))
         assert sim.status == "rejected" and sim.cycle == before
+        checkpoint("stall and stale resume rejected")
         await _run_preview(sim, goal="resume")
+        checkpoint("recovery verified")
         assert not sim.stalled_pick and not sim.held_color
         assert start.red and start.green and sim.view.red and sim.view.green
         assert dist(start.red[:2], sim.view.red[:2]) < 0.025
         assert dist(start.green[:2], sim.view.green[:2]) < 0.025
     finally:
+        checkpoint("closing")
         await sim.close()
+        checkpoint("closed")
 
 
 @pytest.mark.asyncio
@@ -975,5 +1007,100 @@ async def test_cancellation_follows_in_flight_preview_on_same_frame(
             Control(action="preview", goal="resume", revision=sim.revision)
         )
         assert sim.status == "rejected" and not sim.job
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_local_form_authorization(tmp_path: Path, rendering):
+    """Feed the real browser packets into a fresh simulator, including stale Run."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Studio form needs Node.js")
+    form = Path(__file__).parents[1] / "cli" / "robo" / "live-form.cjs"
+    denied = [
+        "不要拿起红块",
+        "Don't pick up the red block",
+        "别拿起2号",
+        "不要把红块放到绿块上",
+        "Do not stack red on green",
+        "拿起红块吗？",
+        "Can you pick up block 2?",
+        "Preview without picking up red",
+    ]
+    rows = [
+        {"text": text, "planOnly": mode} for text in denied for mode in (False, True)
+    ]
+    rows.extend([
+        {"text": "Preview picking up block 2 without executing"},
+        {"text": "别拿起2号", "status": "preview", "revision": 1},
+        {"text": "拿起1号并保持"},
+        {"text": "停！", "status": "running", "revision": 3},
+    ])
+    result = subprocess.run(
+        [node, str(form)],
+        input=json.dumps(rows),
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    *refused, preview, cancel, pick, stop = json.loads(result.stdout)
+    events = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        for packets in refused:
+            assert packets and all(packet["action"] == "note" for packet in packets)
+            for packet in packets:
+                await sim.control(Control.model_validate(packet))
+        assert sim.cycle == sim.plan_id == 0 and not sim.job
+        for source in ("voice", "text", "realtime"):
+            for action, fields in [
+                ("pick", {"object": "red", "text": "不要拿起红块"}),
+                ("preview", {"goal": "pick", "object": "green", "text": "别拿起2号"}),
+                (
+                    "place_on",
+                    {
+                        "object": "red",
+                        "support": "green",
+                        "text": "不要把红块放到绿块上",
+                    },
+                ),
+                ("pick", {"object": "green", "text": "pick up red"}),
+                ("pick", {"object": "green", "text": "Preview picking up block 2"}),
+                ("resume", {"text": "do not run"}),
+            ]:
+                await sim.control(
+                    Control.model_validate(
+                        dict(source=source, action=action, revision=0, **fields)
+                    )
+                )
+                assert events[-1]["kind"] == "rejected"
+        assert not sim.job and sim.cycle == sim.plan_id == 0
+        for packet in preview:
+            await sim.control(Control.model_validate(packet))
+        assert sim.status == "preview" and sim.goal == "pick" and sim.color == "green"
+        stale = Control(action="resume", revision=sim.revision, plan_id=sim.plan_id)
+        for packet in cancel:
+            await sim.control(Control.model_validate(packet))
+        await sim.control(stale)
+        assert events[-1]["kind"] == "rejected" and sim.status == "cancelled"
+        assert sim.cycle == 0 and not sim.job
+        # Use another fresh scene to exercise direct execution with plan-only off.
+    finally:
+        await sim.close()
+    sim = LiveStack(tmp_path / "direct", 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        for packet in pick:
+            await sim.control(Control.model_validate(packet))
+        assert sim.task and sim.status == "running" and sim.color == "red"
+        while sim.cycle == 0 and not sim.task.done():
+            await asyncio.sleep(0)
+        for packet in stop:
+            await sim.control(Control.model_validate(packet))
+        assert sim.status == "stopped" and sim.camera.frozen and not sim.lease
+        assert sim.cycle > 0 and not sim.held_color
     finally:
         await sim.close()

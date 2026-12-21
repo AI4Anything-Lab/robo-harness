@@ -7,6 +7,7 @@ import base64
 from collections.abc import Awaitable, Callable
 import contextlib
 from math import dist, isfinite
+import os
 from pathlib import Path
 import time
 from typing import Any, Literal
@@ -24,6 +25,7 @@ from vibe.hardware_sim._live_plan import (
     Step,
     View,
     alternate_approach,
+    authorized_local_command,
     can_reobserve,
     grip_evidence,
     observation_retreat,
@@ -97,6 +99,22 @@ class LiveCamera(RobosuiteSimulatorAdapter):
             task=scene, seed=seed, show_viewer=False, observation_mode="rgbd"
         )
         self.tick = tick
+
+    async def _initialize_scene(self) -> None:
+        await super()._initialize_scene()
+        if self._task == "Stack" and os.environ.get("MUJOCO_GL") == "osmesa":
+            # Software rasterization pays for four samples per pixel by default.
+            # Keep the same RGB-D resolution and cadence, with one sample per pixel.
+            env = self._require_environment()
+            context = env.sim._render_context_offscreen
+            quality = env.sim.model.vis.quality
+            if not quality.offsamples:
+                return
+            quality.offsamples = 0
+            context.con.free()
+            context._set_mujoco_context_and_buffers()
+            self._observation = env._get_observations(force_update=True)
+            self._perception_sequence = -1
 
     def locate(self, item: Item) -> Pick:
         from vibe.hardware_sim._sort_plan import locate
@@ -471,6 +489,16 @@ class LiveStack:
                 and not self._current_revision(cmd)
             ):
                 self.event("rejected", "Expired instruction")
+                return
+            if (
+                self.scene == "Stack"
+                and cmd.source in {"voice", "text", "realtime"}
+                and cmd.action not in {"stop", "cancel_preview", "verify"}
+                and not authorized_local_command(cmd)
+            ):
+                if self.status == "preview":
+                    await self._withdraw_proposal()
+                self.event("rejected", "Specify one affirmative action and its target.")
                 return
             if cmd.source == "model" and (
                 cmd.action not in {"preview", "select", "propose", "stop"}

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from math import dist, isfinite, pi
+import re
 from typing import Annotated, Any, Literal
+import unicodedata
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, JsonValue
 
@@ -106,6 +108,137 @@ class Control(BaseModel):
     source: Literal[
         "voice", "text", "pointer", "button", "realtime", "model", "playback", "system"
     ] = "button"
+
+
+def _command_clause(text: str) -> tuple[str, bool]:
+    """Canonicalize a complete local utterance without dropping arbitrary words."""
+    text = unicodedata.normalize("NFKC", text).lower().replace("’", "'")
+    text = " ".join(re.sub(r"[。！、.!,]", " ", text).split())
+    text = re.sub(
+        r"(?:第\s*)?([一二两12])\s*(?:号|个)(?:积木|方块|块)?",
+        lambda match: "红" if match[1] in {"1", "一"} else "绿",
+        text,
+    )
+    text = re.sub(
+        r"(?:block|cube|number|target|#)\s*(1|one|2|two)\b",
+        lambda match: "red" if match[1] in {"1", "one"} else "green",
+        text,
+    )
+    text = re.sub(r"(?<=[一-鿿])\s+(?=[一-鿿])", "", text)
+    text = re.sub(r"([红绿])(?:色)?(?:方块|积木|块)?", r"\1", text)
+    text = re.sub(r"\b(?:the )?(red|green)(?: (?:block|cube))?\b", r"\1", text)
+    preview = bool(
+        re.search(
+            r"预览|预演|只看|看看|标一下|指给|标记|换|\b(?:preview|show|mark|switch)\b",
+            text,
+        )
+    )
+    if preview:
+        limit = (
+            r"(?:先|暂时)?(?:别|不要|不用|暂不|不许|不)(?:实际|真的|直接|立即|马上)?(?:执行|运行|移动|动|操作)"
+            r"|\b(?:do not|don't|without|no) (?:run|running|execute|executing|execution|move|moving|movement|motion)\b"
+        )
+        text = re.sub(rf"^(?:{limit})|(?:{limit})$", "", text, count=1).strip()
+    text = re.sub(r"^(?:请先|请|帮我|麻烦|现在|please )*", "", text)
+    text = re.sub(
+        r"^(?:(?:先|只)?(?:预览|预演)(?:一下)?|只看看?|(?:only )?preview (?:the )?)",
+        "",
+        text,
+    )
+    return re.sub(r"(?:一下|吧)$", "", text).strip(), preview
+
+
+def authorized_local_command(cmd: Control) -> bool:
+    """Recheck the original words and the exact proposed action at the control boundary."""
+    clause, preview_only = _command_clause(cmd.text)
+    preview = cmd.action == "preview"
+    if (
+        (preview_only and not preview)
+        or cmd.after
+        or cmd.x is not None
+        or cmd.y is not None
+    ):
+        return False
+    if not preview and cmd.goal is not None:
+        return False
+    goal = cmd.goal if preview else cmd.action
+    if goal == "resume":
+        return bool(
+            re.fullmatch(r"继续|执行|开始|恢复|运行|go|run|resume|continue", clause)
+        )
+    if goal == "stack":
+        return bool(
+            re.fullmatch(
+                r"堆叠|叠起来|stack(?: red)?|(?:把|将)?红(?:堆叠|叠)(?:到|在|至)?绿上面?|stack red (?:on|onto|on top of) green",
+                clause,
+            )
+        )
+    if goal == "place":
+        return (
+            (
+                cmd.object == "red"
+                if "红" in clause or "red" in clause
+                else not cmd.object
+            )
+            and not cmd.target
+            and bool(
+                re.fullmatch(
+                    r"(?:把|将)?红?放(?:到|在)?[这那]里?|(?:put|place) (?:it |red )?here",
+                    clause,
+                )
+            )
+        )
+    return _target_matches(cmd, goal, clause, preview_only)
+
+
+def _target_matches(
+    cmd: Control, goal: str | None, clause: str, preview_only: bool
+) -> bool:
+    color = cmd.target if goal == "hover" else cmd.object
+    if (
+        not color
+        or (goal == "hover" and cmd.object)
+        or (goal != "hover" and cmd.target)
+    ):
+        return False
+    zh = "红" if color == "red" else "绿"
+    if goal == "hover":
+        return bool(
+            re.fullmatch(
+                rf"(?:悬停在?|移到){zh}(?:上方|上面|上)?(?:悬停)?|hover (?:(?:over|above) )?{color}",
+                clause,
+            )
+            or (
+                preview_only
+                and re.fullmatch(
+                    rf"(?:换成|标一下|看看|标记)?{zh}|(?:(?:show|mark|switch to) )?{color}",
+                    clause,
+                )
+            )
+        )
+    if goal == "pick":
+        verb = r"(?:拿起|拿住|抓起|拾起|夹起|抓住)"
+        return bool(
+            re.fullmatch(
+                rf"(?:{verb}{zh}|(?:把|将){zh}{verb}来?)(?:(?:并|然后)?保持(?:夹持|不动|住)?)?"
+                rf"|(?:pick up|grasp|lift|take) {color}(?: and hold(?: it)?)?|pick {color} up",
+                clause,
+            )
+            or (
+                preview_only
+                and re.fullmatch(rf"(?:picking up|grasping|lifting) {color}", clause)
+            )
+        )
+    if goal == "place_on" and cmd.support and color != cmd.support:
+        other = "绿" if color == "red" else "红"
+        return bool(
+            re.fullmatch(
+                rf"(?:把|将)?{zh}(?:堆叠|叠|放|移|摆)(?:到|在|至)?{other}上面?"
+                rf"|(?:stack|put|place|move) {color} (?:on|onto|on top of) {cmd.support}",
+                clause,
+            )
+        )
+    return False
 
 
 def top_face(cloud: dict[str, Any]) -> Point | None:
@@ -525,7 +658,13 @@ def _pick_stages(
         # visible block is covering this target. Move it aside, then reobserve.
         if verified_on == (other, color) and view.object_point(other) is not None:
             return [
-                StageIntent("place", other, point=view.staging_point()),
+                StageIntent(
+                    "place",
+                    other,
+                    point=view.staging_point(
+                        next_pick=view.object_point(color) or view.object_point(other)
+                    ),
+                ),
                 StageIntent("pick", color),
             ]
         raise ValueError(f"Block {color} is not clearly visible")
@@ -537,7 +676,13 @@ def _pick_stages(
         return [StageIntent("pick", color)]
     if _obstruction(view, color, other):
         return [
-            StageIntent("place", other, point=view.staging_point()),
+            StageIntent(
+                "place",
+                other,
+                point=view.staging_point(
+                    next_pick=view.object_point(color) or view.object_point(other)
+                ),
+            ),
             StageIntent("pick", color),
         ]
     return [StageIntent("pick", color)]
@@ -570,13 +715,25 @@ def _place_on_stages(
     if view.object_point(color) is None and held != color:
         if held is None and verified_on == (support, color):
             return [
-                StageIntent("place", support, point=view.staging_point()),
+                StageIntent(
+                    "place",
+                    support,
+                    point=view.staging_point(
+                        next_pick=view.object_point(color) or support_point
+                    ),
+                ),
                 StageIntent("place_on", color, support),
             ]
         raise ValueError(f"Block {color} is not clearly visible")
     if not held and _obstruction(view, color, support):
         return [
-            StageIntent("place", support, point=view.staging_point()),
+            StageIntent(
+                "place",
+                support,
+                point=view.staging_point(
+                    next_pick=view.object_point(color) or support_point
+                ),
+            ),
             StageIntent("place_on", color, support),
         ]
     return [StageIntent("place_on", color, support)]
