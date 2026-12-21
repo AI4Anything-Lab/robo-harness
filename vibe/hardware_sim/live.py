@@ -199,7 +199,7 @@ class LiveStack:
     """One simulator instance, one control stream and a bounded frame history on disk."""
 
     scene: Literal["Stack", "PickPlaceAll"] = "Stack"
-    default_goal = "stack"
+    default_goal = "none"
 
     def __init__(
         self,
@@ -335,6 +335,7 @@ class LiveStack:
             locked=self.blocked
             or (self.contact and self.held_color is None and not self.recovery),
             manual=self.manual,
+            can_resume=self._can_resume(),
         )
 
     async def _tick(self) -> None:
@@ -466,6 +467,18 @@ class LiveStack:
         ):
             self.occluded_pick = (color, interrupted.pick)
 
+    def _can_resume(self) -> bool:
+        """A displayed example or previous result never authorizes a new motion."""
+        if self.blocked or not self.requested_goal or not self.plan_id:
+            return False
+        if self.status == "preview":
+            return self.job is not None
+        return bool(
+            self.status == "stopped"
+            and self.interrupted_phase
+            and not self.stalled_pick
+        )
+
     def _current_revision(self, cmd: Control) -> bool:
         return cmd.revision == self.revision
 
@@ -497,7 +510,7 @@ class LiveStack:
                 and cmd.action not in {"stop", "cancel_preview", "verify"}
                 and not authorized_local_command(cmd)
             ):
-                if self.status == "preview":
+                if self.status == "preview" or self._can_resume():
                     await self._withdraw_proposal()
                 self.event("rejected", "Specify one affirmative action and its target.")
                 return
@@ -511,7 +524,7 @@ class LiveStack:
                 return
             if cmd.action == "resume" and (
                 (cmd.plan_id is not None and cmd.plan_id != self.plan_id)
-                or self.goal == "none"
+                or (self.scene == "Stack" and self.status == "running")
             ):
                 self.event("rejected", "Plan expired. Request a new preview.")
                 return
@@ -559,7 +572,9 @@ class LiveStack:
         if self.status == "running":
             await self._interrupt("Operator stop", correction=True)
             return
-        if self.status not in {"preview", "ready", "cancelled"}:
+        if self.status not in {"preview", "ready", "cancelled"} and not (
+            self.requested_goal and self.interrupted_phase
+        ):
             self.event("rejected", "No pending preview to cancel.")
             self.show()
             return
@@ -586,6 +601,17 @@ class LiveStack:
         self.event("cancelled", "Preview cancelled")
         self.show()
 
+    async def _inspect(self, cmd: Control) -> None:
+        """Emit an independent inspection receipt without replacing the task's proof."""
+        if self.status == "running":
+            raise ValueError("Wait for motion to end")
+        previous = self.checks
+        try:
+            await self._verify(cmd.goal or "stack")
+        finally:
+            self.checks = previous
+        self.show()
+
     async def _apply(self, cmd: Control) -> None:
         if cmd.action == "stop":
             await self._interrupt("Operator stop", correction=cmd.correction)
@@ -593,10 +619,7 @@ class LiveStack:
         if self.blocked:
             raise ValueError(self.fault or "Stop unconfirmed. Close this session.")
         if cmd.action == "verify":
-            if self.status == "running":
-                raise ValueError("Wait for motion to end")
-            await self._verify(cmd.goal or "stack")
-            self.show()
+            await self._inspect(cmd)
             return
         if (
             cmd.action in {"approve", "propose", "discard", "review", "cancel_review"}
@@ -634,15 +657,13 @@ class LiveStack:
             raise ValueError(
                 "Request a fresh recovery preview and confirm it with Run."
             )
-        if cmd.action == "resume" and (
-            self.status == "rejected"
-            or (
-                self.manual
-                and self.status != "preview"
-                and not (self.interrupted_phase and self.requested_goal)
-            )
-        ):
-            raise ValueError("Select and confirm a fresh preview.")
+        if cmd.action == "resume" and not self._can_resume():
+            if self.status == "stopped" and self.manual:
+                raise ValueError("Select and confirm a fresh preview.")
+            self.event("rejected", "No pending plan. Request a new preview.")
+            if self.status != "cancelled":
+                self.show()
+            return
         self._start_goal(cmd, preview)
 
     def _compile_goal(
@@ -734,7 +755,11 @@ class LiveStack:
             self.occluded_pick = None
             self.recovery = None
         self.missing_grip_since = None
-        self.manual = cmd.source == "model" or bool(self.stalled_pick)
+        self.manual = (
+            cmd.source == "model"
+            or bool(self.stalled_pick)
+            or (preview and cmd.manual_confirmation)
+        )
         self.plan_id += 1
         self.phase_id = 0
         self.job = job
@@ -781,7 +806,9 @@ class LiveStack:
             self.requested_goal and self.interrupted_phase
         ):
             raise ValueError("No interrupted goal. Specify a new goal.")
-        if (cmd.action == "resume" or cmd.goal == "resume") and self.requested_goal:
+        if cmd.action == "resume" or cmd.goal == "resume":
+            if not self.requested_goal:
+                raise ValueError("No pending plan. Request a new preview.")
             return (
                 self.requested_goal,
                 self.requested_object,
@@ -796,7 +823,7 @@ class LiveStack:
             )
             if cmd.action == "preview":
                 goal = cmd.goal or (
-                    "hover" if cmd.target else self.requested_goal or self.goal
+                    "hover" if cmd.target else self.requested_goal or "stack"
                 )
             if goal in {"stack", "swap"}:
                 return goal, "red", "green" if goal == "stack" else None, None

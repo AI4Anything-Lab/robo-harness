@@ -387,6 +387,7 @@ test("dispatch uses local telemetry for a whole question and forwards mixed requ
   elements.model.value = "";
   hear("把一号叠到二号上");
   assert.deepEqual(panels, []);
+  Object.assign(env.latest, {status:"preview", requested_goal:"stack", plan_id:1});
   hear("继续");
   assert.deepEqual(panels, [true]);
   assert.deepEqual(
@@ -572,5 +573,75 @@ test("chat names the measured object and applies the actual verification rule in
     assert.match(ask("place_on",{requested_goal:"stack"}), /20/);
     assert.doesNotMatch(ask("none"), /20/);
     assert.match(ask("sort"), /20/);
+  }
+});
+
+test("Run needs an active preview or interruption and respects manual confirmation", () => {
+  const sent = [], panels = [], elements = {model:{value:""},planOnly:{checked:false}};
+  const env = {
+    latest:{goal:"stack",status:"ready",plan_id:0,frame:1}, voice:null,
+    $: id => elements[id] ??= {}, tr: en=>en, setDraft(){}, say(){},
+    label: x => x, targetName: x => x,
+    showWorkspace: open => panels.push(open),
+    send: (action, data)=>sent.push({...data,action}),
+  };
+  const live=fs.readFileSync("vibe/cli/robo/live.js","utf8");
+  const workspace=fs.readFileSync("vibe/cli/robo/workspace.js","utf8");
+  vm.runInNewContext(
+    source + "\n" +
+    workspace.slice(workspace.indexOf("function statusAnswer"), workspace.indexOf("function studio(")) +
+    live.slice(live.indexOf("function dispatch("), live.indexOf("function transform(")), env,
+  );
+  function submit(text, origin="text") {
+    sent.length=0;
+    env.dispatch(env.intent(text,true),text,origin);
+    return sent.filter(x=>x.action!=="note");
+  }
+  for(const origin of ["text","voice","realtime"]) {
+    for(const words of ["执行","run","继续","resume"]) assert.deepEqual(submit(words,origin),[]);
+    assert.match(sent.at(-1).text,/preview/i);
+  }
+  Object.assign(env.latest,{status:"preview",goal:"pick",requested_goal:"pick",plan_id:7,targets:{red:[0.1,0.2,0.3]}});
+  assert.deepEqual(submit("进度"),[]);
+  for (const words of [
+    "我没让你拿起红块", "我没有叫你抓绿块", "我从未要求你拿起2号", "不是这个计划",
+    "我没说要执行", "不是红块", "不对，换另一个", "算了", "拿起红块还是绿块",
+    "I didn’t ask you to pick up red", "I never asked for that", "No, I meant green",
+    "Wrong block", "I didn't say that", "pick red or green", "not that one",
+  ]) {
+    assert.equal(submit(words, "voice")[0]?.action, "cancel_preview", words);
+  }
+  for (const words of ["验收标准", "进度", "What is the status?", "红块在哪里？"])
+    assert.deepEqual(submit(words), [], words);
+  Object.assign(env.latest, {goal:"sort", manual:true, status:"ready"});
+  assert.equal(env.canConfirm(env.latest), false);
+  Object.assign(env.latest, {goal:"pick", manual:false, status:"preview"});
+  for(const words of ["Preview picking up the red block without executing it","Preview picking up block 1, do not execute it"]){
+    const [plan]=submit(words);
+    assert.equal(plan.action,"preview");
+    assert.equal(plan.goal,"pick");
+    assert.equal(plan.object,"red");
+  }
+  elements.planOnly.checked=true;
+  assert.deepEqual(submit("执行"),[]);
+  assert.match(sent.at(-1).text,/Run/);
+  assert.deepEqual(panels,[true]);
+  elements.planOnly.checked=false;
+  assert.equal(submit("执行")[0].plan_id,7);
+  Object.assign(env.latest,{status:"stopped",interrupted_phase:"approach"});
+  assert.equal(submit("continue")[0].action,"resume");
+  assert.equal(submit("别拿起红块")[0].action,"cancel_preview");
+  Object.assign(env.latest,{status:"passed",interrupted_phase:null});
+  assert.deepEqual(submit("继续"),[]);
+  env.switchView=()=>{};
+  vm.runInNewContext(workspace.slice(workspace.indexOf('$("hover").onclick'),workspace.indexOf('$("choose").onclick')),env);
+  for(const zh of [false,true]) {
+    env.tr=(en,cn)=>zh?cn:en;
+    elements.hover.onclick();
+    const cmd=sent.at(-1);
+    assert.equal(cmd.action,"preview");
+    assert.equal(cmd.target,"green");
+    assert.equal(cmd.goal,"hover");
+    assert.equal(cmd.source,"button");
   }
 });

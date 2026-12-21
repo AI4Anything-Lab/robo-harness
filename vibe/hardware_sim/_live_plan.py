@@ -89,6 +89,7 @@ class Control(BaseModel):
     ]
     revision: int = Field(ge=0)
     correction: bool = False
+    manual_confirmation: bool = False
     after: list[FollowGoal] = Field(default_factory=list)
     order: Order | None = None
     plan_id: int | None = Field(default=None, ge=0)
@@ -136,7 +137,7 @@ def _command_clause(text: str) -> tuple[str, bool]:
     if preview:
         limit = (
             r"(?:先|暂时)?(?:别|不要|不用|暂不|不许|不)(?:实际|真的|直接|立即|马上)?(?:执行|运行|移动|动|操作)"
-            r"|\b(?:do not|don't|without|no) (?:run|running|execute|executing|execution|move|moving|movement|motion)\b"
+            r"|\b(?:do not|don't|without|no) (?:run|running|execute|executing|execution|move|moving|movement|motion)(?: it)?\b"
         )
         text = re.sub(rf"^(?:{limit})|(?:{limit})$", "", text, count=1).strip()
     text = re.sub(r"^(?:请先|请|帮我|麻烦|现在|please )*", "", text)

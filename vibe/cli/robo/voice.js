@@ -16,7 +16,7 @@ function intent(raw, final) {
   // A constraint on a proposed motion is only safe to interpret while idle.
   // Keep an independent stop clause authoritative even in a preview request.
   const hardStop = /急停|紧急|暂停|停止|停下|立刻停|马上停|立即停|快停|等等|等一下|(?:^|[，。,；;!\s])停(?:[，。,；;!\s]|$)|\b(?:stop|halt|pause|wait)\b/i.test(raw);
-  const constraint = /(?:先|暂时)?(?:别|不要|不用|暂不|不许|不)(?:实际|真的|直接|立即|马上)?(?:执行|运行|移动|动|操作)|\b(?:do not|don't|without|no) (?:run|running|execute|executing|execution|move|moving|movement|motion)\b/;
+  const constraint = /(?:先|暂时)?(?:别|不要|不用|暂不|不许|不)(?:实际|真的|直接|立即|马上)?(?:执行|运行|移动|动|操作)|\b(?:do not|don't|without|no) (?:run|running|execute|executing|execution|move|moving|movement|motion)(?: it)?\b/;
   const previewOnly = !hardStop && constraint.test(words) &&
     /预览|预演|只看(?:看)?(?:路径|计划|动作)|\bpreview\b/i.test(words);
   const cancelPlan = !hardStop && (
@@ -73,8 +73,12 @@ function intent(raw, final) {
     s = s.replace(edge, "").trim();
   }
   const question = /[?？]|吗|能否|可不可以/.test(raw);
-  const prohibited = /不|别|禁止|勿|莫|无需|避免|\b(?:no|not|never|without|avoid|skip|cancel|[a-z]+n't)\b/.test(s.replace(/保持不动$/, "保持"));
-  if (prohibited && /拿|抓|拾|夹|放|移|摆|叠|堆|执行|悬停|预览|\b(?:pick|picking|grasp|lift|take|stack|put|place|move|hover|run|execute|preview)\b/.test(s))
+  const prohibited = /不|别|禁止|勿|莫|无需|避免|没|未曾|从未|并非|\b(?:no|not|never|without|avoid|skip|cancel|[a-z]+n't)\b/.test(s.replace(/保持不动$/, "保持"));
+  const denial =
+    /(?:没(?:有)?|未曾|从未|并非|不是)(?:让|叫|说|要|同意|授权|要求|指示|这个|这条|刚才)|^(?:不对|错了|算了|不要了?$|不是这样)|\b(?:never|did not|didn't|haven't|have not) (?:ask|tell|say|request|authorize|approve)\w*\b|^(?:no$|wrong\b|not (?:this|that)\b)/.test(s);
+  const motionOrTarget =
+    /拿|抓|拾|夹|放|移|摆|叠|堆|执行|继续|启动|计划|动作|悬停|预览|红|绿|\b(?:pick|picking|grasp|lift|take|stack|put|place|move|hover|run|resume|continue|execute|preview|plan|red|green)\b/.test(s);
+  if (denial || (prohibited && motionOrTarget))
     return { action: "clarify" };
   if (question || /\d|号|第|#/.test(s) || raw.length > 400) return null;
   s = s.replace(/^(?:请先|请|帮我|麻烦|现在|please )*/, "")

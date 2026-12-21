@@ -380,7 +380,7 @@ async def test_hover_is_not_a_stack_and_lost_target_halts(
         await sim.task
         assert sim.status == "passed"
         await sim.control(Control(action="verify", revision=sim.revision))
-        assert sim.checks["status"] == "failed"
+        assert sim.checks["status"] == "passed" and sim.checks["criterion"] == "hover"
         await sim.control(Control(action="reset", revision=sim.revision))
         capture = sim.camera.capture
 
@@ -501,7 +501,7 @@ async def test_ready_controller_needs_no_first_step_compilation(
             }
 
         ready = signatures()
-        await sim.control(Control(action="resume", revision=0))
+        await sim.control(Control(action="stack", revision=0))
         while sim.cycle == 0 and sim.task and not sim.task.done():
             await asyncio.sleep(0.005)
         assert sim.cycle > 0
@@ -1104,3 +1104,81 @@ async def test_local_form_authorization(tmp_path: Path, rendering):
         assert sim.cycle > 0 and not sim.held_color
     finally:
         await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_confirmation_needs_live_authority(tmp_path: Path, rendering):
+    events = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        for fresh in (True, False):
+            if not fresh:
+                await sim.control(Control(action="reset", revision=sim.revision))
+            for source in ("button", "voice", "text", "realtime"):
+                await sim.control(
+                    Control.model_validate(
+                        dict(
+                            action="resume",
+                            revision=sim.revision,
+                            plan_id=sim.plan_id,
+                            source=source,
+                            text="执行",
+                        )
+                    )
+                )
+                assert (
+                    sim.task is None and not sim.lease and not sim.cycle and not sim.job
+                )
+                assert any(e["kind"] == "rejected" for e in events[-2:])
+        await sim.control(
+            Control(
+                action="preview",
+                goal="place_on",
+                object="green",
+                support="red",
+                revision=sim.revision,
+            )
+        )
+        job = sim.job
+        assert job and sim.status == "preview"
+        await sim.control(Control(action="verify", revision=sim.revision))
+        assert sim.job is job and sim.status == "preview" and not sim.checks
+        assert events[-2]["checks"]["criterion"] == "stack_objects"
+        assert events[-2]["checks"]["status"] == "failed"
+        await sim.control(
+            Control.model_validate(
+                dict(
+                    action="preview",
+                    goal="pick",
+                    object="red",
+                    source="text",
+                    text="Preview picking up the red block without executing it",
+                    revision=sim.revision,
+                    manual_confirmation=True,
+                )
+            )
+        )
+        assert sim.manual and sim.color == "red" and sim.status == "preview"
+        old = Control(action="resume", revision=sim.revision, plan_id=sim.plan_id)
+        for source in ("text", "voice", "realtime"):
+            await sim.control(old.model_copy(update={"source": source, "text": "run"}))
+            assert (
+                not sim.cycle and sim.status == "preview" and sim.plan_id == old.plan_id
+            )
+        await sim.control(old)
+        await _wait_for_authorized_motion(sim)
+        assert sim.held_color == "red" and sim.status == "passed"
+        at = sim.cycle
+        await sim.control(
+            Control(action="resume", revision=sim.revision, plan_id=sim.plan_id)
+        )
+        assert sim.cycle == at and not sim.lease and not sim.job
+    finally:
+        await sim.close()
+
+
+async def _wait_for_authorized_motion(sim: LiveStack) -> None:
+    assert sim.task
+    await sim.task

@@ -68,6 +68,16 @@
   )
     throw new Error("Voice entry is offscreen");
   prefs.close();
+  if (!document.getElementById("go").disabled) throw new Error("Run enabled without a plan");
+  submit("执行");
+  await waitFor(() => /没有待执行计划|No plan to run/.test(document.getElementById("chat").innerText), "no plan reply");
+  if (latest.cycle || latest.requested_goal) throw new Error("Empty confirmation started motion");
+  submit("Preview picking up the red block without executing it");
+  await waitFor(() => ready("pick") && latest.object === "red", "English preview");
+  submit("我没让你拿起红块");
+  await waitFor(() => latest.status === "cancelled", "indirect denial");
+  if (latest.cycle || latest.requested_goal || !document.getElementById("go").disabled)
+    throw new Error("Denied motion still executable");
   submit("只预览把红块叠在绿块上，暂时别执行。");
   await waitFor(() => ready("stack", "place_on"), "preview before cancellation");
   const oldPlan = latest.plan_id;

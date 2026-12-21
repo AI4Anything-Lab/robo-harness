@@ -211,7 +211,7 @@ function chatEvent(e) {
   }
   if (e.kind === "input" && e.source !== "model" && e.source !== "system") {
     const names = {
-      preview: tr("Preview stack", "预览堆叠路径"),
+      preview: e.text && e.text !== e.action ? e.text : tr("Preview stack", "预览堆叠路径"),
       resume: tr("Run", "执行"),
       verify: tr("Check stack", "检查堆叠"),
       select: tr("Select target", "点选目标"),
@@ -378,8 +378,8 @@ function statusAnswer(text) {
 }
 
 function verificationCriteria(f) {
-  const checks = f.checks || {};
   const goal = f.requested_goal || f.goal;
+  const checks = f.checks?.criterion === "stack_objects" && goal !== "stack" ? {} : f.checks || {};
   const criterion = checks.criterion || {
     stack: "stack_objects", pick: "visually_held", hover: "hover",
     place_on: "observed_object_on_support", place: "observed_object_on_table",
@@ -774,8 +774,9 @@ function initWorkspace() {
     send("preview", {
       goal: "hover",
       target: "green",
-      source: "text",
-      text: tr("Preview green hover", "预览绿块上方悬停"),
+      source: "button",
+      frame: latest.frame,
+      text: tr("Preview hover over green", "预览悬停在绿块上方"),
     });
     switchView("detail");
   };

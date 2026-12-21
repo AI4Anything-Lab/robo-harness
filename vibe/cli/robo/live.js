@@ -142,33 +142,45 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     voice?.speak(answer);
     return true;
   }
-  if (cmd?.action === "clarify" && latest.goal !== "sort") {
+  // An unresolved change of mind must not leave the previous target executable.
+  // Answer telemetry first, and leave model conversations to their own planner.
+  const proposal = latest.status === "preview" || !!latest.interrupted_phase;
+  const unclearChange = !cmd && proposal && !$("model").value &&
+    (/还是|或者|\bor\b/i.test(text) || !/[?？]|吗|^(?:how|why|what|where|when|can|could|is|are)\b/i.test(text));
+  if ((cmd?.action === "clarify" || unclearChange) && latest.goal !== "sort") {
     if (["running", "stopping", "unconfirmed"].includes(latest.status))
-      return send("stop", { source, text });
+      return send("stop", { source, text, correction: true });
     // Leave compound instructions to the model, which can only propose a preview.
     if ($("model").value === "astra" &&
         /如果|否则|若|然后|只拿|互换|交换|换位|改成|改为|\b(?:if|instead|then|swap|exchange)\b/i.test(text))
       return askAstra(text, source);
-    if (latest.status === "preview")
+    if (proposal)
       send("cancel_preview", { source, text, frame: latest.frame });
     else send("note", { source, text });
-    const reason = tr("No motion requested. Specify one action and its target to make a plan.",
-      "没有新增动作。需要规划时，请明确要做的动作和对象。");
+    const reason = proposal
+      ? tr("Please specify a new action and target.", "请重新指定要做的动作和对象。")
+      : tr("No motion requested. Specify one action and its target to make a plan.",
+          "没有新增动作。需要规划时，请明确要做的动作和对象。");
     send("note", {source: "system", text: reason});
     voice?.speak(reason);
     return true;
   }
-  if (cmd?.action === "resume" && latest.goal === "none") {
-    send("note", { source, text });
-    send("note", { source: "system", text: tr("No plan to run. Request a new preview.", "没有待执行计划，请重新预览。") });
-    return true;
-  }
-  if (cmd?.action === "resume" && $("model").value === "astra" && latest.interrupted_phase)
-    return askAstra(text,source);
-  if (cmd?.action === "resume" && (continuous || latest.manual || $("model").value === "astra")) {
-    showWorkspace(true);
-    say(tr("Confirm with Run", "请点击执行确认"));
-    return true;
+  if (cmd?.action === "resume") {
+    if ($("model").value === "astra" && latest.interrupted_phase && latest.requested_goal)
+      return askAstra(text, source);
+    const manual = continuous || latest.manual || $("planOnly").checked || $("model").value === "astra";
+    const available = canConfirm(latest);
+    if (!available || manual) {
+      const reply = available
+        ? tr("Click Run to confirm the current preview.", "请点击「执行」确认当前计划。")
+        : tr("No plan to run. Request a new preview.", "没有待执行计划，请先指定动作并预览。");
+      if (available) showWorkspace(true);
+      send("note", {source, text});
+      send("note", {source:"system", text:reply});
+      if (source !== "text") voice?.speak(reply);
+      return true;
+    }
+    return send("resume", {source, text, plan_id:latest.plan_id});
   }
   if ($("model").value === "astra" && ["text", "voice", "realtime"].includes(source)) {
     return askAstra(text, source);
@@ -208,18 +220,27 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     return;
   }
   if (
-    (continuous || latest.goal === "none" || $("planOnly").checked) &&
-    ["stack", "pick", "place_on", "place", "hover", "resume"].includes(cmd.action)
+    (continuous || latest.status === "cancelled" || $("planOnly").checked) &&
+    ["stack", "pick", "place_on", "place", "hover"].includes(cmd.action)
   ) {
     cmd = {
       action: "preview",
-      goal: cmd.action === "resume" ? latest.requested_goal || latest.goal : cmd.action,
+      goal: cmd.action,
       target: cmd.target,
       object: cmd.object,
       support: cmd.support,
     };
   }
+  if (cmd.action === "preview" && (continuous || $("planOnly").checked))
+    cmd = { ...cmd, manual_confirmation: true };
   send(cmd.action, { ...cmd, text, source });
+}
+function canConfirm(frame) {
+  if (!frame || frame.locked) return false;
+  if (frame.goal === "sort") return frame.status === "preview";
+  if (frame.can_resume != null) return frame.can_resume;
+  return !!(frame.requested_goal && frame.plan_id &&
+    (frame.status === "preview" || (frame.status === "stopped" && frame.interrupted_phase)));
 }
 function transform() {
   if (shown?.goal === "sort") return { scale: 1100, left: 10, top: -80 };
@@ -389,11 +410,13 @@ function motionHint(f) {
     return tr("Check both destinations. Press Run to confirm the plan.", "请核对两个目标位置，点击「执行」确认计划。");
   if (f.stage < f.stages && f.status === "preview")
     return tr("Move the blocker aside and measure again before picking.", "先移开遮挡物，重新测量后再规划抓取。");
+  const color = f.held || (f.goal === "place" ? f.object : null);
+  const block = color ? targetName(color) : tr("a block", "方块");
   if (view !== "rgb")
-    return tr("Click a number to preview · Drag to orbit · Pick a free spot in Top",
-      "点击编号预览悬停 · 拖动旋转 · 在俯视图点选空位放置红块");
-  return tr("Click a block to preview a hover. Click a clear spot inside the dashed line to place red.",
-    "点方块预览悬停，点虚线内的空位预览放置红块。");
+    return tr("Click a number to preview · Drag to orbit · Pick a free spot in Top to place ",
+      "点击编号预览悬停 · 拖动旋转 · 在俯视图点选空位放置") + block;
+  return tr("Click a block to preview a hover. Click a clear spot inside the dashed line to place ",
+    "点方块预览悬停，点虚线内的空位预览放置") + block + tr(".", "。");
 }
 function panel(f) {
   $("state").textContent = label(f.status);
@@ -442,7 +465,7 @@ function panel(f) {
     }),
   );
   $("go").textContent = f.status === "stopped" ? tr("Resume", "继续") : tr("Run", "执行");
-  $("go").disabled = busy || f.locked || offline || f.status==="rejected" || (f.manual && f.status!=="preview") || (f.held && f.goal === "pick");
+  $("go").disabled = busy || offline || !canConfirm(f) || f.status === "rejected" || (f.held && f.goal === "pick");
   $("verify").disabled = busy || offline;
   $("preview").disabled = f.locked || offline;
   proof(f.checks);
@@ -628,7 +651,7 @@ function live() {
   $("go").onclick = () => {
     voice.confirmRun();
     setDraft(null);
-    if (!latest || $("go").disabled || latest.revision !== revision) return;
+    if (!canConfirm(latest) || $("go").disabled || latest.revision !== revision) return;
     send("resume", { plan_id: latest.plan_id });
   };
   $("reset").onclick = () => {
