@@ -155,19 +155,27 @@ is `./robo live --studio ~/RoboTasks --open`. Choose one of `--studio` and
 
 In Robo.app, open **Settings → Assistant → GPT-6.3 Astra**.
 Enter an HTTPS Responses API base URL, such as `https://api.openai.com/v1`, and
-your API key, then choose **Save to Keychain**. The key is stored in this Mac's
-Keychain and is not written to task recordings or passed to the simulator
-process. Choose **Remove API key** to delete it. Compatible gateways must
+your API key, then choose **Save locally**. Robo saves the endpoint and key in
+`~/.robo/auth.json` as plain text. The folder uses mode `0700` and the file
+`0600`. Other programs running as your macOS user can read it. Keep this file
+out of repositories and shared backups. Robo does not copy the key into task
+recordings or the simulator environment.
+
+Upgrading from Keychain? Select **Import once from Keychain** to copy the
+previous key for the same endpoint. macOS may ask for permission once. You
+can also enter a new key. **Remove API key** removes the file. Older copies
+in Keychain stay available for older builds. A missing file never triggers
+automatic reimport.
+
+Compatible gateways must
 implement the OpenAI Responses API and accept image input. Requests use the
 configured base URL with `/responses` appended. Redirects are refused.
 
 **Test connection** sends only a short text request to the saved endpoint.
 A stored key alone does not establish availability. Changing the endpoint
 requires entering a key. Network, authorization, rate, timeout and service
-errors are displayed separately. Keychain access runs in the background.
-The app shows Keychain and network latency separately. A 60-second Keychain
-wait expires the request. Cancel and Stop invalidate pending requests even
-if the macOS authorization dialog remains open. Requests can be cancelled. A retry sends a
+errors are displayed separately. The app shows file and network latency
+separately. Cancel and Stop invalidate pending requests. A retry sends a
 fresh observation and may incur another charge. Common status questions
 use local observations even when the model is unavailable.
 
@@ -187,9 +195,15 @@ remain local. This integration controls the simulator and does not connect to
 physical hardware.
 
 在 Robo.app 中打开「设置 → 对话助手 → GPT-6.3 Astra」。填入
-HTTPS Responses API Base URL 和 API Key，选择「保存到钥匙串」。Key 只保存在这台
-Mac 的钥匙串，不会写入任务录制，也不会传给仿真子进程。选择「移除 API Key」可
-删除它。兼容网关需实现 OpenAI Responses API 并支持图像输入。请求会在配置的
+HTTPS Responses API Base URL 和 API Key，选择「保存到本机」。地址和密钥明文保存到
+`~/.robo/auth.json`。目录权限为 `0700`，文件权限为 `0600`。同一账户下的其他程序也可读取。
+请勿提交或分享这个文件。Robo 不会把密钥写入任务录制或传给仿真进程。
+
+从旧版升级时，可选择「从旧版钥匙串导入一次」。macOS 可能要求这一次授权。
+也可以直接输入新密钥并保存。「移除 API Key」会删除本地文件，保留旧版钥匙串条目。
+文件缺失时不会自动从钥匙串恢复。
+
+兼容网关需实现 OpenAI Responses API 并支持图像输入。请求会在配置的
 Base URL 后追加 `/responses`，遇到重定向会拒绝请求。
 
 每次请求会发送当前仿真 JPEG、最新指令、画面编号、随机种子和状态，以及当前任务

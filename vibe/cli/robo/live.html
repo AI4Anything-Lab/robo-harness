@@ -126,9 +126,11 @@
       <p data-zh="发送当前仿真图像和你的指令给所选 API。模型只返回受限动作草案。每项动作都会先显示预览，必须手动点「执行」。急停始终在本机响应。API 可能计费。">Robo sends the current simulator image and your prompt to the configured API. Astra can propose only a limited plan. Every plan is preview-only until you press Run. Stop remains local. API charges may apply.</p>
       <label class="pref" for="astraEndpoint" data-zh="API Base URL">API Base URL</label>
       <input id="astraEndpoint" type="url" autocomplete="url" placeholder="https://api.openai.com/v1" aria-label="API base URL">
-      <label class="pref" for="astraKey" data-zh="API Key · 只存于 macOS 钥匙串">API Key · stored in macOS Keychain</label>
+      <label class="pref" for="astraKey" data-zh="API Key · 明文保存在 ~/.robo/auth.json">API key · saved as plain text in ~/.robo/auth.json</label>
       <input id="astraKey" type="password" autocomplete="new-password" placeholder="sk-…" aria-label="API key">
-      <div class="row"><button id="saveAstra" type="button" data-zh="保存到钥匙串">Save to Keychain</button><button id="clearAstra" type="button" data-zh="移除 API Key">Remove API key</button><span class="spacer"></span><span id="astraStatus" role="status"></span></div>
+      <div class="row"><button id="saveAstra" type="button" data-zh="保存到本机">Save locally</button><button id="clearAstra" type="button" data-zh="移除 API Key">Remove API key</button><span class="spacer"></span><span id="astraStatus" role="status"></span></div>
+      <button id="importAstra" hidden type="button" data-zh="从旧版钥匙串导入一次">Import once from Keychain</button>
+      <p data-zh="文件仅限当前用户读写。同一账户的程序也可读取。导入后旧版钥匙串副本仍保留。">Only your account has file access, including apps running as you. Import leaves the original Keychain item in place.</p>
       <div class="row"><button id="testAstra" data-zh="测试连接">Test connection</button><span id="health" role="status"></span></div>
       <p data-zh="测试只发送一条短文本。规划会附带当前帧、任务状态和最近对话。切换地址须重新输入密钥。">A connection test sends a short text only. Plans include the frame, task state and recent conversation. Enter a key when changing the address.</p>
     </details>

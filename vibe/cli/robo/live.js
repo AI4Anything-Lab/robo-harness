@@ -160,6 +160,16 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     voice?.speak(answer);
     return true;
   }
+  // Unknown directives must not leave the old grasp running during inference.
+  // Preserve telemetry and observation turns. A new command requires a fresh
+  // post-stop frame and an explicit confirmation even if the model is slow.
+  if (stackScene && moving && !cmd && words && $("model").value === "astra" &&
+      !question.test(words) &&
+      !/^(?:where|when|which|who|tell me|describe|report|show me)\b|多少|几号|哪里|哪个|哪块|验收标准|状态|汇报/i.test(words)) {
+    send("stop", {source, text, correction:true});
+    return askAstra(text, source, true);
+  }
+
   // An unresolved change of mind must not leave the previous target executable.
   // Answer telemetry first, and leave model conversations to their own planner.
   const proposal = latest.status === "preview" || !!latest.interrupted_phase;

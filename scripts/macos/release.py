@@ -214,6 +214,21 @@ def regression(src: Path, work: Path) -> None:
         check=True,
     )
     subprocess.run([gate], check=True)
+    credentials = work / "astra-store-tests"
+    subprocess.run(
+        [
+            "swiftc",
+            "-swift-version",
+            "5",
+            "scripts/macos/AstraStore.swift",
+            "tests/cli/robo/AstraStoreTests.swift",
+            "-o",
+            credentials,
+        ],
+        cwd=src,
+        check=True,
+    )
+    subprocess.run([credentials], check=True)
 
 
 @dataclass(frozen=True)

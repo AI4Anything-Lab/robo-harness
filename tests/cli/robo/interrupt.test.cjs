@@ -50,7 +50,7 @@ test("a changed target revokes motion and waits for the new measured frame",()=>
   }
 });
 test("cancellation drops old plans, requests and retries, while pauses are resumable",()=>{
-  for(const text of ["这个动作取消掉吧。","Please cancel the current move now.","麻烦把当前任务撤销了，谢谢。","现在就把这个动作取消掉。","Cancel this command right now, please.","Cancel that move, please.","Cancel that move, please! Thanks.","Kindly cancel this action.","请取消当前任务，谢谢。","取消任务，麻烦了。","Cancel that move.","Please cancel this action","Abort the current movement","取消这次动作","取消任务"]) {
+  for(const text of ["Scratch that. Drop the current task.","Forget my last instruction.","Please ditch this operation.","Drop the plan.","Call off the current action.","Go ahead and cancel this pickup, please.","Would you please call this operation off?","I want you to abort the ongoing grab.","Please go ahead and revoke that command.","请把正在做的这一步取消。","Cancel what you are doing right now, please.","请撤销你手上正在执行的那一步","Abort whatever you are working on immediately.","这个动作取消掉吧。","Please cancel the current move now.","麻烦把当前任务撤销了，谢谢。","现在就把这个动作取消掉。","Cancel this command right now, please.","Cancel that move, please.","Cancel that move, please! Thanks.","Kindly cancel this action.","请取消当前任务，谢谢。","取消任务，麻烦了。","Cancel that move.","Please cancel this action","Abort the current movement","取消这次动作","取消任务"]) {
     const {page,packets,requests,submit,reply}=session();
     page.askAstra("old","text");
     submit(text,"voice");
@@ -85,4 +85,50 @@ test("progress never stops the current motion and observations cannot create pla
     reply(requests.at(-1).id,"answer");
     assert.equal(cards.at(-1).textContent,"Block 1, red.");
   }
+});
+
+test("a stop may cross a phase but never a task or plan boundary",()=>{
+  for(const boundary of ["phase","task","plan","revision","observation"]) {
+    const {page,packets,requests}=session();
+    page.askAstra("interrupt", "text",false,boundary==="observation");
+    page.latest.phase_id++;
+    page.latest.frame++;
+    if(boundary==="task") page.library.current="other";
+    if(boundary==="plan") page.latest.plan_id++;
+    if(boundary==="revision") page.latest.revision++;
+    page.window.roboAstraResult({id:requests[0].id,ok:true,text:JSON.stringify({
+      action:"stop",target:null,x:null,y:null,reply:"Stop"})});
+    assert.equal(packets.filter(p=>p.action==="stop").length,boundary==="phase"?1:0,boundary);
+  }
+});
+
+test("a withdrawn request cannot stop a replacement execution",()=>{
+  const {page,submit,requests,packets,reply}=session();
+  page.askAstra("earlier request","text");
+  const id=requests[0].id;
+  submit("Go ahead and call it off.");
+  assert.ok(packets.some(p=>p.action==="stop"&&p.correction));
+  Object.assign(page.latest,{plan_id:8,revision:6,requested_object:"green"});
+  packets.length=0;
+  reply(id,"stop");
+  assert.equal(packets.length,0);
+  for(const text of ["Do not call off the action.","How do I cancel this pickup?","Did you call it off?","If the light changes, cancel it."])
+    assert.notEqual(page.intent(text,true)?.action,"cancel_preview",text);
+});
+
+test("unknown imperatives cannot race a running grasp while the model decides",()=>{
+  for(const text of ["Let's shelve this for today.","Strike my previous request."]) {
+    const {page,submit,requests,packets,reply}=session();
+    page.askAstra("earlier request","text");
+    const id=requests[0].id;
+    submit(text);
+    assert.ok(packets.some(p=>p.action==="stop"&&p.correction),text);
+    assert.equal(requests.filter(q=>q.action==="ask").length,1);
+    Object.assign(page.latest,{plan_id:9,revision:5,requested_object:"green"});
+    packets.length=0;
+    reply(id,"stop");
+    assert.equal(packets.length,0);
+  }
+  for(const text of ["Drop the red block","Did you forget my request?","Don't drop the task"])
+    assert.notEqual(session().page.intent(text,true)?.action,"cancel_preview",text);
 });

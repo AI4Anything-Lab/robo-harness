@@ -744,6 +744,7 @@ function initWorkspace() {
   $("cancelModel").onclick = () => cancelAstra();
   $("retryModel").onclick = () => retryAstra();
   $("saveAstra").onclick = saveAstraConfig;
+  $("importAstra").onclick = importAstraKey;
   $("clearAstra").onclick = () => {
     cancelAstra(false);
     const id = "clear-" + Date.now();

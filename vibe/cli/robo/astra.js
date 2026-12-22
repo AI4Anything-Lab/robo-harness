@@ -180,15 +180,11 @@ function service(text, active = false, retry = false) {
 }
 function failure(result) {
   const messages = {
-    keychain: tr(
-      "Keychain access failed. Check macOS permissions.",
-      "无法访问钥匙串，请检查 macOS 授权。",
-    ),
-    key_timeout: tr(
-      "Keychain wait timed out. Retry with a fresh frame.",
-      "等待钥匙串超时，请用最新画面重试。",
-    ),
-    saving: tr("Wait for Keychain changes to finish.", "请等待钥匙串更新完成。"),
+    credentials: tr("Check ~/.robo/auth.json and its permissions.", "请检查 ~/.robo/auth.json 及其权限。"),
+    missing: tr("Enter an API key first.", "请先输入 API Key。"),
+    legacy: tr("Import failed. Enter your key and save locally.", "导入失败，请输入密钥并保存到本机。"),
+    key_timeout: tr("Reading credentials timed out. Try again.", "读取密钥超时，请重试。"),
+    saving: tr("Wait for the key to finish saving.", "请等待密钥保存完成。"),
     changed: tr("Connection settings changed. Try again.", "连接设置已变更，请重试。"),
     auth: tr("Check the API key and model access", "检查密钥和模型权限"),
     limit: tr("Rate limited · retry later", "请求限流，请稍后重试"),
@@ -207,7 +203,7 @@ function failure(result) {
 }
 function latency(r) {
   return [
-    Number.isFinite(r.key_ms) ? tr("Keychain ", "钥匙串 ") + r.key_ms + " ms" : "",
+    Number.isFinite(r.key_ms) ? tr("Key file ", "密钥文件 ") + r.key_ms + " ms" : "",
     Number.isFinite(r.ms) ? tr("Network ", "网络 ") + r.ms + " ms" : "",
     Number.isFinite(r.tokens) ? r.tokens + " tokens" : "",
   ]
@@ -306,8 +302,9 @@ function setAstraState(state = {}) {
   astraBase = state.baseURL || "";
   $("health").textContent = tr("Not tested", "尚未测试");
   if (state.baseURL) $("astraEndpoint").value = state.baseURL;
-  $("astraStatus").textContent = astraReady
-    ? tr("Key saved in Keychain", "Key 已保存到钥匙串")
+  $("importAstra").hidden = !state.mayImport;
+  $("astraStatus").textContent = state.fileError ? failure({code:"credentials"}) : astraReady
+    ? tr("Saved locally", "已保存到本机")
     : tr("Add your API key to enable", "添加 API Key 后启用");
 }
 function endSortReview(request) {
@@ -475,17 +472,22 @@ function saveAstraConfig() {
   const id = "save-" + Date.now() + "-" + ++astraSequence;
   bridge.postMessage({ action: "save", id, baseURL: url, apiKey: key });
   $("astraKey").value = "";
-  $("astraStatus").textContent = tr("Saving to Keychain…", "正在保存到钥匙串…");
+  $("astraStatus").textContent = tr("Saving locally…", "正在保存到本机…");
+}
+function importAstraKey() {
+  if ($("astraEndpoint").value.trim() !== astraBase || $("astraKey").value) {
+    $("astraStatus").textContent = tr("Save your changes first.", "请先保存已修改的设置。");
+    return;
+  }
+  cancelAstra(false);
+  $("astraStatus").textContent = tr("Allow one Keychain read to import.", "请允许读取一次旧钥匙串。");
+  nativeAstra()?.postMessage({ action: "import", id: "import-" + Date.now(), baseURL: astraBase });
 }
 window.roboAstraState = setAstraState;
 window.roboAstraResult = function (result) {
   if (result?.stage) {
-    const keychain = result.stage === "keychain";
-    const progress = keychain
-      ? tr(
-          "Waiting for macOS Keychain · check the permission dialog",
-          "等待钥匙串，请留意 macOS 授权弹窗",
-        )
+    const progress = result.stage === "credentials"
+      ? tr("Reading key file", "正在读取密钥文件")
       : tr("Waiting for Astra", "正在等待 Astra 回复");
     if (astraTest && astraTest === result.id) $("health").textContent = progress;
     if (astraRequest && astraRequest.id === result.id)
@@ -499,7 +501,7 @@ window.roboAstraResult = function (result) {
       (result.ok ? tr("Connected", "已连接") : failure(result)) + " · " + latency(result);
     return;
   }
-  if (result?.id?.startsWith("save-") || result?.id?.startsWith("clear-")) {
+  if (/^(save|clear|import)-/.test(result?.id)) {
     if (result.ok) {
       resetAstraConversation();
       setAstraState(result);
@@ -523,6 +525,21 @@ window.roboAstraResult = function (result) {
     astraRetry = retry ? active : null;
     service(metric + " · " + reason, false, retry);
     modelNote(metric + " · " + reason);
+  }
+  // A stop concerns the running execution, not the pictured waypoint.
+  // Never transfer it across an interruption, a task switch or a new plan.
+  if (result.ok && !active.answerOnly && active.status === "running" &&
+      latest?.status === "running" && active.task === (library?.current ?? "") &&
+      active.seed === latest.seed && active.plan_id != null && active.plan_id === latest.plan_id &&
+      active.revision === latest.revision && latest.frame >= active.frame) {
+    let decision;
+    try { decision = JSON.parse(result.text); } catch { /* normal validation below */ }
+    if (decision?.action === "stop") {
+      send("stop", { source: "model", text: active.text, correction: true });
+      active.card.textContent = tr("Stop requested", "已请求停机");
+      service("");
+      return;
+    }
   }
   if (!compatibleFrame(active, latest, library?.current ?? "")) {
     fail(tr("Expired suggestion · phase changed", "阶段已变，建议已过期"), false);

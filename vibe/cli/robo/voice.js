@@ -28,21 +28,33 @@ function intent(raw, final) {
     .replace(/(?:\s+(?:please|thanks|thank you|right now|now|immediately)|(?:谢谢(?:你)?|麻烦了|拜托了|好吗|吧|掉|了|一下))+$/, "")
     .trim();
   const cancellation = withdrawal(words);
-  const subject = "(?:(?:这个|当前|刚才|之前|这次|正在进行|上一个|这条|该)的?)?(?:任务|执行|操作|动作|运动|移动|抓取|计划|预览|指令|方案)";
-  const revoke = "(?:取消|撤销|撤回|作废|放弃|终止|中止)";
-  const cnCancel = new RegExp("^(?:" + subject + revoke + "|" + revoke + "(?:掉)?(?:" + subject + ")?)$");
-  const enCancel = /^(?:(?:cancel|discard|abort|withdraw|revoke)(?:(?: the| this| that| my)?(?: current| pending| previous| last)? (?:task|operation|motion|job|move|movement|action|command|grasp|plan|preview|instruction|proposal)| it)?|never mind)$/;
-  if (clauses.some(part => {
+  // The imperative owns the withdrawal. Its object can be a description of
+  // ongoing work, so an unfamiliar noun must never downgrade it to a pause.
+  const revoke = /取消|撤销|撤回|作废|放弃|终止|中止|清除|清空|丢弃/;
+  // Resolve the speech act before routing to the model. Strip only leading
+  // request scaffolding, never arbitrary text preceding a cancellation verb.
+  const conditional = /^(?:if|unless|when|once|provided|suppose|assuming)\b/i.test(words);
+  const withdraws = part => {
     const command = withdrawal(part);
-    return cnCancel.test(command) || enCancel.test(command);
-  })) return {action:"cancel_preview"};
-  const cancelPlan = !hardStop && (
-    /^(?:请|先|现在|帮我|麻烦|把|将)*(?:(?:撤销|取消|撤回|清除|清空|丢弃|放弃|作废)(?:掉)?(?:刚才|刚刚|上一个|当前|这个|之前|这次|上一条|待确认|上次|这条|刚才那个|刚才那条)?(?:的)?(?:动作|抓取|运动|执行)?(?:计划|预览|方案|指令|规划)|(?:刚才|当前|这个|之前|上一个)?的?(?:计划|预览|方案|指令)(?:取消|撤销|作废))(?:吧|掉|了)?(?:保持原样|保持现状|不要执行|先别执行|别动|不要动|不要移动|不用执行)?$/.test(cancellation) ||
-    /^(?:please )?(?:cancel|discard|clear|withdraw|revoke)(?: the| this| that| my)?(?: last| previous| current| pending)? (?:plan|preview|proposal|instruction)(?: and keep (?:it )?unchanged)?$/.test(cancellation)
-  );
-  if (cancelPlan || /^(?:请|先|现在|帮我|麻烦)*(?:撤销|撤回|作废|取消|放弃)(?:当前|这次|这个)?(?:任务|执行|操作|动作|运动|移动|抓取)?$/.test(cancellation) ||
-      /^(?:please )?(?:(?:cancel|discard|abort)(?:(?: the| this| that| my)?(?: current)? (?:task|operation|motion|job|move|movement|action|command|grasp))?|never mind)$/.test(cancellation))
-    return { action: "cancel_preview" };
+    if (!conditional && !/\b(?:not|never|don't|cannot|can't|without|if|unless)\b/.test(command)) {
+      const polite = /^(?:can|could|would|will) you\b/.test(command);
+      const imperative = command.replace(/^(?:(?:(?:can|could|would|will) you|i (?:want|need) you to|i(?:'d| would) like (?:you )?to|go ahead and|please|kindly|just|now|immediately|right now)\s+)+/, "");
+      // Object-sensitive verbs can also describe physical manipulation.
+      const retract = /^(?:scratch|forget|disregard|ignore|ditch|drop|retract|strike|shelve)\s+(?:(?:that|it|this)$|(?:(?:the|this|that|my|your|last|previous|current|ongoing|entire|whole)\s+)*(?:task|action|request|instruction|plan|command|operation|job|pickup|order|move)\b)/;
+      if ((polite || !command.includes("?")) &&
+          (retract.test(imperative.replace(/[?]$/, "")) || /^(?:cancel|discard|abort|withdraw|revoke|discontinue|terminate|abandon|scrap)\b|^never mind$/.test(imperative) ||
+           /^call\s+(?:off\b|[^,;!?]+?\s+off\b)/.test(imperative)))
+        return true;
+    }
+    if (/[?？]|吗|是否|怎么|为何|如何|为什么|如果|假如|能否|不|别|勿|没|禁止|无需|(?:进度|状态)$/.test(command))
+      return false;
+    if (/^clear (?:the |this |that |my )?(?:(?:last|previous|current|pending) )?(?:plan|preview|proposal|instruction)\b/.test(command))
+      return true;
+    const match = revoke.exec(command);
+    return !!match && (match.index === 0 || match.index + match[0].length === command.length);
+  };
+  if (clauses.some(withdraws) || (!/[?？]/.test(raw) && withdraws(cancellation)))
+    return {action:"cancel_preview"};
   const pause = (hardStop && /预览|preview|取消|撤销|立刻停|马上停|立即停|快停/i.test(words)) ||
     /^(?:请|帮我|现在|立刻|马上|先|快|赶紧|让机械臂|机械臂|给我)*(?:停(?:下|止)?(?:来|一下|吧|动作|机械臂|分拣|执行|运行|运动)?|暂停|急停|别动|不要动|等一下|等等|取消(?:任务|执行)?)$/.test(
       words,

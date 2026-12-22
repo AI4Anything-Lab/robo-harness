@@ -30,7 +30,7 @@ uv run --no-sync --offline python scripts/macos/icon.py "$tmp/Robo.iconset"
 iconutil -c icns "$tmp/Robo.iconset" -o "$res/Robo.icns"
 uv run --no-sync --offline python scripts/macos/bundle.py "$res" --identity="$identity"
 cp scripts/macos/Robo.swift "$tmp/main.swift"
-swiftc -swift-version 5 -target arm64-apple-macosx14.0 -O -framework WebKit -framework AppKit -framework Speech -framework AVFoundation "$tmp/main.swift" scripts/macos/Dictation.swift -o "$app/Contents/MacOS/Robo"
+swiftc -swift-version 5 -target arm64-apple-macosx14.0 -O -framework WebKit -framework AppKit -framework Speech -framework AVFoundation "$tmp/main.swift" scripts/macos/Dictation.swift scripts/macos/AstraStore.swift -o "$app/Contents/MacOS/Robo"
 if [ "$identity" = "-" ]; then
     codesign --force --sign - "$app"
 else

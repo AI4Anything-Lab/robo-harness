@@ -249,10 +249,10 @@ test("a delayed order survives exactly its verified review stop without starting
   assert.equal(sent.at(-1).review_id, id);
   assert.equal(sent.at(-1).frame, 10);
 });
-test("cancelling a Keychain wait releases review and ignores late progress and plans", () => {
+test("cancelling a credential read releases review and ignores late progress and plans", () => {
   const { page, fields, sent, native, result } = modelSession();
-  result({ stage: "keychain" });
-  assert.match(fields.network.textContent, /Keychain/);
+  result({ stage: "credentials" });
+  assert.match(fields.network.textContent, /Reading key file/);
   page.cancelAstra();
   assert.equal(native.at(-1).action, "cancel");
   assert.equal(sent.at(-1).action, "cancel_review");
@@ -405,4 +405,28 @@ test("withdrawal invalidates a delayed answer, retries and prior plan context", 
   page.window.roboAstraResult({id,ok:true,text:valid("stack")});
   page.window.roboAstraResult({id:query.id,ok:true,text:valid("answer")});
   assert.ok(wire.every(e=>["note","cancel_preview"].includes(e.action)));
+});
+
+test("Astra only imports on request and never sends an old key to a new endpoint", () => {
+  const { page, native, fields } = modelSession();
+  page.cancelAstra();
+  const baseURL = "https://gateway.example/v1";
+  page.window.roboAstraState({ configured: false, baseURL, mayImport: true });
+  assert.equal(fields.importAstra.hidden, false);
+  const count = native.length;
+  fields.astraEndpoint.value = "https://other.example/v1";
+  page.importAstraKey();
+  assert.equal(native.length, count);
+  fields.astraEndpoint.value = baseURL;
+  page.importAstraKey();
+  const request = native.at(-1);
+  assert.equal(request.action, "import");
+  assert.equal(request.baseURL, baseURL);
+  assert.equal("apiKey" in request, false);
+  page.window.roboAstraResult({ id: request.id, ok: true, configured: true, baseURL });
+  assert.equal(fields.importAstra.hidden, true);
+  assert.equal(fields.astraKey.value, "");
+  page.window.roboAstraResult({ id: "clear-1", ok: true, configured: false, baseURL });
+  assert.equal(fields.importAstra.hidden, true);
+  assert.match(fields.astraStatus.textContent, /Add your API key/);
 });
