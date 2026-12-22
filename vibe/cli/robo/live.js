@@ -141,9 +141,13 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
   }
   // Stop first, then let the planner interpret the full correction on a new frame.
   const words = text.normalize("NFKC").trim().replace(/\s+/g, " ");
-  const change = /^(?:请|先|现在|帮我|麻烦)*(?:改成|改为|换成|换个|换一个|[改换](?:拿|抓|夹|拾|放|叠|移|选|取))|^(?:please )?(?:switch|change)(?: (?:the )?target)? to\b|\binstead\b/i;
+  // A correction marker may be a separate clause before the replacement goal.
+  // Require task content and exclude questions before revoking authorization.
+  const change = /^(?:请|先|现在|帮我|麻烦)*(?:改(?:一下|一改|个目标|目标|成|为|主意)?|换(?:一下|一换|个目标|成|个|一个)?|更正|纠正)|^(?:please )?(?:switch|change|correct|revise)(?: (?:the |my )?(?:target|goal|plan))?\b|\binstead\b/i;
+  const taskContent = /拿|抓|夹|拾|放|叠|移|选|取|目标|红|绿|号|\b(?:pick|grasp|lift|take|place|put|stack|move|target|goal|red|green|block|cube)\b/i;
   if (stackScene && moving && (!cmd || cmd.action === "preview") &&
-      change.test(words) && !/[?？]|吗|是否|能否|^(?:what|why|how|can|could|did|are|is)\b/i.test(words)) {
+      change.test(words) && taskContent.test(words) &&
+      !/[?？]|吗|是否|能否|为什么|怎么|如何|^(?:what|why|how|can|could|did|are|is)\b/i.test(words)) {
     send("stop", { source, text, correction: true });
     if ($("model").value === "astra") return askAstra(text, source, true);
     return true;
