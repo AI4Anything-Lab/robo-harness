@@ -29,7 +29,7 @@ function session(status = "running") {
   return {page,packets,requests,cards,submit,reply};
 }
 test("a changed target revokes motion and waits for the new measured frame",()=>{
-  for(const text of ["改一下，拿绿块。","改一下目标，拿起2号。","换个目标，抓绿块。","更正一下，拿起绿块。","改拿绿块","请改抓2号","现在换成绿块","换拿另一个","Pick up green instead","Switch to block 2"]) {
+  for(const text of ["我改主意了，改抓绿色的那块。","麻烦你，把目标换成2号。","我想换个目标，拿绿块。","改一下，拿绿块。","改一下目标，拿起2号。","换个目标，抓绿块。","更正一下，拿起绿块。","改拿绿块","请改抓2号","现在换成绿块","换拿另一个","Pick up green instead","Switch to block 2"]) {
     const {page,packets,requests,submit,reply}=session();
     page.askAstra("old question","text");
     const old=requests[0].id;
@@ -50,7 +50,7 @@ test("a changed target revokes motion and waits for the new measured frame",()=>
   }
 });
 test("cancellation drops old plans, requests and retries, while pauses are resumable",()=>{
-  for(const text of ["Cancel that move, please.","Cancel that move, please! Thanks.","Kindly cancel this action.","请取消当前任务，谢谢。","取消任务，麻烦了。","Cancel that move.","Please cancel this action","Abort the current movement","取消这次动作","取消任务"]) {
+  for(const text of ["这个动作取消掉吧。","Please cancel the current move now.","麻烦把当前任务撤销了，谢谢。","现在就把这个动作取消掉。","Cancel this command right now, please.","Cancel that move, please.","Cancel that move, please! Thanks.","Kindly cancel this action.","请取消当前任务，谢谢。","取消任务，麻烦了。","Cancel that move.","Please cancel this action","Abort the current movement","取消这次动作","取消任务"]) {
     const {page,packets,requests,submit,reply}=session();
     page.askAstra("old","text");
     submit(text,"voice");
@@ -69,7 +69,7 @@ test("cancellation drops old plans, requests and retries, while pauses are resum
   }
 });
 test("progress never stops the current motion and observations cannot create plans",()=>{
-  for(const text of ["进度","现在到哪了？","what is the status?","改拿绿块了吗？","改一下目标了吗？","为什么改一下目标就停了？","Did you change the target?","How do I cancel that move, please?"]) {
+  for(const text of ["现在进度怎么样？","这个动作取消了吗？","我想知道，已经改抓绿块了吗？","进度","现在到哪了？","what is the status?","改拿绿块了吗？","改一下目标了吗？","为什么改一下目标就停了？","Did you change the target?","How do I cancel that move, please?"]) {
     const {packets,submit}=session();
     submit(text);
     assert.ok(!packets.some(x=>x.action==="stop"),text);

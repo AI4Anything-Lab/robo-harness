@@ -19,12 +19,23 @@ function intent(raw, final) {
   const constraint = /(?:先|暂时)?(?:别|不要|不用|暂不|不许|不)(?:实际|真的|直接|立即|马上)?(?:执行|运行|移动|动|操作)|\b(?:do not|don't|without|no) (?:run|running|execute|executing|execution|move|moving|movement|motion)(?: it)?\b/;
   const previewOnly = !hardStop && constraint.test(words) &&
     /预览|预演|只看(?:看)?(?:路径|计划|动作)|\bpreview\b/i.test(words);
-  // Politeness at clause boundaries does not change cancellation into a pause.
-  // Keep the full command anchored so negation, questions and conditions survive.
-  const cancellation = words
-    .replace(/^(?:(?:please|kindly)\s+|(?:请|麻烦|劳驾)(?:你)?\s*)+/, "")
-    .replace(/(?:\s+(?:please|thanks|thank you)|(?:谢谢(?:你)?|麻烦了|拜托了|好吗|吧))+$/, "")
+  // Interpret cancellation at clause boundaries, in either verb/object order.
+  // Normalization is local to withdrawal and cannot authorize a motion.
+  const clauses = raw.normalize("NFKC").toLowerCase().split(/[,。.!;:、\n]+/)
+    .map(part => part.trim().replace(/\s+/g, " ")).filter(Boolean);
+  const withdrawal = part => part
+    .replace(/^(?:(?:please|kindly|now|immediately|right now)\s+|(?:请|麻烦|劳驾|帮我|现在|马上|立即|立刻|先|就|把|将)(?:你)?\s*)+/, "")
+    .replace(/(?:\s+(?:please|thanks|thank you|right now|now|immediately)|(?:谢谢(?:你)?|麻烦了|拜托了|好吗|吧|掉|了|一下))+$/, "")
     .trim();
+  const cancellation = withdrawal(words);
+  const subject = "(?:(?:这个|当前|刚才|之前|这次|正在进行|上一个|这条|该)的?)?(?:任务|执行|操作|动作|运动|移动|抓取|计划|预览|指令|方案)";
+  const revoke = "(?:取消|撤销|撤回|作废|放弃|终止|中止)";
+  const cnCancel = new RegExp("^(?:" + subject + revoke + "|" + revoke + "(?:掉)?(?:" + subject + ")?)$");
+  const enCancel = /^(?:(?:cancel|discard|abort|withdraw|revoke)(?:(?: the| this| that| my)?(?: current| pending| previous| last)? (?:task|operation|motion|job|move|movement|action|command|grasp|plan|preview|instruction|proposal)| it)?|never mind)$/;
+  if (clauses.some(part => {
+    const command = withdrawal(part);
+    return cnCancel.test(command) || enCancel.test(command);
+  })) return {action:"cancel_preview"};
   const cancelPlan = !hardStop && (
     /^(?:请|先|现在|帮我|麻烦|把|将)*(?:(?:撤销|取消|撤回|清除|清空|丢弃|放弃|作废)(?:掉)?(?:刚才|刚刚|上一个|当前|这个|之前|这次|上一条|待确认|上次|这条|刚才那个|刚才那条)?(?:的)?(?:动作|抓取|运动|执行)?(?:计划|预览|方案|指令|规划)|(?:刚才|当前|这个|之前|上一个)?的?(?:计划|预览|方案|指令)(?:取消|撤销|作废))(?:吧|掉|了)?(?:保持原样|保持现状|不要执行|先别执行|别动|不要动|不要移动|不用执行)?$/.test(cancellation) ||
     /^(?:please )?(?:cancel|discard|clear|withdraw|revoke)(?: the| this| that| my)?(?: last| previous| current| pending)? (?:plan|preview|proposal|instruction)(?: and keep (?:it )?unchanged)?$/.test(cancellation)
