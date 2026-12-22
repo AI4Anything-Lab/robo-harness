@@ -645,3 +645,52 @@ test("Run needs an active preview or interruption and respects manual confirmati
     assert.equal(cmd.source,"button");
   }
 });
+
+test("running withdrawals revoke authority while a pause can resume", () => {
+  const sent = [];
+  const env = {
+    latest: {goal:"pick", status:"running", frame:9}, voice:null,
+    $: () => ({value:""}), setDraft() {}, statusAnswer: () => null,
+    send: (action, fields) => sent.push({action, ...fields}),
+  };
+  const live = fs.readFileSync("vibe/cli/robo/live.js", "utf8");
+  vm.runInNewContext(source + "\n" + live.slice(live.indexOf("function dispatch("), live.indexOf("function transform(")), env);
+  for (const origin of ["text", "voice", "realtime"]) {
+    for (const text of ["撤销当前预览", "取消任务", "Cancel the plan.", "停，改成拿绿块",
+      "取消", "cancel", "Cancel this task", "撤回当前指令", "Stop, pick up block 2 instead",
+      "我没让你抓红块", "改成拿绿块", "pick up green instead"]) {
+      sent.length = 0;
+      env.dispatch(env.intent(text, true), text, origin);
+      assert.equal(sent[0]?.action, "stop", text);
+      assert.equal(sent[0]?.correction, true, text);
+      assert.ok(sent.every(p => p.action === "stop" || p.action === "note"));
+    }
+    for (const text of ["停", "暂停", "stop", "pause", "stop now", "等等"]) {
+      sent.length = 0;
+      env.dispatch(env.intent(text, true), text, origin);
+      assert.equal(sent[0]?.action, "stop", text);
+      assert.ok(!sent[0].correction, text);
+    }
+  }
+});
+
+test("dictation preserves withdrawal when a running preview is cancelled", async () => {
+  for (const text of ["Cancel the plan.", "取消任务", "停，改成拿绿块"]) {
+    const { frame, commands, buttons, requests, env } = await fixture();
+    frame.status = "running";
+    buttons.dictate.onclick();
+    const id = requests.at(-1).id;
+    env.window.roboDictation(id, "final", text);
+    assert.equal(commands.at(-1)?.action, "stop", text);
+    assert.equal(commands.at(-1)?.correction, true, text);
+  }
+});
+
+test("placement shorthand is confined to affirmative previews", () => {
+  const env = {};
+  vm.runInNewContext(source, env);
+  for (const line of ["red on green", "placing red on green", "putting green on red",
+    "Preview green on green", "Do not preview red on green", "Preview not putting red on green",
+    "Preview red on green without moving the red block", "Preview putting green on red then run"])
+    assert.ok(!["preview","place_on","stack","resume"].includes(env.intent(line,true)?.action), line);
+});

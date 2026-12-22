@@ -109,12 +109,11 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
   setDraft(partial ? cmd : null);
   if (partial) return;
   if (cmd?.action === "quiet") return voice.silence();
-  if (latest.status === "preview" && latest.goal !== "sort" &&
-      /^(?:请)?(?:取消|cancel)[。！.!]?$/i.test(text.trim()))
-    cmd = { action: "cancel_preview" };
+  const moving = ["running", "stopping", "unconfirmed"].includes(latest.status);
+  const stackScene = latest.goal !== "sort";
   if (cmd?.previewOnly || cmd?.action === "cancel_preview") {
-    if (["running", "stopping", "unconfirmed"].includes(latest.status) || latest.goal === "sort")
-      return send("stop", { source, text });
+    if (moving || !stackScene)
+      return send("stop", { source, text, correction: stackScene });
     if (cmd.action === "cancel_preview") {
       send("cancel_preview", { source, text, frame: latest.frame });
       return true;
@@ -130,10 +129,16 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     if (cmd.conditional && !["running", "stopping", "unconfirmed"].includes(latest.status) &&
         $("model").value === "astra" && latest.goal !== "sort")
       return askAstra(text, source);
-    const correction = !!cmd.correction && $("model").value==="astra" && latest.goal!=="sort";
+    const correction = !!cmd.correction && stackScene;
     send("stop", { source, text, correction });
-    if (correction) return askAstra(text,source,true);
+    if (correction && !cmd.withdraw && $("model").value === "astra")
+      return askAstra(text, source, true);
     return;
+  }
+  if (stackScene && moving && !cmd && /^(?:请|先|现在)*(?:改成|改为|换成|换个|换一个)|\binstead\b/i.test(text)) {
+    send("stop", { source, text, correction: true });
+    if ($("model").value === "astra") return askAstra(text, source, true);
+    return true;
   }
   const answer = statusAnswer(text);
   if (answer) {
@@ -220,7 +225,8 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     return;
   }
   if (
-    (continuous || latest.status === "cancelled" || $("planOnly").checked) &&
+    (continuous || latest.status === "cancelled" || (latest.goal === "none" && latest.manual) ||
+      $("planOnly").checked) &&
     ["stack", "pick", "place_on", "place", "hover"].includes(cmd.action)
   ) {
     cmd = {
@@ -392,8 +398,9 @@ function motionHint(f) {
     return tr("Approach stalled. Inspect the scene and preview a 90° wrist turn before resuming.",
       "接近时卡滞，已停机。检查现场后，点「预览恢复」查看旋转 90° 的抓取路线。");
   if (f.problem) return f.problem;
-  if (f.status === "cancelled")
-    return tr("Preview cancelled. Request a new preview to continue.", "已撤销，发出新指令后再确认执行。");
+  if (f.status === "cancelled" || (f.status === "stopped" && f.goal === "none" && f.manual))
+    return tr("Plan cancelled. Specify a new action and target for preview.",
+      "旧计划已撤销。请重新指定动作和对象，预览后再确认执行。");
   if (f.alternate_approach && f.status === "preview")
     return tr("Check the 90° wrist turn. Press Run to resume the exchange.",
       "请检查旋转 90° 后的抓取路径。点击「执行」继续互换。");
@@ -464,7 +471,7 @@ function panel(f) {
       return i;
     }),
   );
-  $("go").textContent = f.status === "stopped" ? tr("Resume", "继续") : tr("Run", "执行");
+  $("go").textContent = f.status === "stopped" && canConfirm(f) ? tr("Resume", "继续") : tr("Run", "执行");
   $("go").disabled = busy || offline || !canConfirm(f) || f.status === "rejected" || (f.held && f.goal === "pick");
   $("verify").disabled = busy || offline;
   $("preview").disabled = f.locked || offline;

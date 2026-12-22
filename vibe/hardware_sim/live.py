@@ -430,19 +430,30 @@ class LiveStack:
             self.held_color = None
             self.contact = True
         if correction:
-            self.stalled_pick = None
-            self.remaining_goals = []
-            self.completed_goals = []
-            self.requested_goal = None
-            self.requested_support = None
-            self.requested_point = None
-            self.destinations = {}
-            self.recovery = None
-            self.manual = True
-            self.checks = {}
+            self._revoke_goal()
         if ok and self._refresh_after_stop():
             self._record_interruption(interrupted, phase, correction)
             self.show()
+            if correction:
+                self.event("revoked", "Interrupted plan withdrawn")
+
+    def _revoke_goal(self) -> None:
+        """Invalidate every confirmation without discarding safety observations."""
+        self.plan_id += 1
+        self.phase_id = self.step_index = 0
+        self.stage = self.stages = 1
+        self.phase = "idle"
+        self.job = None
+        self.requested_goal = self.requested_support = self.requested_point = None
+        self.destinations = {}
+        self.remaining_goals = []
+        self.completed_goals = []
+        self.interrupted_phase = self.stalled_pick = self.recovery = None
+        self.color = self.held_color or "red"
+        self.support = self.point = None
+        self.goal = "none"
+        self.manual = True
+        self.checks = {}
 
     def _record_interruption(
         self, interrupted: Plan | None, phase: str, correction: bool
@@ -581,22 +592,8 @@ class LiveStack:
         # Invalidate the proposal and its confirmations without touching the
         # measured pose, the held block, or a verified support relation.
         self.revision += 1
-        self.plan_id += 1
-        self.phase_id = self.step_index = 0
-        self.stage = self.stages = 1
-        self.phase = "idle"
-        self.job = None
-        self.requested_goal = self.requested_support = self.requested_point = None
-        self.destinations = {}
-        self.remaining_goals = []
-        self.completed_goals = []
-        self.interrupted_phase = self.stalled_pick = self.recovery = None
-        self.color = self.held_color or "red"
-        self.support = self.point = None
-        self.goal = "none"
-        self.manual = True
+        self._revoke_goal()
         self.status = "cancelled"
-        self.checks = {}
         self.fault = ""
         self.event("cancelled", "Preview cancelled")
         self.show()

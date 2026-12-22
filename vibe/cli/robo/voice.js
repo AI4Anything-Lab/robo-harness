@@ -23,7 +23,8 @@ function intent(raw, final) {
     /^(?:请|先|现在|帮我|麻烦|把|将)*(?:(?:撤销|取消|撤回|清除|清空|丢弃|放弃|作废)(?:掉)?(?:刚才|刚刚|上一个|当前|这个|之前|这次|上一条|待确认|上次|这条|刚才那个|刚才那条)?(?:的)?(?:动作|抓取|运动|执行)?(?:计划|预览|方案|指令|规划)|(?:刚才|当前|这个|之前|上一个)?的?(?:计划|预览|方案|指令)(?:取消|撤销|作废))(?:吧|掉|了)?(?:保持原样|保持现状|不要执行|先别执行|别动|不要动|不要移动|不用执行)?$/.test(words) ||
     /^(?:please )?(?:cancel|discard|clear|withdraw|revoke)(?: the| this| that| my)?(?: last| previous| current| pending)? (?:plan|preview|proposal|instruction)(?: and keep (?:it )?unchanged)?$/.test(words)
   );
-  if (cancelPlan || /^(?:撤销|撤回|作废|discard|never mind)$/.test(words))
+  if (cancelPlan || /^(?:请|先|现在|帮我|麻烦)*(?:撤销|撤回|作废|取消|放弃)(?:当前|这次|这个)?(?:任务|执行|操作)?$/.test(words) ||
+      /^(?:please )?(?:(?:cancel|discard|abort)(?:(?: the| this| that| my)?(?: current)? (?:task|operation|motion|job))?|never mind)$/.test(words))
     return { action: "cancel_preview" };
   const pause = (hardStop && /预览|preview|取消|撤销|立刻停|马上停|立即停|快停/i.test(words)) ||
     /^(?:请|帮我|现在|立刻|马上|先|快|赶紧|让机械臂|机械臂|给我)*(?:停(?:下|止)?(?:来|一下|吧|动作|机械臂|分拣|执行|运行|运动)?|暂停|急停|别动|不要动|等一下|等等|取消(?:任务|执行)?)$/.test(
@@ -92,11 +93,12 @@ function intent(raw, final) {
   // Reduce only complete object names, preserving order for asymmetric relations.
   s = s.replace(/([红绿])(?:色)?(?:方块|积木|块)?/g, "$1")
     .replace(/\b(?:the )?(red|green)(?: (?:block|cube))?\b/g, "$1");
-  const transfer = s.match(/^(?:把|将)?([红绿])(堆叠|叠|放|移|摆)(?:到|在|至)?([红绿])上(?:面)?$/) ||
-    s.match(/^(stack|put|place|move) (red|green) (?:on|onto|on top of) (red|green)$/);
+  const transfer = s.match(/^(?:把|将)?([红绿])(?:堆叠|叠|放|移|摆)(?:到|在|至)?([红绿])上(?:面)?$/) ||
+    s.match(/^(?:stack|put|place|move) (red|green) (?:on|onto|on top of) (red|green)$/) ||
+    (preview && s.match(/^(?:(?:putting|placing) )?(red|green) (?:on|onto|on top of) (red|green)$/));
   if (transfer) {
-    const object = color(transfer[0].match(/红|绿|red|green/)[0]);
-    const support = color(transfer[3]);
+    const object = color(transfer[1]);
+    const support = color(transfer[2]);
     if (object === support) return null;
     if (object === "red" && /叠|stack/.test(s)) return asCommand("stack");
     return asCommand("place_on", { object, support });
@@ -209,7 +211,7 @@ function makeVoice({ getFrame, send, dispatch, say, tr, element, onState = () =>
     }
     let cmd = intent(text, final);
     if ((cmd?.previewOnly || cmd?.action === "cancel_preview") && getFrame()?.status === "running")
-      cmd = { action: "stop" };
+      cmd = { action: "stop", correction: true, withdraw: true };
     const fragment = text
       .normalize("NFKC")
       .toLowerCase()

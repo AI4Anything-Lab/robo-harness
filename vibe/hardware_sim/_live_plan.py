@@ -238,6 +238,13 @@ def _target_matches(
                 rf"|(?:stack|put|place|move) {color} (?:on|onto|on top of) {cmd.support}",
                 clause,
             )
+            or (
+                preview_only
+                and re.fullmatch(
+                    rf"(?:(?:putting|placing) )?{color} (?:on|onto|on top of) {cmd.support}",
+                    clause,
+                )
+            )
         )
     return False
 

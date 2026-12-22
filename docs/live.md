@@ -38,10 +38,14 @@ keeps the simulation running. **Stop** and **Esc** still interrupt it.
 For a dry run, ask “Preview red on green, do not execute.” To clear the
 proposal before running, say “Cancel the plan.” This also invalidates its
 pending confirmation. Ask for a new preview to continue. During motion,
-use **Stop** or **Esc** to interrupt immediately.
+use **Stop** or **Esc** to pause immediately. Resume only after a confirmed stop
+and a fresh observation. “Cancel the task” or a correction such as “Stop, pick
+up green instead” also withdraws the old goal. In local mode, request and
+confirm a fresh preview before moving again.
 
 输入「只预览把红块叠到绿块上，先不要执行」查看路径。确认之前可以说「撤销当前预览」。
-撤销后原计划和确认失效，机械臂保持原样。要继续，请提出新目标并确认新预览。
+运行中说「停」可以暂停，确认停机并重新观测后可继续。说「取消任务」或「停，改成拿绿块」
+会停机并撤销旧目标。本地助手会请你重新指定动作和对象，确认新预览后再执行。
 
 打开后可以直接问「进度」，也可以点「预览堆叠」打开执行画面。
 右上角的「执行画面」可以随时收起或展开。收起时仿真继续，按 Esc 仍可停止。

@@ -14,7 +14,12 @@ from typing import Any
 from pydantic import ValidationError
 import pytest
 
-from vibe.hardware_sim._live_plan import Control, plan, tracking_error
+from vibe.hardware_sim._live_plan import (
+    Control,
+    authorized_local_command,
+    plan,
+    tracking_error,
+)
 from vibe.hardware_sim.live import LiveStack
 
 
@@ -1182,3 +1187,118 @@ async def test_confirmation_needs_live_authority(tmp_path: Path, rendering):
 async def _wait_for_authorized_motion(sim: LiveStack) -> None:
     assert sim.task
     await sim.task
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_form_revokes_running_goal_and_requires_fresh_confirmation(
+    tmp_path: Path, rendering
+):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Studio form needs Node.js")
+    form = Path(__file__).parents[1] / "cli" / "robo" / "live-form.cjs"
+    words = ["撤销当前预览", "取消任务", "Cancel the plan.", "停，改成拿绿块"]
+    placement = [
+        ("Preview red on green, do not execute.", "red", "green"),
+        (
+            "Preview putting the red block on the green block without executing it",
+            "red",
+            "green",
+        ),
+        ("Preview placing block 2 on top of block 1 without executing", "green", "red"),
+    ]
+    rows = [{"text": w, "status": "running"} for w in words]
+    rows.extend({"text": line} for line, _, _ in placement)
+    packets = json.loads(
+        subprocess.run(
+            [node, str(form)],
+            input=json.dumps(rows),
+            text=True,
+            capture_output=True,
+            check=True,
+        ).stdout
+    )
+    events = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        for group in packets[: len(words)]:
+            await sim.control(
+                Control(
+                    action="preview", goal="pick", object="red", revision=sim.revision
+                )
+            )
+            old = Control(action="resume", revision=sim.revision, plan_id=sim.plan_id)
+            start = sim.cycle
+            await sim.control(old)
+            while sim.cycle < start + 6 and sim.task and not sim.task.done():
+                await asyncio.sleep(0)
+            assert sim.status == "running" and sim.cycle >= start + 6
+            running = sim.plan_id
+            mark = len(events)
+            for payload in group:
+                await sim.control(Control.model_validate(payload))
+            assert sim.status == "stopped" and not sim.lease and not sim.held_color
+            assert any(
+                e["kind"] == "stopped" and e["acknowledged"] for e in events[mark:]
+            )
+            assert not sim.requested_goal and not sim.job and sim.goal == "none"
+            frame = next(
+                e
+                for e in events[mark:]
+                if e["kind"] == "frame" and e["status"] == "stopped"
+            )
+            assert not frame["can_resume"] and sim.plan_id > running
+            stopped = sim.cycle
+            mark = len(events)
+            for retry in [
+                old,
+                Control(action="resume", revision=sim.revision, plan_id=running),
+                Control(action="resume", revision=sim.revision),
+                Control(
+                    action="resume", revision=sim.revision, source="text", text="继续"
+                ),
+            ]:
+                await sim.control(retry)
+                assert not sim.task and not sim.lease and sim.cycle == stopped
+            assert not any(e["kind"] == "command" for e in events[mark:])
+            await sim.control(Control(action="reset", revision=sim.revision))
+        stopped = sim.cycle
+        for group, (_, color, support) in zip(
+            packets[len(words) :], placement, strict=True
+        ):
+            assert len(group) == 1
+            packet = Control.model_validate({**group[0], "revision": sim.revision})
+            assert packet.action == "preview" and packet.goal == "place_on"
+            await sim.control(packet)
+            assert sim.status == "preview" and (sim.color, sim.support) == (
+                color,
+                support,
+            )
+            assert sim.cycle == stopped and not sim.task and not sim.lease
+        packet = Control(
+            action="preview",
+            goal="place_on",
+            object="green",
+            support="red",
+            revision=sim.revision,
+        )
+        for line in [
+            "red on green",
+            "placing green on red",
+            "putting green on red",
+            "Do not preview green on red",
+            "Preview not placing green on red",
+            "Preview red on green, do not execute.",
+        ]:
+            assert not authorized_local_command(
+                packet.model_copy(update={"text": line})
+            )
+        assert not authorized_local_command(
+            packet.model_copy(
+                update={"action": "place_on", "goal": None, "text": placement[-1][0]}
+            )
+        )
+    finally:
+        await sim.close()

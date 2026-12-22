@@ -274,6 +274,9 @@ function chatEvent(e) {
               "已规划抓取、转移和释放。切到近景查看虚线，确认后点「执行」。",
             ),
     );
+  if (e.kind === "revoked")
+    message(tr("Previous plan cancelled. Specify a new action and target for preview.",
+      "旧计划已撤销。请重新指定动作和对象，预览后再确认执行。"), "event");
   if (e.kind === "cancelled") {
     const line = tr("Plan cancelled. Nothing moved.", "已撤销计划，机械臂保持原样。");
     message(line, "event");
