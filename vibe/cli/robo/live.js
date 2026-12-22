@@ -94,12 +94,11 @@ const say = (text) => {
 function send(action, details = {}) {
   if (!ws || ws.readyState !== WebSocket.OPEN || !latest) return;
   if (pending && action !== "stop") return;
-  if (action === "cancel_preview") {
+  if (action === "cancel_preview" || (action === "stop" && details.correction)) {
     $("go").disabled = true;
     cancelAstra(false);
     resetAstraConversation();
-  }
-  if (action === "stop" || action === "reset") cancelAstra(false);
+  } else if (action === "stop" || action === "reset") cancelAstra(false);
   const payload = { ...details, action, revision };
   if (library) payload.task = library.current;
   if (payload.text) payload.text = payload.text.slice(0, 400);
@@ -135,7 +134,16 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
       return askAstra(text, source, true);
     return;
   }
-  if (stackScene && moving && !cmd && /^(?:请|先|现在)*(?:改成|改为|换成|换个|换一个)|\binstead\b/i.test(text)) {
+  if (cmd?.action === "inspect") {
+    if (stackScene && $("model").value === "astra")
+      return askAstra(text, source, false, true);
+    cmd = null;
+  }
+  // Stop first, then let the planner interpret the full correction on a new frame.
+  const words = text.normalize("NFKC").trim().replace(/\s+/g, " ");
+  const change = /^(?:请|先|现在|帮我|麻烦)*(?:改成|改为|换成|换个|换一个|[改换](?:拿|抓|夹|拾|放|叠|移|选|取))|^(?:please )?(?:switch|change)(?: (?:the )?target)? to\b|\binstead\b/i;
+  if (stackScene && moving && (!cmd || cmd.action === "preview") &&
+      change.test(words) && !/[?？]|吗|是否|能否|^(?:what|why|how|can|could|did|are|is)\b/i.test(words)) {
     send("stop", { source, text, correction: true });
     if ($("model").value === "astra") return askAstra(text, source, true);
     return true;

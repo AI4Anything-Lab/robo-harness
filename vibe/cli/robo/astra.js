@@ -232,7 +232,7 @@ function testAstra() {
 function retryAstra() {
   const r = astraRetry;
   if (!r || r.task !== (library?.current ?? "")) return;
-  askAstra(r.text, r.source);
+  askAstra(r.text, r.source, false, r.answerOnly);
 }
 function compatibleFrame(active, frame, task) {
   if (
@@ -345,7 +345,7 @@ function cancelAstra(quiet = true) {
   astraAfterStop = null;
   if (quiet) say(tr("Astra request cancelled", "已取消模型请求"));
 }
-function askAstra(text, source, afterStop=false) {
+function askAstra(text, source, afterStop=false, answerOnly=false) {
   const bridge = nativeAstra();
   if (!bridge) {
     say(
@@ -363,6 +363,7 @@ function askAstra(text, source, afterStop=false) {
   }
   cancelAstra(false);
   const query = {
+    answerOnly,
     text: text.slice(0, 400),
     source,
     task: library?.current ?? "",
@@ -539,6 +540,10 @@ window.roboAstraResult = function (result) {
   service(metric);
   $("health").textContent = metric;
   const p = parsed.plan;
+  if (active.answerOnly && !["answer", "clarify"].includes(p.action)) {
+    fail(tr("Observation requested. No plan created.", "本次只观察，未生成动作计划。"), false);
+    return;
+  }
   const sceneError = validateAstraScene(p, latest);
   if (sceneError) {
     fail(latest.problem || sceneError, false);

@@ -23,8 +23,8 @@ function intent(raw, final) {
     /^(?:请|先|现在|帮我|麻烦|把|将)*(?:(?:撤销|取消|撤回|清除|清空|丢弃|放弃|作废)(?:掉)?(?:刚才|刚刚|上一个|当前|这个|之前|这次|上一条|待确认|上次|这条|刚才那个|刚才那条)?(?:的)?(?:动作|抓取|运动|执行)?(?:计划|预览|方案|指令|规划)|(?:刚才|当前|这个|之前|上一个)?的?(?:计划|预览|方案|指令)(?:取消|撤销|作废))(?:吧|掉|了)?(?:保持原样|保持现状|不要执行|先别执行|别动|不要动|不要移动|不用执行)?$/.test(words) ||
     /^(?:please )?(?:cancel|discard|clear|withdraw|revoke)(?: the| this| that| my)?(?: last| previous| current| pending)? (?:plan|preview|proposal|instruction)(?: and keep (?:it )?unchanged)?$/.test(words)
   );
-  if (cancelPlan || /^(?:请|先|现在|帮我|麻烦)*(?:撤销|撤回|作废|取消|放弃)(?:当前|这次|这个)?(?:任务|执行|操作)?$/.test(words) ||
-      /^(?:please )?(?:(?:cancel|discard|abort)(?:(?: the| this| that| my)?(?: current)? (?:task|operation|motion|job))?|never mind)$/.test(words))
+  if (cancelPlan || /^(?:请|先|现在|帮我|麻烦)*(?:撤销|撤回|作废|取消|放弃)(?:当前|这次|这个)?(?:任务|执行|操作|动作|运动|移动|抓取)?$/.test(words) ||
+      /^(?:please )?(?:(?:cancel|discard|abort)(?:(?: the| this| that| my)?(?: current)? (?:task|operation|motion|job|move|movement|action|command|grasp))?|never mind)$/.test(words))
     return { action: "cancel_preview" };
   const pause = (hardStop && /预览|preview|取消|撤销|立刻停|马上停|立即停|快停/i.test(words)) ||
     /^(?:请|帮我|现在|立刻|马上|先|快|赶紧|让机械臂|机械臂|给我)*(?:停(?:下|止)?(?:来|一下|吧|动作|机械臂|分拣|执行|运行|运动)?|暂停|急停|别动|不要动|等一下|等等|取消(?:任务|执行)?)$/.test(
@@ -74,6 +74,11 @@ function intent(raw, final) {
     s = s.replace(edge, "").trim();
   }
   const question = /[?？]|吗|能否|可不可以/.test(raw);
+  // An explicit observation question can use the model, but only for an answer.
+  const observation = /只观察|只看|不(?:要)?移动|不动|只回答|只报告|\b(?:without moving|do not move|don't move|observe only|just tell me)\b/.test(words);
+  if (observation && /哪|几|多少|距离|远近|位置|颜色|\b(?:which|where|how far|distance|closer|farther|further)\b/.test(words) &&
+      !/拿|抓|夹起|放到|叠|改成|改为|预览|执行|取消|撤销|\b(?:pick|grasp|lift|place|put|stack|preview|execute|cancel)\b/.test(words))
+    return { action: "inspect" };
   const prohibited = /不|别|禁止|勿|莫|无需|避免|没|未曾|从未|并非|\b(?:no|not|never|without|avoid|skip|cancel|[a-z]+n't)\b/.test(s.replace(/保持不动$/, "保持"));
   const denial =
     /(?:没(?:有)?|未曾|从未|并非|不是)(?:让|叫|说|要|同意|授权|要求|指示|这个|这条|刚才)|^(?:不对|错了|算了|不要了?$|不是这样)|\b(?:never|did not|didn't|haven't|have not) (?:ask|tell|say|request|authorize|approve)\w*\b|^(?:no$|wrong\b|not (?:this|that)\b)/.test(s);
