@@ -134,6 +134,16 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
       return askAstra(text, source, true);
     return;
   }
+  if (cmd?.action === "keep_plan") {
+    const reply = latest.status === "preview"
+      ? tr("Preview kept. Waiting for confirmation.", "预览已保留，等待确认。")
+      : latest.status === "running"
+        ? tr("The current task is still running.", "当前任务继续执行。")
+        : tr("No change to the current state.", "当前状态保持不变。");
+    send("note", {source, text});
+    send("note", {source:"system", text:reply});
+    return true;
+  }
   if (cmd?.action === "inspect") {
     if (stackScene && $("model").value === "astra")
       return askAstra(text, source, false, true);
@@ -166,15 +176,36 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
   if (stackScene && moving && !cmd && words && $("model").value === "astra" &&
       !question.test(words) &&
       !/^(?:where|when|which|who|tell me|describe|report|show me)\b|多少|几号|哪里|哪个|哪块|验收标准|状态|汇报/i.test(words)) {
-    send("stop", {source, text, correction:true});
-    return askAstra(text, source, true);
+    // Unknown intent is not a withdrawal. Keep the interrupted target and
+    // restrict the post-stop response to an answer or clarification.
+    send("stop", {source, text, correction:false});
+    return askAstra(text, source, true, true);
   }
 
   // An unresolved change of mind must not leave the previous target executable.
   // Answer telemetry first, and leave model conversations to their own planner.
   const proposal = latest.status === "preview" || !!latest.interrupted_phase;
-  const unclearChange = !cmd && proposal && !$("model").value &&
+  const alternatives = /还是|或者|\bor\b/i.test(text);
+  const unclearChange = !cmd && proposal && (alternatives || !$("model").value) &&
     (/还是|或者|\bor\b/i.test(text) || !/[?？]|吗|^(?:how|why|what|where|when|can|could|is|are)\b/i.test(text));
+  if (unclearChange && latest.status === "preview" && stackScene &&
+      !/拿|抓|放|换|改|叠|执行|不对|错|\b(?:pick|grasp|place|put|switch|change|run|wrong|no)\b/i.test(text)) {
+    // Keep the target for reference, but require a new preview before Run.
+    canConfirm.blocked = {task:library?.current, plan:latest.plan_id};
+    $("go").disabled = true;
+    cancelAstra(false);
+    send("note", {source, text});
+    send("note", {source:"system", text:tr("Specify a new preview to enable Run.",
+      "原目标仍可查看，请明确目标并重新预览后再执行。")});
+    return true;
+  }
+  // Asking for clarification does not itself revoke a confirmed target.
+  if (cmd?.action === "clarify" && !cmd.rejectMotion && stackScene) {
+    send("note", {source, text});
+    send("note", {source:"system", text:tr("Please clarify. No new action was started.",
+      "请再说明一下，没有启动新动作。")});
+    return true;
+  }
   if ((cmd?.action === "clarify" || unclearChange) && latest.goal !== "sort") {
     if (["running", "stopping", "unconfirmed"].includes(latest.status))
       return send("stop", { source, text, correction: true });
@@ -265,6 +296,8 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
   send(cmd.action, { ...cmd, text, source });
 }
 function canConfirm(frame) {
+  const blocked = canConfirm.blocked;
+  if (blocked && blocked.plan === frame?.plan_id && blocked.task === library?.current) return false;
   if (!frame || frame.locked) return false;
   if (frame.goal === "sort") return frame.status === "preview";
   if (frame.can_resume != null) return frame.can_resume;

@@ -28,21 +28,58 @@ function intent(raw, final) {
     .replace(/(?:\s+(?:please|thanks|thank you|right now|now|immediately)|(?:谢谢(?:你)?|麻烦了|拜托了|好吗|吧|掉|了|一下))+$/, "")
     .trim();
   const cancellation = withdrawal(words);
+  // Retention is a no-op only when every clause refers to the same plan.
+  // A continuation here never grants permission to run a pending preview.
+  // Parse the plan reference separately from the verb and its polarity.
+  const owner = "(?:(?:我们|我|你们|你)的?)?";
+  const when = "(?:(?:当前|原来|原有|原定|原|这个|刚刚|刚才|此前|之前|这次|正在执行)的?)?";
+  const qualifier = "(?:(?:已经|已)?(?:确认|批准|选定|制定|提交|同意|通过|接受)过?的)?";
+  const planNoun = owner + when + qualifier + "(?:(?:这|那)(?:个|条|项))?(?:抓取|夹取|拾取|放置|堆叠|移动|分拣)?(?:计划|任务|预览|动作|指令|方案)";
+  const cancelVerb = "(?:取消|撤销|撤回|撤掉|撤|作废|终止)";
+  const subject = "(?:" + planNoun + "|它|这个|那个)";
+  const retention = "(?:保留|保持|维持|留着|留下)";
+  const keepChinese = new RegExp("^(?:(?:千万|一定|务必)?(?:不要|不用|不许|不必|别|勿)(?:" +
+    cancelVerb + "(?:" + subject + ")?|(?:把|将)?" + subject + cancelVerb + ")|(?:" +
+    retention + subject + "|" + subject + "(?:请)?" + retention + ")(?:不变|就好|即可|就行)?)$");
+  // Keep the object of a negated withdrawal separate from physical objects.
+  // "Drop the task" and "drop the block" must never share a target grammar.
+  const operation = "(?:pickup|pick-up|grasp|placement|stacking|transfer)";
+  const planType = "(?:plan|task|preview|action|move|command|operation|instructions?)";
+  const planRef = "(?:(?:the|this|that|my|our) )?(?:(?:current|original|existing|pending|previous|confirmed|approved|active) )*" +
+    "(?:" + planType + "|" + operation + "(?: " + planType + ")?)";
+  const reference = "(?:it|them|that|this|" + planRef + ")";
+  const negative = "(?:do not|don't|never|no need to|there is no need to|there's no need to)";
+  const withdrawalVerb = "(?:cancel|abort|withdraw|revoke|discard|scrap|abandon|drop|call off)";
+  const keepEnglish = new RegExp("^(?:" + negative + " " + withdrawalVerb + "(?: (?:" +
+    reference + "|anything))?|(?:keep|retain|preserve) " + reference + "(?: unchanged| as is| intact| as planned| as agreed)?|" +
+    "leave " + reference + " (?:unchanged|as is|intact|alone)|" +
+    "(?:i|we) (?:do not|don't) want " + reference + " (?:to be )?(?:cancelled|canceled|aborted|withdrawn|revoked|discarded))$");
+  // A continuation only qualifies a separate retention clause. On its own
+  // it must still pass the regular confirmation and resume checks.
+  const continueChinese = new RegExp("^(?:还是|仍然|依然|继续)?(?:按|照|按照|依照)" +
+    planNoun + "(?:继续)?(?:来|做|执行|进行|操作)?$");
+  const continuation = /^(?:继续|(?:and )?(?:keep going|carry on|continue|proceed)(?: as planned| with (?:the |my )?(?:original |current )?plan)?)$/;
+  const parts = clauses.map(part => withdrawal(part.replace(/’/g, "'").replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1")));
+  const retains = part => keepChinese.test(part) || keepEnglish.test(part);
+  if (!hardStop && !/[?？]/.test(raw) && parts.some(retains) &&
+      parts.every(part => retains(part) || continueChinese.test(part) || continuation.test(part) || !part))
+    return {action:"keep_plan"};
   // The imperative owns the withdrawal. Its object can be a description of
   // ongoing work, so an unfamiliar noun must never downgrade it to a pause.
-  const revoke = /取消|撤销|撤回|作废|放弃|终止|中止|清除|清空|丢弃/;
+  const revoke = /取消|撤销|撤掉|撤回|作废|放弃|终止|中止|清除|清空|丢弃/;
   // Resolve the speech act before routing to the model. Strip only leading
   // request scaffolding, never arbitrary text preceding a cancellation verb.
   const conditional = /^(?:if|unless|when|once|provided|suppose|assuming)\b/i.test(words);
   const withdraws = part => {
     const command = withdrawal(part);
+    if (!conditional && /^never ?mind$/.test(command)) return true;
     if (!conditional && !/\b(?:not|never|don't|cannot|can't|without|if|unless)\b/.test(command)) {
       const polite = /^(?:can|could|would|will) you\b/.test(command);
       const imperative = command.replace(/^(?:(?:(?:can|could|would|will) you|i (?:want|need) you to|i(?:'d| would) like (?:you )?to|go ahead and|please|kindly|just|now|immediately|right now)\s+)+/, "");
       // Object-sensitive verbs can also describe physical manipulation.
       const retract = /^(?:scratch|forget|disregard|ignore|ditch|drop|retract|strike|shelve)\s+(?:(?:that|it|this)$|(?:(?:the|this|that|my|your|last|previous|current|ongoing|entire|whole)\s+)*(?:task|action|request|instruction|plan|command|operation|job|pickup|order|move)\b)/;
       if ((polite || !command.includes("?")) &&
-          (retract.test(imperative.replace(/[?]$/, "")) || /^(?:cancel|discard|abort|withdraw|revoke|discontinue|terminate|abandon|scrap)\b|^never mind$/.test(imperative) ||
+          (retract.test(imperative.replace(/[?]$/, "")) || /^(?:cancel|discard|abort|withdraw|revoke|discontinue|terminate|abandon|scrap)\b/.test(imperative) ||
            /^call\s+(?:off\b|[^,;!?]+?\s+off\b)/.test(imperative)))
         return true;
     }
@@ -53,7 +90,8 @@ function intent(raw, final) {
     const match = revoke.exec(command);
     return !!match && (match.index === 0 || match.index + match[0].length === command.length);
   };
-  if (clauses.some(withdraws) || (!/[?？]/.test(raw) && withdraws(cancellation)))
+  const retractRequest = /^(?:let's |let us )?(?:strike|shelve|scrap|discard) (?:this|that|it|my |the )/;
+  if (parts.some(part => !conditional && retractRequest.test(part)) || clauses.some(withdraws) || (!/[?？]/.test(raw) && withdraws(cancellation)))
     return {action:"cancel_preview"};
   const pause = (hardStop && /预览|preview|取消|撤销|立刻停|马上停|立即停|快停/i.test(words)) ||
     /^(?:请|帮我|现在|立刻|马上|先|快|赶紧|让机械臂|机械臂|给我)*(?:停(?:下|止)?(?:来|一下|吧|动作|机械臂|分拣|执行|运行|运动)?|暂停|急停|别动|不要动|等一下|等等|取消(?:任务|执行)?)$/.test(
@@ -115,7 +153,7 @@ function intent(raw, final) {
   const motionOrTarget =
     /拿|抓|拾|夹|放|移|摆|叠|堆|执行|继续|启动|计划|动作|悬停|预览|红|绿|\b(?:pick|picking|grasp|lift|take|stack|put|place|move|hover|run|resume|continue|execute|preview|plan|red|green)\b/.test(s);
   if (denial || (prohibited && motionOrTarget))
-    return { action: "clarify" };
+    return { action: "clarify", rejectMotion: true };
   if (question || /\d|号|第|#/.test(s) || raw.length > 400) return null;
   s = s.replace(/^(?:请先|请|帮我|麻烦|现在|please )*/, "")
     .replace(/^(?:(?:先|只)?(?:预览|预演)(?:一下)?|只看看?|(?:only )?preview (?:the )?)/, "")

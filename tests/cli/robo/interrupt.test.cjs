@@ -132,3 +132,111 @@ test("unknown imperatives cannot race a running grasp while the model decides",(
   for(const text of ["Drop the red block","Did you forget my request?","Don't drop the task"])
     assert.notEqual(session().page.intent(text,true)?.action,"cancel_preview",text);
 });
+
+test("retaining a plan neither grants nor withdraws authority",()=>{
+  for(const status of ["preview","running"]) for(const mode of ["","astra"]) {
+    for(const text of ["刚才那个抓取方案保留，别撤掉。","Keep the pickup as planned. Please don’t scrap it.","请保留刚才的夹取计划，别撤掉。","Keep our grasp as planned. Don’t discard it.","原来的计划留着就好，千万别把它取消了。","Leave the current plan intact. I do not want it cancelled.","原计划请保留，别撤销它。","I don’t want my plan canceled.","请别取消我刚才确认的计划。","Please keep my existing plan. Do not cancel it.","请保留我们之前批准的方案。","Do not cancel it. Keep our original plan.","不要取消我的计划。","不要取消计划，继续按原计划做。","请不要把我们刚才的任务撤销，照原计划执行。","Do not cancel my plan, keep going.","不要取消计划","请别撤销当前计划","Do not cancel the plan","Never cancel the plan","Don't cancel it.","Please don’t cancel the current task."]) {
+      const {page,packets,requests,submit}=session(status);
+      page.$("model").value=mode;
+      submit(text);
+      assert.deepEqual(packets.map(p=>p.action),["note","note"],text);
+      assert.equal(requests.length,0);
+      assert.equal(page.$("go").disabled,undefined);
+    }
+  }
+});
+test("retention composes with plan references and cannot authorize a new motion",()=>{
+  const keep = [
+    "还是按刚才的方案来，别把抓取任务撤了。",
+    "Leave my pickup instructions alone. No need to cancel anything.",
+    "别把抓取任务撤了，照原方案来。",
+    "No need to discard the current pickup instructions.",
+    "Keep our placement instructions intact; no need to revoke them.",
+    "请不要撤销放置方案，还是按照之前的计划执行。",
+  ];
+  for(const status of ["preview","running"]) for(const mode of ["","astra"]) {
+    for(const text of keep) {
+      const {page,packets,requests,submit}=session(status);
+      page.$("model").value=mode;
+      submit(text);
+      assert.equal(page.intent(text,true)?.action,"keep_plan",text);
+      assert.deepEqual(packets.map(p=>p.action),["note","note"],text);
+      assert.equal(requests.length,0);
+    }
+  }
+  for(const text of ["No need to pick up red", "No need to cancel anything, stop!",
+    "Keep my pickup instructions intact. Cancel the task.",
+    "还是按刚才的方案来，别抓红块", "不要取消计划，急停"]) {
+    const {page,packets,submit}=session();
+    submit(text);
+    assert.ok(packets.some(p=>p.action==="stop"),text);
+  }
+});
+
+test("Never mind withdraws in both modes and forbidden motion stays forbidden",()=>{
+  for(const status of ["preview","running"]) for(const mode of ["","astra"]) {
+    for(const text of ["Never mind","Nevermind.","取消计划","Cancel the plan","不要拿起红块","Don't pick up red"]) {
+      const {page,packets,requests,submit}=session(status);
+      page.$("model").value=mode;
+      submit(text,"voice");
+      const controls=packets.filter(p=>p.action!=="note");
+      assert.deepEqual(controls.map(p=>p.action),[status==="preview"?"cancel_preview":"stop"],text);
+      if(status==="running") assert.equal(controls[0].correction,true);
+      assert.equal(page.$("go").disabled,true);
+      assert.equal(requests.length,0);
+      Object.assign(page.latest,{status:"stopped",requested_goal:null,goal:"none",can_resume:false});
+      submit("run");
+      assert.ok(!packets.some(p=>["resume","preview"].includes(p.action)));
+    }
+  }
+});
+
+test("a preservation clause cannot override stop, cancellation or prohibited motion",()=>{
+  for(const mode of ["","astra"]) {
+    for(const text of ["不要取消计划，急停！","不要取消计划，取消任务","不要取消我的计划，但不要拿起红块","Do not cancel the plan, stop!","Don't cancel my plan, don't pick up red"]) {
+      const {page,packets,submit}=session();
+      page.$("model").value=mode;
+      submit(text);
+      assert.ok(packets.some(p=>p.action==="stop"),text);
+      assert.ok(!packets.some(p=>p.action==="resume"||p.action==="preview"));
+    }
+  }
+});
+
+test("a clarification leaves the preview visible but cannot confirm it",()=>{
+  for(const mode of ["","astra"]) {
+    const {page,packets,requests,submit}=session("preview");
+    page.$("model").value=mode;
+    submit("红块还是绿块？");
+    assert.equal(page.$("go").disabled,true);
+    assert.equal(page.canConfirm(page.latest),false);
+    submit("执行");
+    assert.ok(packets.every(p=>p.action==="note"));
+    assert.equal(requests.length,0);
+    page.latest.plan_id++;
+    assert.equal(page.canConfirm(page.latest),true);
+  }
+});
+
+test("clarification alone has no withdrawal authority",()=>{
+  for(const status of ["preview","running"]) for(const mode of ["","astra"]) {
+    const {page,packets,requests}=session(status);
+    page.$("model").value=mode;
+    page.dispatch({action:"clarify"},"Which plan?","text");
+    assert.ok(packets.every(p=>p.action==="note"));
+    assert.equal(requests.length,0);
+  }
+});
+
+test("an unresolved directive pauses without revoking or granting motion",()=>{
+  const {page,packets,requests,submit,reply}=session();
+  submit("Let's reconsider our options.");
+  assert.ok(packets.some(p=>p.action==="stop"&&!p.correction));
+  assert.equal(requests.length,0);
+  page.confirmAstraStop({frame:7,revision:4,text:"Operator stop"});
+  Object.assign(page.latest,{status:"stopped",revision:4,frame:8,image:"after"});
+  page.requestAstra(page.takeAstraAfterStop(page.latest,"desk"));
+  assert.equal(requests.at(-1).taskState.requested_object,"red");
+  reply(requests.at(-1).id);
+  assert.ok(packets.every(p=>["stop","note"].includes(p.action)));
+});
