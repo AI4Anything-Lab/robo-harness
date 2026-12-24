@@ -9,22 +9,42 @@ function sortContext(f) {
   return { plan_id: f.plan_id, phase_id: f.phase_id, proposal_id: f.proposal_id, frame: f.frame };
 }
 function parseOrder(text, f) {
-  const names = [
-    ...text.toLowerCase().matchAll(/罐头|易拉罐|牛奶|面包|麦片|\b(?:can|milk|bread|cereal)\b/g),
-  ].map(([name]) =>
-    name === "易拉罐"
-      ? "can"
-      : Object.keys(packages).find((k) => k === name || packages[k] === name),
-  );
-  if (!names.length || new Set(names).size !== names.length) return null;
-  const count = f.done.length + Number(f.status === "running"),
-    locked = f.order.slice(0, count);
-  if (names.length === 4) return names;
-  if (names.some((n) => locked.includes(n))) return null;
-  const rest = f.order.slice(count).filter((n) => !names.includes(n));
-  if (names.length > 1 && /最后|last/i.test(text))
-    return [...locked, ...names.slice(0, -1), ...rest, names.at(-1)];
-  return /最后|last/i.test(text) ? [...locked, ...rest, ...names] : [...locked, ...names, ...rest];
+  // Match complete affirmative clauses, never a bag of item names. Unknown
+  // qualifiers (including negations and conditions) invalidate the proposal.
+  if (text.length > 400) return null;
+  const s = text.normalize("NFKC").toLowerCase().trim().replace(/[.!?。！？]+$/, "").trim();
+  const aliases = Object.assign(Object.create(null), {罐头:"can", 易拉罐:"can", 牛奶:"milk", 面包:"bread", 麦片:"cereal", ...Object.fromEntries(Object.keys(packages).map(k => [k,k]))});
+  const locked = f.order.slice(0, f.done.length + Number(f.status === "running"));
+  const sequence = s.split(/\s*(?:→|->|[,、;]|\bthen\b)\s*|\s+/).filter(Boolean).map(word => aliases[word]);
+  if (sequence.length === 4 && sequence.every(Boolean) && new Set(sequence).size === 4)
+    return locked.every((item, i) => sequence[i] === item) ? sequence : null;
+  const zhItem = "(罐头|易拉罐|牛奶|面包|麦片)";
+  const enItem = "(can|milk|bread|cereal)";
+  const nextChinese = new RegExp("^(?:请)?(?:下一件(?:换成|改成|是|先拿)?|先拿|先抓)" + zhItem + "$|^(?:请)?" + zhItem + "(?:下一件|优先|先拿|先抓)$");
+  const lastChinese = new RegExp("^(?:请)?(?:把|将)?" + zhItem + "(?:放到|排到|放在|排在)?最后$|^(?:请)?最后(?:一件)?(?:是|放|拿)?" + zhItem + "$");
+  const english = new RegExp("^(?:(?:(?:can|could|would|will) you )?(?:please )?(?:put|move|place|make) )?(?:the )?" + enItem + " (next|first|last)$|^(next|first|last) (?:the )?" + enItem + "$");
+  let next, last;
+  const clauses = s.split(/[,;。]|\band\b/).map(part => part.trim());
+  if (clauses.length > 2 || clauses.some(part => !part)) return null;
+  for (const clause of clauses) {
+    let item, position;
+    const front = clause.match(nextChinese), back = clause.match(lastChinese), en = clause.match(english);
+    if (front) { item = aliases[front[1] || front[2]]; position = "next"; }
+    else if (back) { item = aliases[back[1] || back[2]]; position = "last"; }
+    else if (en) { item = en[1] || en[4]; position = (en[2] || en[3]) === "last" ? "last" : "next"; }
+    else if (clauses.length === 1 && aliases[clause]) { item = aliases[clause]; position = "next"; }
+    else return null;
+    if (locked.includes(item) || item === next || item === last) return null;
+    if (position === "next") {
+      if (next) return null;
+      next = item;
+    } else {
+      if (last) return null;
+      last = item;
+    }
+  }
+  const rest = f.order.slice(locked.length).filter(item => item !== next && item !== last);
+  return [...locked, ...(next ? [next] : []), ...rest, ...(last ? [last] : [])];
 }
 function sortRecoveryHint(f) {
   if (f.goal !== "sort" || !f.locked || !["stopped", "failed"].includes(f.status)) return null;

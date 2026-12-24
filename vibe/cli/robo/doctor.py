@@ -97,7 +97,7 @@ def run_doctor(argv: list[str]) -> int:
         )
     if any(s != "ok" for s in policies.values()):
         fixes.append(
-            "Check the original policies in docs/demos against a clean Robo checkout."
+            "Reinstall the Robo package, or restore the original policies in docs/demos in the source checkout."
         )
     info = dict(
         source=source_version(),

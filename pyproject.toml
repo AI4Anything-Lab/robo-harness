@@ -157,6 +157,12 @@ url = "https://pypi.org/simple"
 [tool.hatch.build.targets.wheel]
 include = ["vibe/"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"docs/demos/lift/policy-1.py.txt" = "vibe/hardware_sim/policies/lift/policy-1.py.txt"
+"docs/demos/stack/policy-1.py.txt" = "vibe/hardware_sim/policies/stack/policy-1.py.txt"
+"docs/demos/stack/policy-2.py.txt" = "vibe/hardware_sim/policies/stack/policy-2.py.txt"
+"docs/demos/pickplace/policy-1.py.txt" = "vibe/hardware_sim/policies/pickplace/policy-1.py.txt"
+
 [project.scripts]
 robo = "vibe.cli.entrypoint:main"
 robo-acp = "vibe.acp.entrypoint:main"

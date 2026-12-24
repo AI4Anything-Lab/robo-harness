@@ -215,6 +215,10 @@ Base URL 后追加 `/responses`，遇到重定向会拒绝请求。
 如果当前 RGB-D 画面或最近一次验收记录能确认遮挡关系，系统会先安排安全临时放置，再重新观测并规划后续动作。关系无法确认时会停止并要求检查画面。急停与取消在本机处理。此集成只控制仿真器，
 不会连接真实硬件。
 
+In local sorting mode, use affirmative requests such as “milk next”, “cereal last” or “Can you put milk next?”. Two explicit positions may be combined: “cereal last, milk next” has the same meaning as “milk next, cereal last”. A complete four-item order separated by arrows or commas is also accepted. Negations, conditions, duplicate items and unclear combinations produce no new proposal; clarify the request or use the item buttons. Completed and active items stay in place, and every proposal still requires confirmation.
+
+本地分拣支持「下一件牛奶」「麦片最后」，也支持「麦片最后，牛奶下一件」这类明确的两项位置要求。否定、条件和无法确定的表达不会生成新建议，请改为单条肯定指令或点击物品按钮。已完成和正在操作的物品不会被改序，所有建议仍需确认。
+
 ## Voice and visual feedback
 
 | Input | Effect |
@@ -225,7 +229,7 @@ Base URL 后追加 `/responses`，遇到重定向会拒绝请求。
 | “Stack block 1 on block 2” / “把 1 号叠到 2 号上” | Place red on green |
 | “Preview stack” / “预览堆叠” | Show the path |
 | “Stack red on green” / “把红块叠到绿块上” | Start stacking |
-| “Switch to green” / “换成绿块” | Interrupt a running plan and preview hovering over green |
+| “Switch to green” / “换成绿块” | Local mode: while running, stop and withdraw the old goal first. After STOP ACK, repeat the instruction to preview hovering over green, then confirm execution |
 | “Put it here” / “放这里” | Place red at the selected table point |
 | “Stop talking” / “别说了” | Interrupt speech playback |
 | “Stop” / “停” | Interrupt motion and wait for acknowledgement |

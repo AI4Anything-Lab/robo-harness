@@ -311,3 +311,18 @@ test("a sorting pause before contact can resume only with operator confirmation"
   page.latest.review_id = "pending";
   assert.equal(page.canConfirm(page.latest), false);
 });
+
+
+test("local target switches stop first and require a new post-stop preview", () => {
+  const {page, packets, submit} = session();
+  page.$("model").value = "";
+  submit("换成绿块");
+  assert.ok(packets.some(p=>p.action==="stop" && p.correction));
+  assert.ok(!packets.some(p=>p.action==="preview"));
+  packets.length = 0;
+  Object.assign(page.latest, {status:"stopped", goal:"none", requested_goal:null,
+    requested_object:null, interrupted_phase:null, frame:7, revision:4, plan_id:3});
+  submit("换成绿块");
+  assert.ok(packets.some(p=>p.action==="preview" && p.target==="green" && p.goal==="hover"));
+  assert.ok(!packets.some(p=>p.action==="resume"));
+});

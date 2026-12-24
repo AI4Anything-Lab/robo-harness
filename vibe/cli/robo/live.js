@@ -263,8 +263,8 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
       send("note", {
         source: "system",
         text: tr(
-          "Name the next item or select it in the workspace.",
-          "请说出下一件物品，或在执行画面中选择。",
+          "No new order was proposed. Use a single affirmative instruction such as “milk next” or “cereal last”, or select an item in the workspace. Negations, conditions and ambiguous changes need clarification.",
+          "没有生成新的顺序建议。请用单条肯定指令，如「下一件牛奶」「麦片最后」，或在执行画面中选择物品。否定、条件或含糊的修改需要重新说明。",
         ),
       });
     }

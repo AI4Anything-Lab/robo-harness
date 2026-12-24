@@ -214,3 +214,67 @@ async def test_pause_before_contact_can_reobserve_and_resume(tmp_path: Path, ren
         assert not sim.done and sim.current == "can"
     finally:
         await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(90)
+async def test_local_sort_clauses_reach_backend_as_unexecuted_proposals(
+    tmp_path: Path, rendering
+):
+    import json
+    import subprocess
+
+    sim = LiveSort(tmp_path, 2702, lambda event: None, pace=False)
+    examples = [
+        ("下一件不要麦片", None),
+        ("下一件不是面包，是牛奶", None),
+        ("麦片最后，牛奶下一件", ["milk", "can", "bread", "cereal"]),
+        ("下一件牛奶，麦片最后", ["milk", "can", "bread", "cereal"]),
+        ("Can you put milk next?", ["milk", "can", "bread", "cereal"]),
+        ("Can you put the can last?", ["milk", "bread", "cereal", "can"]),
+    ]
+    try:
+        await sim.connect()
+        original = sim.order.copy()
+        script = Path(__file__).parents[1] / "cli" / "robo" / "live-form.cjs"
+        for text, expected in examples:
+            state = dict(
+                goal="sort",
+                manual=True,
+                done=sim.done,
+                order=sim.order,
+                plan_id=sim.plan_id,
+                phase_id=sim.phase_id,
+                proposal_id=sim.proposal_id,
+            )
+            result = subprocess.run(
+                ["node", str(script)],
+                text=True,
+                capture_output=True,
+                check=True,
+                input=json.dumps([
+                    dict(
+                        text=text,
+                        status=sim.status,
+                        frame=sim.frame,
+                        revision=sim.revision,
+                        state=state,
+                    )
+                ]),
+            )
+            packets = json.loads(result.stdout)[0]
+            assert all(packet["action"] in {"note", "propose"} for packet in packets)
+            for packet in packets:
+                await sim.control(Control.model_validate(packet))
+            assert sim.proposal == expected
+            assert (
+                sim.order == original
+                and not sim.task
+                and not sim.lease
+                and sim.cycle == 0
+            )
+            if sim.proposal:
+                await sim.control(change(sim, "discard"))
+            assert sim.proposal is None
+    finally:
+        await sim.close()

@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Coroutine, Mapping
 from dataclasses import dataclass, field
 import hashlib
+from importlib.resources import files
 import json
 import math
 from pathlib import Path
@@ -64,13 +65,15 @@ SCENES = {
 
 
 def saved_policies(name: str) -> list[str]:
-    root = VIBE_ROOT.parent / "docs" / "demos" / name
+    root = files("vibe.hardware_sim").joinpath("policies", name)
+    if not root.is_dir():
+        root = VIBE_ROOT.parent / "docs" / "demos" / name
     sources = []
     for index, digest in enumerate(SCENES[name].hashes, 1):
         source = (root / f"policy-{index}.py.txt").read_bytes()
         if hashlib.sha256(source).hexdigest() != digest:
             raise ValueError(
-                "Published policy changed. Restore docs/demos or use --policy for a local experiment."
+                "Published policy changed. Reinstall the package or restore docs/demos in the source checkout; use --policy for a local experiment."
             )
         sources.append(source.decode())
     return sources
