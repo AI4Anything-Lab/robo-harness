@@ -213,7 +213,7 @@ function chatEvent(e) {
     const names = {
       preview: e.text && e.text !== e.action ? e.text : tr("Preview stack", "预览堆叠路径"),
       resume: tr("Run", "执行"),
-      verify: tr("Check stack", "检查堆叠"),
+      verify: tr("Check current task", "检查当前任务"),
       select: tr("Select target", "点选目标"),
       table: tr("Mark destination", "标出放置位置"),
     };
@@ -300,10 +300,10 @@ function statusAnswer(text) {
   text = text
     .normalize("NFKC")
     .trim()
-    .replace(/[?!.。]+$/, "")
+    .replace(/[?？!！.。]+$/, "")
     .trim()
     .replace(/\s+/g, " ");
-  const help = /^(?:help|how to use|帮助|怎么用|能做什么)$/i.test(text);
+  const help = /^(?:help|how to use|what can you do|帮助|怎么用|(?:你|robo)?能做什么|有什么功能)$/i.test(text);
   const criteria =
     /^(?:验收标准(?:是什么)?|怎么验收|(?:what are the )?(?:verification )?criteria)$/i.test(text);
   const progress =
@@ -333,15 +333,15 @@ function statusAnswer(text) {
       );
     if (help)
       return tr(
-        "Select a package to move it up. Confirm and press Run.",
-        "点物品调整顺序，确认后点执行。",
+        "This scene sorts four items into assigned bins. Preview the next pick, confirm the order and press Run. You can request a new order during execution. A stop while holding an item requires a scene reset.",
+        "当前场景可将四件物品放入指定分区。先点「预览下一件抓取」，确认顺序后点「执行」；运行中可调整后续顺序。夹持物品时停机后需要重置场景。",
       );
     return null;
   }
   if (help)
     return tr(
-      "Try “preview stack”, “hover over block 2” or pick a spot in Top. Press Esc to interrupt.",
-      "试试「预览堆叠」「悬停在 2 号上方」，或在俯视图点选空位。按 Esc 接管。",
+      "I can pick up blocks, stack them, hover above a target and place a block at a selected table position. Try “preview picking up red”, “preview stack” or “preview hover over green”, then press Run. The local assistant uses fixed commands; configure a model in Settings for more complex requests. Press Esc to stop.",
+      "可以抓取积木、堆叠、悬停，也可以在俯视图点选桌面位置放置。试试「预览拿起红块」「预览堆叠」「预览悬停在绿块上方」，确认后点「执行」。本地助手使用固定指令，更复杂的表达需要在设置中配置模型。按 Esc 停止。",
     );
   if (
     f.targets &&
@@ -613,7 +613,7 @@ function commandMenu() {
       ? []
       : [[tr("Hover over green", "预览悬停"), () => $("hover").click()]]),
     [
-      latest?.goal === "sort" ? tr("Check bins", "检查分区") : tr("Check stack", "检查堆叠"),
+      latest?.goal === "sort" ? tr("Check bins", "检查分区") : tr("Check current task", "检查当前任务"),
       () => $("verify").click(),
     ],
     [

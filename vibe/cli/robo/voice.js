@@ -60,7 +60,14 @@ function intent(raw, final) {
     planNoun + "(?:继续)?(?:来|做|执行|进行|操作)?$");
   const continuation = /^(?:继续|(?:and )?(?:keep going|carry on|continue|proceed)(?: as planned| with (?:the |my )?(?:original |current )?plan)?)$/;
   const parts = clauses.map(part => withdrawal(part.replace(/’/g, "'").replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, "$1")));
+  // Accept ordinary pause phrasing without treating polite suffixes as a new goal.
+  // Every clause must be a pause, courtesy or explicit plan-retention request.
+  const pauseClause = part => /^(?:暂停|停(?:下|止|下来)?|等一下|等等)(?:一下|一会儿?|一会|片刻)?$/.test(part) ||
+    /^(?:pause|stop|wait|hold on)(?: for (?:a moment|a bit|a while)| briefly)?$/.test(part);
   const retains = part => keepChinese.test(part) || keepEnglish.test(part);
+  if (!/[?？]|吗|是否|能否/.test(raw) && parts.some(pauseClause) &&
+      parts.every(part => pauseClause(part) || retains(part) || /^(?:please|thanks|thank you)$/.test(part) || !part))
+    return {action:"stop", preview:false};
   if (!hardStop && !/[?？]/.test(raw) && parts.some(retains) &&
       parts.every(part => retains(part) || continueChinese.test(part) || continuation.test(part) || !part))
     return {action:"keep_plan"};

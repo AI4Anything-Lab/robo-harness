@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -111,3 +112,36 @@ def test_eval_counts_all_runs_and_links_failures(tmp_path: Path):
     assert (data["passed"], data["completed"], data["scheduled"]) == (0, 1, 6)
     page = (tmp_path / "index.html").read_text()
     assert "2702-default/replay.html" in page and "&lt;failure&gt;" in page
+
+
+def test_status_changes_publish_without_renaming_and_stop_keeps_result(tmp_path: Path):
+    from vibe.cli.robo.live import Session
+
+    library = Library(tmp_path, 1203)
+    (library.directory / "events.jsonl").write_text("{}\n")
+    library.current.title = "Hover"
+    library.current.started = True
+    session = Session(library.directory, 1203, library)
+    stream = Stream(io.StringIO())
+    publish = session._publisher(stream)
+    for kind, status, expected in [
+        ("preview", "preview", "preview"),
+        ("command", "running", "running"),
+        ("result", "passed", "passed"),
+        ("stopped", "stopped", "passed"),
+        ("preview", "preview", "preview"),
+        ("command", "running", "running"),
+        ("result", "failed", "failed"),
+        ("stopped", "stopped", "failed"),
+        ("unconfirmed", "unconfirmed", "unconfirmed"),
+    ]:
+        publish({"kind": kind, "status": status, "cycle": 12})
+        assert library.current.status == expected
+        snapshots = [
+            json.loads(data)
+            for _, data in stream.pending
+            if json.loads(data)["kind"] == "library"
+        ]
+        assert snapshots[-1]["items"][0]["status"] == expected
+    reopened = Library(tmp_path, 2025)
+    assert reopened.catalog[library.current.id].status == "unconfirmed"

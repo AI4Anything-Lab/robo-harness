@@ -170,6 +170,15 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     voice?.speak(answer);
     return true;
   }
+  if (latest.goal === "sort" && cmd?.action !== "verify") {
+    const recovery = sortRecoveryHint(latest);
+    if (recovery) {
+      showWorkspace(true);
+      send("note", {source, text});
+      send("note", {source:"system", text:recovery});
+      return true;
+    }
+  }
   // Unknown directives must not leave the old grasp running during inference.
   // Preserve telemetry and observation turns. A new command requires a fresh
   // post-stop frame and an explicit confirmation even if the model is slow.
@@ -231,7 +240,9 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     const available = canConfirm(latest);
     if (!available || manual) {
       const reply = available
-        ? tr("Click Run to confirm the current preview.", "请点击「执行」确认当前计划。")
+        ? latest.status === "stopped"
+          ? tr("Click Resume to reobserve and continue.", "请点击「继续」，重新观察后恢复执行。")
+          : tr("Click Run to confirm the current preview.", "请点击「执行」确认当前计划。")
         : tr("No plan to run. Request a new preview.", "没有待执行计划，请先指定动作并预览。");
       if (available) showWorkspace(true);
       send("note", {source, text});
@@ -274,7 +285,12 @@ function dispatch(cmd, text, source, partial = false, continuous = false) {
     if (source !== "realtime")
       send("note", {
         source: "system",
-        text: tr("Try “preview stack”, “run” or “stop”.", "可以说「预览堆叠」「执行」或「停」。"),
+        text: tr(
+          (moving ? "The current task is still running. " : "No new action was started. ") +
+          "The local assistant did not recognize this command. For a pickup, try “preview picking up red”; for stacking, “preview stack”. Then press Run. Configure a model in Settings for more complex requests.",
+          (moving ? "当前任务仍在执行。" : "没有启动新动作。") +
+          "本地助手未识别这句话。抓取请说「预览拿起红块」，堆叠请说「预览堆叠」，再点击「执行」。更复杂的表达请在设置中配置模型。",
+        ),
       });
     return;
   }
@@ -299,7 +315,8 @@ function canConfirm(frame) {
   const blocked = canConfirm.blocked;
   if (blocked && blocked.plan === frame?.plan_id && blocked.task === library?.current) return false;
   if (!frame || frame.locked) return false;
-  if (frame.goal === "sort") return frame.status === "preview";
+  if (frame.goal === "sort") return frame.status === "preview" ||
+    (frame.status === "stopped" && !frame.proposal && !frame.review_id);
   if (frame.can_resume != null) return frame.can_resume;
   return !!(frame.requested_goal && frame.plan_id &&
     (frame.status === "preview" || (frame.status === "stopped" && frame.interrupted_phase)));
@@ -529,7 +546,7 @@ function panel(f) {
   );
   $("go").textContent = f.status === "stopped" && canConfirm(f) ? tr("Resume", "继续") : tr("Run", "执行");
   $("go").disabled = busy || offline || !canConfirm(f) || f.status === "rejected" || (f.held && f.goal === "pick");
-  $("verify").disabled = busy || offline;
+  $("verify").disabled = busy || offline || f.goal === "none";
   $("preview").disabled = f.locked || offline;
   proof(f.checks);
   sortingPanel(f);

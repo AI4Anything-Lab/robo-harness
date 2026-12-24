@@ -241,6 +241,7 @@ class LiveStack:
         self.stages = 1
         self.task: asyncio.Task[None] | None = None
         self.job: Plan | None = None
+        self.inspection_job: Plan | None = None
         self.phase = "idle"
         self.status = "ready"
         self.goal = self.default_goal
@@ -405,6 +406,7 @@ class LiveStack:
         return True
 
     async def _interrupt(self, reason: str, *, correction: bool = False) -> None:
+        outcome = self.status if self.status in {"passed", "failed"} else None
         uncertain_scene = self.status == "running" and self.job is not None
         interrupted = self.job if uncertain_scene and self.scene == "Stack" else None
         phase = self.phase
@@ -433,6 +435,8 @@ class LiveStack:
             self._revoke_goal()
         if ok and self._refresh_after_stop():
             self._record_interruption(interrupted, phase, correction)
+            if outcome and not correction:
+                self.status = outcome
             self.show()
             if correction:
                 self.event("revoked", "Interrupted plan withdrawn")
@@ -444,6 +448,7 @@ class LiveStack:
         self.stage = self.stages = 1
         self.phase = "idle"
         self.job = None
+        self.inspection_job = None
         self.requested_goal = self.requested_support = self.requested_point = None
         self.destinations = {}
         self.remaining_goals = []
@@ -602,11 +607,17 @@ class LiveStack:
         """Emit an independent inspection receipt without replacing the task's proof."""
         if self.status == "running":
             raise ValueError("Wait for motion to end")
-        previous = self.checks
+        previous, job, fault = self.checks, self.job, self.fault
+        self.job = self.job or self.inspection_job
+        goal = cmd.goal or (
+            "stack"
+            if self.requested_goal == "stack" and self.goal == "place_on"
+            else self.goal
+        )
         try:
-            await self._verify(cmd.goal or "stack")
+            await self._verify(goal)
         finally:
-            self.checks = previous
+            self.checks, self.job, self.fault = previous, job, fault
         self.show()
 
     async def _apply(self, cmd: Control) -> None:
@@ -760,6 +771,7 @@ class LiveStack:
         self.plan_id += 1
         self.phase_id = 0
         self.job = job
+        self.inspection_job = None
         self.step_index = 0
         self.goal, self.color, self.support, self.point = (
             stage.goal,
@@ -875,6 +887,7 @@ class LiveStack:
         self.held_color = None
         self.verified_on = None
         self.requested_goal = None
+        self.inspection_job = None
         self.destinations = {}
         self.interrupted_phase = None
         self.occluded_pick = None
@@ -995,6 +1008,7 @@ class LiveStack:
             }
         self.status = "failed" if self.fault else self.checks.get("status", "failed")
         self.phase = "idle"
+        self.inspection_job = job
         self.job = None
         self.show()
         self.event(

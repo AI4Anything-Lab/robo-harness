@@ -1150,7 +1150,7 @@ async def test_confirmation_needs_live_authority(tmp_path: Path, rendering):
         assert job and sim.status == "preview"
         await sim.control(Control(action="verify", revision=sim.revision))
         assert sim.job is job and sim.status == "preview" and not sim.checks
-        assert events[-2]["checks"]["criterion"] == "stack_objects"
+        assert events[-2]["checks"]["criterion"] == "observed_object_on_support"
         assert events[-2]["checks"]["status"] == "failed"
         await sim.control(
             Control.model_validate(
@@ -1300,5 +1300,75 @@ async def test_form_revokes_running_goal_and_requires_fresh_confirmation(
                 update={"action": "place_on", "goal": None, "text": placement[-1][0]}
             )
         )
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(90)
+async def test_hover_inspection_and_redundant_stop_preserve_completed_result(
+    tmp_path: Path, rendering
+):
+    events: list[dict[str, Any]] = []
+    sim = LiveStack(tmp_path, 1203, events.append, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(
+            Control(action="hover", target="green", revision=sim.revision)
+        )
+        assert sim.task
+        await sim.task
+        original = sim.checks.copy()
+        assert sim.status == "passed" and original["criterion"] == "hover"
+        await sim.control(Control(action="verify", revision=sim.revision))
+        assert events[-2]["kind"] == "verified"
+        assert events[-2]["checks"]["criterion"] == "hover"
+        assert events[-2]["checks"]["status"] == "passed"
+        assert sim.checks == original and sim.job is None
+        cycle = sim.cycle
+        await sim.control(Control(action="stop", revision=sim.revision))
+        assert sim.status == "passed" and sim.checks == original
+        assert sim.cycle == cycle and not sim.lease and sim.camera.frozen
+        assert any(
+            e["kind"] == "stopped" and e.get("acknowledged") for e in events[-3:]
+        )
+        await sim.control(Control(action="verify", revision=sim.revision))
+        assert events[-2]["checks"]["criterion"] == "hover"
+        await sim.control(Control(action="reset", revision=sim.revision))
+        assert sim.inspection_job is None and sim.status == "ready"
+    finally:
+        await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(90)
+async def test_novice_pause_from_shipped_composer_halts_motion(
+    tmp_path: Path, rendering
+):
+    sim = LiveStack(tmp_path, 1203, lambda event: None, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(Control(action="preview", revision=sim.revision))
+        await sim.control(Control(action="resume", revision=sim.revision))
+        assert sim.task
+        while sim.cycle < 5 and not sim.task.done():
+            await asyncio.sleep(0)
+        script = Path(__file__).parents[1] / "cli" / "robo" / "live-form.cjs"
+        result = subprocess.run(
+            ["node", str(script)],
+            input=json.dumps([
+                {"text": "暂停一下", "status": "running", "revision": sim.revision}
+            ]),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        packets = json.loads(result.stdout)[0]
+        assert len(packets) == 1 and packets[0]["action"] == "stop"
+        await sim.control(Control.model_validate(packets[0]))
+        stopped = sim.cycle
+        await asyncio.sleep(0.05)
+        assert sim.status == "stopped" and sim.cycle == stopped
+        assert not sim.lease and sim.requested_goal and sim.interrupted_phase
     finally:
         await sim.close()

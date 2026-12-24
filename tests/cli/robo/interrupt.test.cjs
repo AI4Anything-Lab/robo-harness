@@ -13,7 +13,7 @@ function session(status = "running") {
     latest:{frame:6, seed:1203, goal:"pick", requested_goal:"pick", requested_object:"red",
       status, phase:"open", revision:3, plan_id:2, phase_id:1, proposal_id:0,
       image:"before", targets:{red:[1,0,0],green:[0,0,0]}, overlay:{}},
-    $:id => fields[id] ??= {value:""}, label:x=>x, tr:en=>en, setDraft(){},say(){},
+    $:id => fields[id] ??= {value:""}, label:x=>x, tr:en=>en, setDraft(){},say(){},showWorkspace(){},
     WebSocket:{OPEN:1}, ws:{readyState:1,send:data=>packets.push(JSON.parse(data))},
     message:text=>{const card={textContent:text};cards.push(card);return card;},
   };
@@ -239,4 +239,75 @@ test("an unresolved directive pauses without revoking or granting motion",()=>{
   assert.equal(requests.at(-1).taskState.requested_object,"red");
   reply(requests.at(-1).id);
   assert.ok(packets.every(p=>["stop","note"].includes(p.action)));
+});
+
+
+test("ordinary pause requests stop locally without withdrawing the plan", () => {
+  for (const model of ["", "astra"]) {
+    for (const text of ["暂停一下", "先暂停一下", "请暂停一会儿", "暂停，谢谢", "暂停，保留计划", "Pause for a moment", "please pause briefly", "stop, thanks"]) {
+      const {page, packets, requests, submit} = session();
+      page.$("model").value = model;
+      submit(text);
+      assert.equal(packets.filter(p => p.action === "stop").length, 1, text);
+      assert.ok(packets.every(p => p.action !== "cancel_preview" && !p.correction), text);
+      assert.ok(!requests.some(r => r.action === "ask"), text);
+    }
+  }
+  for (const text of ["不要暂停", "暂停了吗？", "If needed, pause for a moment", "Please don't pause", "你能暂停一下吗？"]) {
+    const {page, packets, submit} = session();
+    page.$("model").value = "";
+    submit(text);
+    assert.ok(!packets.some(p => p.action === "stop"), text);
+  }
+});
+
+test("a sorting contact stop gives an available reset path instead of a dead end", () => {
+  for (const model of ["", "astra"]) {
+    for (const text of ["继续", "预览下一件抓取", "下一件麦片"]) {
+      const {page, packets, requests, submit} = session("stopped");
+      page.$("model").value = model;
+      Object.assign(page.latest, {goal:"sort", locked:true, manual:true, done:["can"],
+        order:["can", "cereal", "milk", "bread"], interrupted_phase:null});
+      submit(text);
+      assert.ok(packets.every(p => p.action === "note"), text);
+      assert.match(packets.at(-1).text, /Reset scene/);
+      assert.equal(requests.filter(r => r.action === "ask").length, 0);
+    }
+  }
+});
+
+test("novice capability questions and unknown requests give actionable local guidance", () => {
+  for (const text of ["你能做什么？", "帮助！", "What can you do?"]) {
+    const {page, packets, submit} = session("ready");
+    page.$("model").value = "";
+    submit(text);
+    assert.ok(packets.every(p => p.action === "note"));
+    assert.match(packets.at(-1).text, /pick up blocks/);
+    assert.match(packets.at(-1).text, /Settings/);
+  }
+  for (const state of ["ready", "running"]) {
+    const {page, packets, submit} = session(state);
+    page.$("model").value = "";
+    submit("我想把红色方块拿起来");
+    assert.ok(packets.every(p => p.action === "note"));
+    assert.match(packets.at(-1).text, /preview picking up red/);
+    assert.match(packets.at(-1).text, state === "running" ? /still running/ : /No new action/);
+  }
+});
+
+
+test("a sorting pause before contact can resume only with operator confirmation", () => {
+  const {page, packets, submit} = session("stopped");
+  page.$("model").value = "";
+  Object.assign(page.latest, {goal:"sort", locked:false, manual:true, done:["can"],
+    order:["can", "cereal", "milk", "bread"], interrupted_phase:null});
+  assert.equal(page.canConfirm(page.latest), true);
+  submit("继续");
+  assert.ok(packets.every(p => p.action === "note"));
+  assert.match(packets.at(-1).text, /Click Resume/);
+  page.latest.locked = true;
+  assert.equal(page.canConfirm(page.latest), false);
+  page.latest.locked = false;
+  page.latest.review_id = "pending";
+  assert.equal(page.canConfirm(page.latest), false);
 });

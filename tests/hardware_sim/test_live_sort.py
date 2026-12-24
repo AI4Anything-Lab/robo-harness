@@ -192,3 +192,25 @@ async def test_review_at_verified_boundary(tmp_path: Path, rendering, reply: str
             assert sum(e["kind"] == "receipt" for e in events) == 36
     finally:
         await sim.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(90)
+async def test_pause_before_contact_can_reobserve_and_resume(tmp_path: Path, rendering):
+    events: list[dict[str, Any]] = []
+    sim = LiveSort(tmp_path, 2702, events.append, pace=False)
+    try:
+        await sim.connect()
+        await sim.control(change(sim, "resume"))
+        assert sim.task
+        while sim.cycle < 2 and not sim.task.done():
+            await asyncio.sleep(0)
+        job = sim.job
+        await sim.control(change(sim, "stop"))
+        assert sim.status == "stopped" and not sim.contact and not sim.lease
+        assert not events[-1]["locked"]
+        await sim.control(change(sim, "resume"))
+        assert sim.status == "running" and sim.task and sim.job is not job
+        assert not sim.done and sim.current == "can"
+    finally:
+        await sim.close()

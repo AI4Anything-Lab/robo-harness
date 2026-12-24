@@ -341,7 +341,7 @@ test("dispatch uses local telemetry for a whole question and forwards mixed requ
     workspace = file("workspace.js");
   vm.runInContext(
     source +
-      "\n" +
+      "\n" + file("sorting.js") + "\n" +
       workspace.slice(
         workspace.indexOf("function statusAnswer"),
         workspace.indexOf("function studio("),

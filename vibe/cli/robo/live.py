@@ -238,9 +238,9 @@ class Session:
             nonlocal scene_ready
             if self.library:
                 current = self.library.current
-                before = (current.started, current.title)
+                before = current.model_dump()
                 self.library.observe(event)
-                if before != (current.started, current.title):
+                if before != current.model_dump():
                     stream.publish(self.library.snapshot())
             if event["kind"] == "frame" and self.scene == "Stack":
                 simulation = self.sim.camera.display_simulation()

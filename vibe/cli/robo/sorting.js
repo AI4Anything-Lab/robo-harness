@@ -26,13 +26,20 @@ function parseOrder(text, f) {
     return [...locked, ...names.slice(0, -1), ...rest, names.at(-1)];
   return /最后|last/i.test(text) ? [...locked, ...rest, ...names] : [...locked, ...names, ...rest];
 }
+function sortRecoveryHint(f) {
+  if (f.goal !== "sort" || !f.locked || !["stopped", "failed"].includes(f.status)) return null;
+  return tr(
+    "Motion has stopped. The current grip cannot be safely resumed. Click Reset scene in the workspace, preview the order again and press Run. Previous results remain in the conversation.",
+    "机械臂已停止，当前夹持状态不支持直接续作。请点执行画面中的「重置场景」，重新预览顺序并执行。已有验收记录保留在对话中。",
+  );
+}
 function sortingPanel(f) {
   const sort = f.goal === "sort";
   $("sortPanel").hidden = !sort;
   document.body.classList.toggle("sorting", sort);
   $("arrange").hidden = !sort;
   if (!library) $("scene").value = sort ? "PickPlaceAll" : "Stack";
-  $("verify").textContent = sort ? tr("Check bins", "检查分区") : tr("Check stack", "检查堆叠");
+  $("verify").textContent = sort ? tr("Check bins", "检查分区") : tr("Check current task", "检查当前任务");
   $("preview").querySelector("span").textContent = sort
     ? tr("Preview the next pick", "预览下一件抓取")
     : tr("Preview a stack", "预览堆叠");
@@ -122,8 +129,11 @@ function sortingPanel(f) {
               "本件验收后切换顺序 · Esc 立即停机",
             )
         : f.locked
-          ? tr("Reset to start over", "重置场景后可重新开始")
-          : tr(
+          ? sortRecoveryHint(f) || tr("Reset to start over", "重置场景后可重新开始")
+          : f.status === "stopped"
+            ? tr("Stopped before gripping. Click Resume to reobserve the next item and continue; verified items are kept.",
+              "已停止，尚未夹持物品。点「继续」重新观察下一件并恢复执行，已完成的物品会保留。")
+            : tr(
               "Select an item to move it up next. Confirm, then Run.",
               "点物品将它移到下一位，确认顺序后点执行。",
             );

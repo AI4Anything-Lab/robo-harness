@@ -137,12 +137,16 @@ class Library:
                 self.save(item)
         if event["kind"] in {
             "result",
+            "command",
             "unconfirmed",
             "stopped",
             "connected",
             "preview",
             "fault",
         }:
+            # A redundant stop is a device receipt, not a new task outcome.
+            if event["kind"] == "stopped" and item.status in {"passed", "failed"}:
+                return
             item.status = event["status"]
             item.cycles = event["cycle"]
             self.save(item)
